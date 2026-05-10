@@ -37,6 +37,15 @@ fun convertShipDesign(
     turretGuns: Map<String, GunData>,
     defaultEvasionModifier: Float = 1.0f,
 ): Result<ShipConfig> {
+    if (design.formatVersion != ShipDesign.CURRENT_VERSION) {
+        return Result.failure(
+            IllegalArgumentException(
+                "Unsupported ship design formatVersion=${design.formatVersion} for '${design.name}'. " +
+                    "Current supported version is ${ShipDesign.CURRENT_VERSION}; re-author or re-export this design."
+            )
+        )
+    }
+
     val itemDefsById = design.itemDefinitions.associateBy { it.id }
 
     // --- Keel conversion (required) ---
@@ -137,124 +146,142 @@ fun convertShipDesign(
     )
 
     val turretConfigs = mutableListOf<TurretConfig>()
-    if (design.slotAssignments.isNotEmpty()) {
-        val assignedPowerReactors = mutableListOf<SlotAssignment>()
-        val assignedSystemTypes = mutableSetOf<InternalSystemType>()
+    val assignedPowerReactors = mutableListOf<SlotAssignment>()
+    val assignedSystemTypes = mutableSetOf<InternalSystemType>()
+    val occupiedSlots = mutableSetOf<Pair<String, String>>()
 
-        for (assignment in design.slotAssignments) {
-            val parent = exteriorParts[assignment.parentPlacedItemId]
-                ?: return Result.failure(
-                    IllegalArgumentException(
-                        "Ship design '${design.name}' assignment '${assignment.id}' references missing parentPlacedItemId '${assignment.parentPlacedItemId}'"
-                    )
+    for (assignment in design.slotAssignments) {
+        val slotKey = assignment.parentPlacedItemId to assignment.slotId
+        if (!occupiedSlots.add(slotKey)) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "Ship design '${design.name}' assignment '${assignment.id}' duplicates slot '${assignment.slotId}' on parent '${assignment.parentPlacedItemId}'"
                 )
-            val slot = parent.slots[assignment.slotId]
-                ?: return Result.failure(
-                    IllegalArgumentException(
-                        "Ship design '${design.name}' assignment '${assignment.id}' references missing slot '${assignment.slotId}' on parent '${assignment.parentPlacedItemId}'"
-                    )
+            )
+        }
+        val parent = exteriorParts[assignment.parentPlacedItemId]
+            ?: return Result.failure(
+                IllegalArgumentException(
+                    "Ship design '${design.name}' assignment '${assignment.id}' references missing parentPlacedItemId '${assignment.parentPlacedItemId}'"
                 )
-            val slotBounds = parent.transformedSlots[assignment.slotId].orEmpty()
-            val mountedItemDef = itemDefsById[assignment.mountedItemDefinitionId]
-                ?: return Result.failure(
-                    IllegalArgumentException(
-                        "Ship design '${design.name}' assignment '${assignment.id}' slot '${assignment.slotId}' references unknown mounted item '${assignment.mountedItemDefinitionId}'"
-                    )
+            )
+        val slot = parent.slots[assignment.slotId]
+            ?: return Result.failure(
+                IllegalArgumentException(
+                    "Ship design '${design.name}' assignment '${assignment.id}' references missing slot '${assignment.slotId}' on parent '${assignment.parentPlacedItemId}'"
                 )
+            )
+        val slotBounds = parent.transformedSlots[assignment.slotId].orEmpty()
+        val mountedItemDef = itemDefsById[assignment.mountedItemDefinitionId]
+            ?: return Result.failure(
+                IllegalArgumentException(
+                    "Ship design '${design.name}' assignment '${assignment.id}' slot '${assignment.slotId}' references unknown mounted item '${assignment.mountedItemDefinitionId}'"
+                )
+            )
 
-            when (assignment.mountedKind) {
-                MountedSlotKind.MODULE -> {
-                    val attrs = mountedItemDef.attributes as? ItemAttributes.ModuleAttributes
-                        ?: return Result.failure(
-                            IllegalArgumentException(
-                                "Ship design '${design.name}' assignment '${assignment.id}' mounted item '${assignment.mountedItemDefinitionId}' is not a module"
-                            )
+        when (assignment.mountedKind) {
+            MountedSlotKind.MODULE -> {
+                val attrs = mountedItemDef.attributes as? ItemAttributes.ModuleAttributes
+                    ?: return Result.failure(
+                        IllegalArgumentException(
+                            "Ship design '${design.name}' assignment '${assignment.id}' mounted item '${assignment.mountedItemDefinitionId}' is not a module"
                         )
-                    val typeString = assignment.systemType ?: attrs.systemType
-                    val enumType = parseSystemType(typeString) ?: return Result.failure(
-                        IllegalArgumentException("Unknown module systemType '$typeString' in ship design '${design.name}' assignment '${assignment.id}'")
                     )
-                    if (!slot.category.accepts(enumType)) {
-                        return Result.failure(
-                            IllegalArgumentException(
-                                "Ship design '${design.name}' assignment '${assignment.id}' mounts '$enumType' into incompatible '${slot.category}' slot '${slot.id}'"
-                            )
-                        )
-                    }
-                    if (!assignedSystemTypes.add(enumType)) {
-                        return Result.failure(
-                            IllegalArgumentException(
-                                "Ship design '${design.name}' has duplicate modules of type '$enumType' — only one per type is allowed in v1"
-                            )
-                        )
-                    }
-                    if (slot.category == SlotCategory.POWER && enumType == InternalSystemType.REACTOR) {
-                        assignedPowerReactors += assignment
-                    }
-                    internalSystems.add(
-                        InternalSystemSpec(
-                            type = enumType,
-                            maxHp = attrs.maxHp,
-                            density = attrs.density,
-                            mass = attrs.mass,
-                            slotId = slot.id,
-                            parentPlacedItemId = assignment.parentPlacedItemId,
-                            bounds = slotBounds,
+                val typeString = attrs.systemType
+                if (assignment.systemType != null && assignment.systemType != typeString) {
+                    return Result.failure(
+                        IllegalArgumentException(
+                            "Ship design '${design.name}' assignment '${assignment.id}' declares systemType '${assignment.systemType}' but mounted item '${assignment.mountedItemDefinitionId}' is '$typeString'"
                         )
                     )
                 }
-                MountedSlotKind.WEAPON -> {
-                    if (slot.category != SlotCategory.WEAPON) {
-                        return Result.failure(
-                            IllegalArgumentException(
-                                "Ship design '${design.name}' assignment '${assignment.id}' mounts a weapon into incompatible '${slot.category}' slot '${slot.id}'"
-                            )
-                        )
-                    }
-                    val turretConfigId = assignment.turretConfigId
-                        ?: return Result.failure(
-                            IllegalArgumentException(
-                                "Ship design '${design.name}' assignment '${assignment.id}' weapon slot '${slot.id}' has no turretConfigId"
-                            )
-                        )
-                    val gunData = turretGuns[turretConfigId]
-                        ?: return Result.failure(
-                            IllegalArgumentException(
-                                "Ship design '${design.name}' assignment '${assignment.id}' references unknown turretConfigId '$turretConfigId'"
-                            )
-                        )
-                    val mountPoint = slot.weaponMount?.mountPoint?.let { transformVertex(it, parent.placed) }
-                        ?: centroid(slotBounds)
-                    turretConfigs.add(
-                        TurretConfig(
-                            offsetX = mountPoint.x.raw,
-                            offsetY = mountPoint.y.raw,
-                            pivotX = computeTurretPivotX(mountedItemDef),
-                            pivotY = computeTurretPivotY(mountedItemDef),
-                            gunData = gunData,
+                val enumType = parseSystemType(typeString) ?: return Result.failure(
+                    IllegalArgumentException("Unknown module systemType '$typeString' in ship design '${design.name}' assignment '${assignment.id}'")
+                )
+                if (!slot.category.accepts(enumType)) {
+                    return Result.failure(
+                        IllegalArgumentException(
+                            "Ship design '${design.name}' assignment '${assignment.id}' mounts '$enumType' into incompatible '${slot.category}' slot '${slot.id}'"
                         )
                     )
                 }
+                if (!assignedSystemTypes.add(enumType)) {
+                    return Result.failure(
+                        IllegalArgumentException(
+                            "Ship design '${design.name}' has duplicate modules of type '$enumType' — only one per type is allowed in v1"
+                        )
+                    )
+                }
+                if (slot.category == SlotCategory.POWER && enumType == InternalSystemType.REACTOR) {
+                    assignedPowerReactors += assignment
+                }
+                internalSystems.add(
+                    InternalSystemSpec(
+                        type = enumType,
+                        maxHp = attrs.maxHp,
+                        density = attrs.density,
+                        mass = attrs.mass,
+                        slotId = slot.id,
+                        parentPlacedItemId = assignment.parentPlacedItemId,
+                        bounds = slotBounds,
+                    )
+                )
+            }
+            MountedSlotKind.WEAPON -> {
+                if (mountedItemDef.attributes !is ItemAttributes.TurretAttributes) {
+                    return Result.failure(
+                        IllegalArgumentException(
+                            "Ship design '${design.name}' assignment '${assignment.id}' mounted item '${assignment.mountedItemDefinitionId}' is not a turret"
+                        )
+                    )
+                }
+                if (slot.category != SlotCategory.WEAPON) {
+                    return Result.failure(
+                        IllegalArgumentException(
+                            "Ship design '${design.name}' assignment '${assignment.id}' mounts a weapon into incompatible '${slot.category}' slot '${slot.id}'"
+                        )
+                    )
+                }
+                val turretConfigId = assignment.turretConfigId
+                    ?: return Result.failure(
+                        IllegalArgumentException(
+                            "Ship design '${design.name}' assignment '${assignment.id}' weapon slot '${slot.id}' has no turretConfigId"
+                        )
+                    )
+                val gunData = turretGuns[turretConfigId]
+                    ?: return Result.failure(
+                        IllegalArgumentException(
+                            "Ship design '${design.name}' assignment '${assignment.id}' references unknown turretConfigId '$turretConfigId'"
+                        )
+                    )
+                val mountPoint = slot.weaponMount?.mountPoint?.let { transformVertex(it, parent.placed) }
+                    ?: centroid(slotBounds)
+                turretConfigs.add(
+                    TurretConfig(
+                        offsetX = mountPoint.x.raw,
+                        offsetY = mountPoint.y.raw,
+                        pivotX = computeTurretPivotX(mountedItemDef),
+                        pivotY = computeTurretPivotY(mountedItemDef),
+                        gunData = gunData,
+                    )
+                )
             }
         }
+    }
 
-        if (assignedPowerReactors.size != 1) {
-            return Result.failure(
-                IllegalArgumentException(
-                    "Ship design '${design.name}' must assign exactly one POWER slot to a REACTOR; found ${assignedPowerReactors.size}"
-                )
+    if (assignedPowerReactors.size != 1) {
+        return Result.failure(
+            IllegalArgumentException(
+                "Ship design '${design.name}' must assign exactly one POWER slot to a REACTOR; found ${assignedPowerReactors.size}"
             )
-        }
-        if (assignedPowerReactors.first().parentPlacedItemId != placedKeel.id) {
-            return Result.failure(
-                IllegalArgumentException(
-                    "Ship design '${design.name}' POWER/REACTOR assignment '${assignedPowerReactors.first().id}' must be on Keel '${placedKeel.id}'"
-                )
+        )
+    }
+    if (assignedPowerReactors.first().parentPlacedItemId != placedKeel.id) {
+        return Result.failure(
+            IllegalArgumentException(
+                "Ship design '${design.name}' POWER/REACTOR assignment '${assignedPowerReactors.first().id}' must be on Keel '${placedKeel.id}'"
             )
-        }
-    } else {
-        convertLegacyModules(design, itemDefsById, internalSystems)?.let { return Result.failure(it) }
-        convertLegacyTurrets(design, itemDefsById, turretGuns, turretConfigs)?.let { return Result.failure(it) }
+        )
     }
 
     // --- Movement config via shared stats core ---
@@ -354,89 +381,4 @@ private fun parseSystemType(typeString: String): InternalSystemType? =
         null
     }
 
-private fun convertLegacyModules(
-    design: ShipDesign,
-    itemDefsById: Map<String, ItemDefinition>,
-    internalSystems: MutableList<InternalSystemSpec>,
-): IllegalArgumentException? {
-    val systemTypeGroups = design.placedModules.groupBy { it.systemType }
-    for ((typeString, modules) in systemTypeGroups) {
-        if (modules.size > 1) {
-            return IllegalArgumentException(
-                "Ship design '${design.name}' has ${modules.size} modules of type '$typeString' — only one per type is allowed in v1"
-            )
-        }
-
-        val enumType = try {
-            InternalSystemType.valueOf(typeString)
-        } catch (_: IllegalArgumentException) {
-            return IllegalArgumentException(
-                "Unknown module systemType '$typeString' in ship design '${design.name}'"
-            )
-        }
-
-        val placed = modules.first()
-        val itemDef = itemDefsById[placed.itemDefinitionId]
-        val attrs = itemDef?.attributes as? ItemAttributes.ModuleAttributes
-
-        if (attrs != null) {
-            internalSystems.add(
-                InternalSystemSpec(
-                    type = enumType,
-                    maxHp = attrs.maxHp,
-                    density = attrs.density,
-                    mass = attrs.mass,
-                )
-            )
-        } else {
-            internalSystems.add(
-                InternalSystemSpec(
-                    type = enumType,
-                    maxHp = LEGACY_MODULE_HP[enumType] ?: 50f,
-                    density = 5f,
-                    mass = LEGACY_MODULE_MASS[typeString] ?: 10f,
-                )
-            )
-        }
-    }
-    return null
-}
-
-private fun convertLegacyTurrets(
-    design: ShipDesign,
-    itemDefsById: Map<String, ItemDefinition>,
-    turretGuns: Map<String, GunData>,
-    turretConfigs: MutableList<TurretConfig>,
-): IllegalArgumentException? {
-    for (placed in design.placedTurrets) {
-        val gunData = turretGuns[placed.turretConfigId]
-            ?: return IllegalArgumentException(
-                "Turret '${placed.id}' references unknown turretConfigId '${placed.turretConfigId}'"
-            )
-
-        turretConfigs.add(
-            TurretConfig(
-                offsetX = placed.position.x.raw,
-                offsetY = placed.position.y.raw,
-                pivotX = computeTurretPivotX(itemDefsById[placed.itemDefinitionId]),
-                pivotY = computeTurretPivotY(itemDefsById[placed.itemDefinitionId]),
-                gunData = gunData,
-            )
-        )
-    }
-    return null
-}
-
 private const val DEFAULT_TURRET_PIVOT = 16f
-
-// Legacy module fallback values (matching ShipStatsCore's legacy path)
-private val LEGACY_MODULE_MASS = mapOf(
-    "REACTOR" to 20f,
-    "MAIN_ENGINE" to 15f,
-    "BRIDGE" to 10f,
-)
-private val LEGACY_MODULE_HP = mapOf(
-    InternalSystemType.REACTOR to 100f,
-    InternalSystemType.MAIN_ENGINE to 80f,
-    InternalSystemType.BRIDGE to 60f,
-)

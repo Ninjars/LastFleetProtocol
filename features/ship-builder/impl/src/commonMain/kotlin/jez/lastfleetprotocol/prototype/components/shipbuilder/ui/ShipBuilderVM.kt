@@ -635,13 +635,7 @@ class ShipBuilderVM(
         itemDef: ItemDefinition,
         attributes: ItemAttributes.ModuleAttributes,
     ): ShipBuilderState {
-        val targetCategory = when (attributes.systemType) {
-            "REACTOR" -> SlotCategory.POWER
-            "MAIN_ENGINE" -> SlotCategory.PROPULSION
-            "BRIDGE" -> SlotCategory.COMMAND
-            else -> return state
-        }
-        val target = state.emptySlots().firstOrNull { it.slot.category == targetCategory }
+        val target = state.emptySlots().firstOrNull { it.slot.category.acceptsSystemType(attributes.systemType) }
             ?: return state
         return assignModuleToSlot(state, target.parentPlacedItemId, target.slot.id, itemDef)
     }
@@ -663,13 +657,7 @@ class ShipBuilderVM(
     ): ShipBuilderState {
         val attrs = itemDef.attributes as? ItemAttributes.ModuleAttributes ?: return state
         val slot = state.findResolvedSlot(parentPlacedItemId, slotId)?.slot ?: return state
-        val requiredCategory = when (attrs.systemType) {
-            "REACTOR" -> SlotCategory.POWER
-            "MAIN_ENGINE" -> SlotCategory.PROPULSION
-            "BRIDGE" -> SlotCategory.COMMAND
-            else -> return state
-        }
-        if (slot.category != requiredCategory) return state
+        if (!slot.category.acceptsSystemType(attrs.systemType)) return state
         return state.copy(
             itemDefinitions = (state.itemDefinitions + itemDef).distinctBy { it.id },
             placedModules = emptyList(),
@@ -684,6 +672,13 @@ class ShipBuilderVM(
                     systemType = attrs.systemType,
                 ),
         )
+    }
+
+    private fun SlotCategory.acceptsSystemType(systemType: String): Boolean = when (this) {
+        SlotCategory.POWER -> systemType == "REACTOR"
+        SlotCategory.PROPULSION -> systemType == "MAIN_ENGINE"
+        SlotCategory.COMMAND -> systemType == "BRIDGE"
+        SlotCategory.WEAPON -> false
     }
 
     private fun assignWeaponToSlot(
