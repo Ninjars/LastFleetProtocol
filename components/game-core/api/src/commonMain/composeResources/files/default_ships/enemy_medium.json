@@ -1,6 +1,6 @@
 {
     "name": "enemy_medium",
-    "formatVersion": 3,
+    "formatVersion": 4,
     "itemDefinitions": [
         {
             "id": "keel_enemy_medium_0",
@@ -40,7 +40,138 @@
                 "reverseDragModifier": 1.0,
                 "maxHp": 130.0,
                 "lift": 180.0,
-                "shipClass": "frigate"
+                "shipClass": "frigate",
+                "slots": [
+                    {
+                        "id": "keel_power",
+                        "name": "Power",
+                        "category": "POWER",
+                        "vertices": [
+                            {
+                                "x": -8.0,
+                                "y": -8.0
+                            },
+                            {
+                                "x": 8.0,
+                                "y": -8.0
+                            },
+                            {
+                                "x": 8.0,
+                                "y": 8.0
+                            },
+                            {
+                                "x": -8.0,
+                                "y": 8.0
+                            }
+                        ]
+                    },
+                    {
+                        "id": "keel_propulsion",
+                        "name": "Propulsion",
+                        "category": "PROPULSION",
+                        "vertices": [
+                            {
+                                "x": -31.0,
+                                "y": -7.0
+                            },
+                            {
+                                "x": -17.0,
+                                "y": -7.0
+                            },
+                            {
+                                "x": -17.0,
+                                "y": 7.0
+                            },
+                            {
+                                "x": -31.0,
+                                "y": 7.0
+                            }
+                        ]
+                    },
+                    {
+                        "id": "keel_command",
+                        "name": "Command",
+                        "category": "COMMAND",
+                        "vertices": [
+                            {
+                                "x": 16.0,
+                                "y": -6.0
+                            },
+                            {
+                                "x": 28.0,
+                                "y": -6.0
+                            },
+                            {
+                                "x": 28.0,
+                                "y": 6.0
+                            },
+                            {
+                                "x": 16.0,
+                                "y": 6.0
+                            }
+                        ]
+                    },
+                    {
+                        "id": "keel_weapon_0",
+                        "name": "Weapon 1",
+                        "category": "WEAPON",
+                        "vertices": [
+                            {
+                                "x": -6.0,
+                                "y": -46.0
+                            },
+                            {
+                                "x": 6.0,
+                                "y": -46.0
+                            },
+                            {
+                                "x": 6.0,
+                                "y": -34.0
+                            },
+                            {
+                                "x": -6.0,
+                                "y": -34.0
+                            }
+                        ],
+                        "weaponMount": {
+                            "mountPoint": {
+                                "x": 0.0,
+                                "y": -40.0
+                            },
+                            "defaultFacing": 0.0
+                        }
+                    },
+                    {
+                        "id": "keel_weapon_1",
+                        "name": "Weapon 2",
+                        "category": "WEAPON",
+                        "vertices": [
+                            {
+                                "x": -6.0,
+                                "y": 34.0
+                            },
+                            {
+                                "x": 6.0,
+                                "y": 34.0
+                            },
+                            {
+                                "x": 6.0,
+                                "y": 46.0
+                            },
+                            {
+                                "x": -6.0,
+                                "y": 46.0
+                            }
+                        ],
+                        "weaponMount": {
+                            "mountPoint": {
+                                "x": 0.0,
+                                "y": 40.0
+                            },
+                            "defaultFacing": 0.0
+                        }
+                    }
+                ]
             }
         },
         {
@@ -139,63 +270,48 @@
         },
         "rotation": 0.0
     },
-    "placedModules": [
+    "placedModules": [],
+    "placedTurrets": [],
+    "slotAssignments": [
         {
-            "id": "placed_module_0",
-            "itemDefinitionId": "module_enemy_medium_reactor",
-            "systemType": "REACTOR",
-            "position": {
-                "x": 0.0,
-                "y": 0.0
-            },
-            "rotation": 0.0,
-            "parentHullId": "placed_keel_0"
+            "id": "assign_power",
+            "parentPlacedItemId": "placed_keel_0",
+            "slotId": "keel_power",
+            "mountedItemDefinitionId": "module_enemy_medium_reactor",
+            "mountedKind": "MODULE",
+            "systemType": "REACTOR"
         },
         {
-            "id": "placed_module_1",
-            "itemDefinitionId": "module_enemy_medium_main_engine",
-            "systemType": "MAIN_ENGINE",
-            "position": {
-                "x": 0.0,
-                "y": 0.0
-            },
-            "rotation": 0.0,
-            "parentHullId": "placed_keel_0"
+            "id": "assign_propulsion",
+            "parentPlacedItemId": "placed_keel_0",
+            "slotId": "keel_propulsion",
+            "mountedItemDefinitionId": "module_enemy_medium_main_engine",
+            "mountedKind": "MODULE",
+            "systemType": "MAIN_ENGINE"
         },
         {
-            "id": "placed_module_2",
-            "itemDefinitionId": "module_enemy_medium_bridge",
-            "systemType": "BRIDGE",
-            "position": {
-                "x": 0.0,
-                "y": 0.0
-            },
-            "rotation": 0.0,
-            "parentHullId": "placed_keel_0"
-        }
-    ],
-    "placedTurrets": [
-        {
-            "id": "placed_turret_0",
-            "itemDefinitionId": "turret_enemy_medium_0",
-            "turretConfigId": "turret_standard",
-            "position": {
-                "x": 0.0,
-                "y": -40.0
-            },
-            "rotation": 0.0,
-            "parentHullId": "placed_keel_0"
+            "id": "assign_command",
+            "parentPlacedItemId": "placed_keel_0",
+            "slotId": "keel_command",
+            "mountedItemDefinitionId": "module_enemy_medium_bridge",
+            "mountedKind": "MODULE",
+            "systemType": "BRIDGE"
         },
         {
-            "id": "placed_turret_1",
-            "itemDefinitionId": "turret_enemy_medium_1",
-            "turretConfigId": "turret_standard",
-            "position": {
-                "x": 0.0,
-                "y": 40.0
-            },
-            "rotation": 0.0,
-            "parentHullId": "placed_keel_0"
+            "id": "assign_weapon_0",
+            "parentPlacedItemId": "placed_keel_0",
+            "slotId": "keel_weapon_0",
+            "mountedItemDefinitionId": "turret_enemy_medium_0",
+            "mountedKind": "WEAPON",
+            "turretConfigId": "turret_standard"
+        },
+        {
+            "id": "assign_weapon_1",
+            "parentPlacedItemId": "placed_keel_0",
+            "slotId": "keel_weapon_1",
+            "mountedItemDefinitionId": "turret_enemy_medium_1",
+            "mountedKind": "WEAPON",
+            "turretConfigId": "turret_standard"
         }
     ]
 }
