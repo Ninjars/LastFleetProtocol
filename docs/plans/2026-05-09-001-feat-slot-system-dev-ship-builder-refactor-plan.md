@@ -477,6 +477,15 @@ the dev workflow fast enough for asset iteration.
 
 **Dependencies.** Unit 4.
 
+**Implementation progress.**
+- Done: slot overlays render in ship-edit mode with occupied/empty state.
+- Done: selecting a slot exposes compatible modules/weapons and supports assign, replace, and clear.
+- Done: slot assignments feed live stats and exported v4 `slotAssignments`.
+- Done: design export is blocked before calling `RepoExporter` when the mandatory Keel
+  `POWER`/`REACTOR` assignment is missing.
+- Remaining: keyboard/focus shortcuts for selected-slot assignment/clearing and any richer
+  recoverable catalog-load error UI.
+
 **Files:**
 - Modify: `features/ship-builder/impl/src/commonMain/kotlin/jez/lastfleetprotocol/prototype/components/shipbuilder/ui/entities/ShipBuilderState.kt`
 - Modify: `features/ship-builder/impl/src/commonMain/kotlin/jez/lastfleetprotocol/prototype/components/shipbuilder/ui/entities/ShipBuilderIntent.kt`

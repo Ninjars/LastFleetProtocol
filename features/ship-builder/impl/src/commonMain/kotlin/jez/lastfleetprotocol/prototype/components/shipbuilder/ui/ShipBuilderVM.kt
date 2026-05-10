@@ -386,7 +386,15 @@ class ShipBuilderVM(
             }
 
             is ShipBuilderIntent.ExportCurrentDesign -> {
-                val design = _state.value.toShipDesign()
+                val current = _state.value
+                val validationError = current.exportValidationError()
+                if (validationError != null) {
+                    viewModelScope.launch {
+                        sendSideEffect(ShipBuilderSideEffect.ShowToast(validationError))
+                    }
+                    return
+                }
+                val design = current.toShipDesign()
                 handleExport(
                     content = exportJson.encodeToString(design),
                     targetSubdir = "default_ships",
@@ -697,6 +705,26 @@ class ShipBuilderVM(
                     turretConfigId = turretConfigId,
                 ),
         )
+    }
+
+    private fun ShipBuilderState.exportValidationError(): String? {
+        val keel = placedKeel ?: return "Export blocked: choose a Keel first"
+        val powerSlots = resolvedSlots().filter {
+            it.parentPlacedItemId == keel.id && it.slot.category == SlotCategory.POWER
+        }
+        if (powerSlots.isEmpty()) {
+            return "Export blocked: Keel must define a POWER slot"
+        }
+        val reactorAssignments = powerSlots.mapNotNull { it.assignment }
+            .filter {
+                it.mountedKind == MountedSlotKind.MODULE &&
+                    it.systemType == "REACTOR"
+            }
+        return when (reactorAssignments.size) {
+            1 -> null
+            0 -> "Export blocked: assign a Reactor to the Keel POWER slot"
+            else -> "Export blocked: only one Keel POWER slot may have a Reactor"
+        }
     }
 
     private fun generateId(prefix: String): String = "${prefix}_${nextId++}"

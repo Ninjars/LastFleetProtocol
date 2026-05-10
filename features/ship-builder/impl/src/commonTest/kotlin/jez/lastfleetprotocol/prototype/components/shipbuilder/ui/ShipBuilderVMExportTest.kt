@@ -6,6 +6,8 @@ import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemLibrar
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SerializableArmourStats
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesign
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesignRepository
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotCategory
+import jez.lastfleetprotocol.prototype.components.shipbuilder.data.PartsCatalog
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBuilderIntent
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBuilderSideEffect
 import jez.lastfleetprotocol.prototype.utils.export.ExportResult
@@ -137,6 +139,25 @@ class ShipBuilderVMExportTest {
         itemLibrary = FakeItemLibraryRepository(),
         repoExporter = repoExporter,
     )
+
+    private fun ShipBuilderVM.pickKeelAndAssignReactor() {
+        val keel = PartsCatalog.keelItems.first()
+        accept(ShipBuilderIntent.PickKeel(keel))
+        val placedKeel = state.value.placedKeel ?: error("expected PickKeel to place a Keel")
+        val powerSlot = (keel.attributes as ItemAttributes.KeelAttributes)
+            .slots
+            .first { it.category == SlotCategory.POWER }
+        val reactor = PartsCatalog.moduleItems.first {
+            (it.attributes as? ItemAttributes.ModuleAttributes)?.systemType == "REACTOR"
+        }
+        accept(
+            ShipBuilderIntent.AssignModuleToSlot(
+                parentPlacedItemId = placedKeel.id,
+                slotId = powerSlot.id,
+                itemDefinition = reactor,
+            )
+        )
+    }
 
     // --- Gate state seeding ---
 
@@ -302,6 +323,7 @@ class ShipBuilderVMExportTest {
         )
         val vm = makeVM(exporter)
         startCollecting(vm)
+        vm.pickKeelAndAssignReactor()
 
         vm.accept(ShipBuilderIntent.ExportCurrentDesign)
 
@@ -315,5 +337,21 @@ class ShipBuilderVMExportTest {
         val effect = assertIs<ShipBuilderSideEffect.ShowToast>(captured[0])
         assertContains(effect.text, "Exported to")
         assertContains(effect.text, "default_ships/heavy_cruiser.json")
+    }
+
+    @Test
+    fun exportCurrentDesign_missingKeelReactorAssignment_blocksExporterAndShowsToast() {
+        val exporter = FakeRepoExporter()
+        val vm = makeVM(exporter)
+        startCollecting(vm)
+        vm.accept(ShipBuilderIntent.PickKeel(PartsCatalog.keelItems.first()))
+
+        vm.accept(ShipBuilderIntent.ExportCurrentDesign)
+
+        assertEquals(null, exporter.lastSubdir)
+        assertEquals(1, captured.size, "expected exactly one side effect, got $captured")
+        val effect = assertIs<ShipBuilderSideEffect.ShowToast>(captured[0])
+        assertContains(effect.text, "Export blocked")
+        assertContains(effect.text, "Reactor")
     }
 }
