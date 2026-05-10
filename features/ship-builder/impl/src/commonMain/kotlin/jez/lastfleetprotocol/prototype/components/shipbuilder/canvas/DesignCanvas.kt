@@ -1,6 +1,7 @@
 package jez.lastfleetprotocol.prototype.components.shipbuilder.canvas
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -17,6 +18,14 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -48,12 +57,37 @@ fun DesignCanvas(
     modifier: Modifier = Modifier,
 ) {
     var canvasState by remember { mutableStateOf(CanvasState()) }
+    val focusRequester = remember { FocusRequester() }
     val onIntentRef by rememberUpdatedState(onIntent)
 
     Canvas(
         modifier = modifier
             .fillMaxSize()
             .clipToBounds()
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown || state.editorMode !is EditorMode.CreatingItem) {
+                    false
+                } else {
+                    when (event.key) {
+                        Key.Tab -> {
+                            onIntentRef(
+                                ShipBuilderIntent.CycleCreationSlot(
+                                    direction = if (event.isShiftPressed) -1 else 1,
+                                )
+                            )
+                            true
+                        }
+                        Key.Backspace,
+                        Key.Delete -> {
+                            onIntentRef(ShipBuilderIntent.DeleteSelectedCreationSlot)
+                            true
+                        }
+                        else -> false
+                    }
+                }
+            }
             // Scroll-wheel zoom. Uses awaitPointerEventScope to detect scroll
             // events cross-platform (onPointerEvent is Desktop-only).
             .pointerInput(Unit) {
@@ -75,6 +109,7 @@ fun DesignCanvas(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    focusRequester.requestFocus()
                     val downPos = down.position
 
                     var totalDrag = Offset.Zero

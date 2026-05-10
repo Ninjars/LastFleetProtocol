@@ -404,7 +404,8 @@ and attribute-panel patterns while preserving existing Hull/Keel property custom
 - Done: save/finish validation for required Keel `POWER` slot, duplicate slot ids, malformed weapon
   slots, convex slot polygons, and slot vertices outside the parent polygon.
 - Done: selected weapon-slot mount marker, facing line, and limited-arc visualization.
-- Remaining: keyboard shortcuts for cycling/deleting selected slots.
+- Done: keyboard shortcuts for cycling selected slots (`Tab` / `Shift+Tab`) and deleting the
+  selected slot (`Backspace` / `Delete`) while the creation canvas is focused.
 
 **Files:**
 - Modify: `features/ship-builder/impl/src/commonMain/kotlin/jez/lastfleetprotocol/prototype/components/shipbuilder/ui/entities/ShipBuilderState.kt`

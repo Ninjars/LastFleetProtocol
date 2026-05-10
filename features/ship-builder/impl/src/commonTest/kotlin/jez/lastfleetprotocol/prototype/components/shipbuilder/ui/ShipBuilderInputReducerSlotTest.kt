@@ -111,18 +111,90 @@ class ShipBuilderInputReducerSlotTest {
         assertEquals(0, creating.selectedSlotVertexIndex)
     }
 
-    private fun creatingHullState(): ShipBuilderState {
-        val slot = SlotDefinition(
-            id = "slot_propulsion_0",
-            name = "Propulsion 1",
-            category = SlotCategory.PROPULSION,
-            vertices = listOf(
-                SceneOffset((-5f).sceneUnit, (-5f).sceneUnit),
-                SceneOffset(5f.sceneUnit, (-5f).sceneUnit),
-                SceneOffset(5f.sceneUnit, 5f.sceneUnit),
-                SceneOffset((-5f).sceneUnit, 5f.sceneUnit),
-            ),
-        )
+    @Test
+    fun cyclingDraftSlots_selectsNextSlotAndClearsVertexSelection() {
+        val state = creatingHullState(slotCount = 2).let {
+            val creating = it.editorMode as EditorMode.CreatingItem
+            it.copy(
+                editorMode = creating.copy(
+                    selectedSlotId = "slot_propulsion_0",
+                    selectedSlotVertexIndex = 2,
+                )
+            )
+        }
+
+        val result = reducer.reduce(state, ShipBuilderIntent.CycleCreationSlot())
+
+        val creating = assertIs<EditorMode.CreatingItem>(result.state.editorMode)
+        assertEquals("slot_propulsion_1", creating.selectedSlotId)
+        assertNull(creating.selectedVertexIndex)
+        assertNull(creating.selectedSlotVertexIndex)
+    }
+
+    @Test
+    fun cyclingDraftSlots_wrapsInReverse() {
+        val state = creatingHullState(slotCount = 2).let {
+            val creating = it.editorMode as EditorMode.CreatingItem
+            it.copy(editorMode = creating.copy(selectedSlotId = "slot_propulsion_0"))
+        }
+
+        val result = reducer.reduce(state, ShipBuilderIntent.CycleCreationSlot(direction = -1))
+
+        val creating = assertIs<EditorMode.CreatingItem>(result.state.editorMode)
+        assertEquals("slot_propulsion_1", creating.selectedSlotId)
+    }
+
+    @Test
+    fun deletingSelectedDraftSlot_removesItAndSelectsNextSlot() {
+        val state = creatingHullState(slotCount = 2).let {
+            val creating = it.editorMode as EditorMode.CreatingItem
+            it.copy(
+                editorMode = creating.copy(
+                    selectedSlotId = "slot_propulsion_0",
+                    selectedSlotVertexIndex = 1,
+                )
+            )
+        }
+
+        val result = reducer.reduce(state, ShipBuilderIntent.DeleteSelectedCreationSlot)
+
+        val creating = assertIs<EditorMode.CreatingItem>(result.state.editorMode)
+        val attributes = assertIs<ItemAttributes.HullAttributes>(creating.attributes)
+        assertEquals(listOf("slot_propulsion_1"), attributes.slots.map { it.id })
+        assertEquals("slot_propulsion_1", creating.selectedSlotId)
+        assertNull(creating.selectedVertexIndex)
+        assertNull(creating.selectedSlotVertexIndex)
+    }
+
+    @Test
+    fun deletingOnlyDraftSlot_clearsSlotSelection() {
+        val state = creatingHullState().let {
+            val creating = it.editorMode as EditorMode.CreatingItem
+            it.copy(editorMode = creating.copy(selectedSlotId = "slot_propulsion_0"))
+        }
+
+        val result = reducer.reduce(state, ShipBuilderIntent.DeleteSelectedCreationSlot)
+
+        val creating = assertIs<EditorMode.CreatingItem>(result.state.editorMode)
+        val attributes = assertIs<ItemAttributes.HullAttributes>(creating.attributes)
+        assertTrue(attributes.slots.isEmpty())
+        assertNull(creating.selectedSlotId)
+    }
+
+    private fun creatingHullState(slotCount: Int = 1): ShipBuilderState {
+        val slots = (0 until slotCount).map { index ->
+            SlotDefinition(
+                id = "slot_propulsion_$index",
+                name = "Propulsion ${index + 1}",
+                category = SlotCategory.PROPULSION,
+                vertices = listOf(
+                    SceneOffset(((-5f) + index * 10f).sceneUnit, (-5f).sceneUnit),
+                    SceneOffset((5f + index * 10f).sceneUnit, (-5f).sceneUnit),
+                    SceneOffset((5f + index * 10f).sceneUnit, 5f.sceneUnit),
+                    SceneOffset(((-5f) + index * 10f).sceneUnit, 5f.sceneUnit),
+                ),
+            )
+        }
         return ShipBuilderState(
             editorMode = EditorMode.CreatingItem(
                 itemType = ItemType.HULL,
@@ -137,7 +209,7 @@ class ShipBuilderInputReducerSlotTest {
                     armour = SerializableArmourStats(5f, 2f),
                     sizeCategory = "medium",
                     mass = 50f,
-                    slots = listOf(slot),
+                    slots = slots,
                 ),
                 isConvex = true,
                 name = "Hull",

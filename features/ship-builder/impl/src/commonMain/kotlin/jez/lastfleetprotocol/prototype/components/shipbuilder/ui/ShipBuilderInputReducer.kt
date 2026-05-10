@@ -75,6 +75,8 @@ class ShipBuilderInputReducer {
                 intent.index,
                 intent.worldPosition
             )
+            is ShipBuilderIntent.CycleCreationSlot -> handleCycleCreationSlot(state, intent.direction)
+            ShipBuilderIntent.DeleteSelectedCreationSlot -> handleDeleteSelectedCreationSlot(state)
 
             else -> InputResult(state) // Not a canvas input intent
         }
@@ -88,7 +90,9 @@ class ShipBuilderInputReducer {
         is ShipBuilderIntent.CanvasDragEnd,
         is ShipBuilderIntent.PlaceVertex,
         is ShipBuilderIntent.SelectVertex,
-        is ShipBuilderIntent.MoveVertex -> true
+        is ShipBuilderIntent.MoveVertex,
+        is ShipBuilderIntent.CycleCreationSlot,
+        ShipBuilderIntent.DeleteSelectedCreationSlot -> true
 
         else -> false
     }
@@ -400,6 +404,52 @@ class ShipBuilderInputReducer {
         )
     }
 
+    private fun handleCycleCreationSlot(
+        state: ShipBuilderState,
+        direction: Int,
+    ): InputResult {
+        val creating = state.editorMode as? EditorMode.CreatingItem
+            ?: return InputResult(state, consumed = false)
+        val slots = creating.slots()
+        if (slots.isEmpty()) return InputResult(state, consumed = false)
+        val currentIndex = creating.selectedSlotId
+            ?.let { selectedId -> slots.indexOfFirst { it.id == selectedId } }
+            ?.takeIf { it >= 0 }
+            ?: if (direction >= 0) -1 else 0
+        val nextIndex = (currentIndex + direction).floorMod(slots.size)
+        return InputResult(
+            state.copy(
+                editorMode = creating.copy(
+                    selectedVertexIndex = null,
+                    selectedSlotId = slots[nextIndex].id,
+                    selectedSlotVertexIndex = null,
+                )
+            )
+        )
+    }
+
+    private fun handleDeleteSelectedCreationSlot(state: ShipBuilderState): InputResult {
+        val creating = state.editorMode as? EditorMode.CreatingItem
+            ?: return InputResult(state, consumed = false)
+        val selectedSlotId = creating.selectedSlotId
+            ?: return InputResult(state, consumed = false)
+        val slots = creating.slots()
+        val removedIndex = slots.indexOfFirst { it.id == selectedSlotId }
+        if (removedIndex < 0) return InputResult(state, consumed = false)
+        val updatedSlots = slots.filterNot { it.id == selectedSlotId }
+        val nextSelectedSlotId = updatedSlots.getOrNull(removedIndex.coerceAtMost(updatedSlots.lastIndex))?.id
+        return InputResult(
+            state.copy(
+                editorMode = creating.copy(
+                    attributes = creating.attributes.withSlots(updatedSlots),
+                    selectedVertexIndex = null,
+                    selectedSlotId = nextSelectedSlotId,
+                    selectedSlotVertexIndex = null,
+                )
+            )
+        )
+    }
+
     // --- Hit testing ---
 
     /**
@@ -534,6 +584,12 @@ class ShipBuilderInputReducer {
         )
     }
 
+    private fun ItemAttributes.withSlots(slots: List<SlotDefinition>): ItemAttributes = when (this) {
+        is ItemAttributes.HullAttributes -> copy(slots = slots)
+        is ItemAttributes.KeelAttributes -> copy(slots = slots)
+        else -> this
+    }
+
     private fun List<SlotDefinition>.updateSlotVertex(
         slotId: String,
         vertexIndex: Int,
@@ -552,4 +608,7 @@ class ShipBuilderInputReducer {
             )
         }
     }
+
+    private fun Int.floorMod(modulus: Int): Int =
+        ((this % modulus) + modulus) % modulus
 }
