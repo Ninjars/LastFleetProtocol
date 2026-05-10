@@ -552,6 +552,12 @@ author and export v4-valid ships without hand-editing JSON.
 
 **Dependencies.** Units 4-5.
 
+**Implementation progress.**
+- Done: every built-in Keel template has one deterministic `POWER` slot and unique slot ids.
+- Done: every built-in Hull template has deterministic `PROPULSION`, `COMMAND`, and `WEAPON`
+  slots with unique ids and no `POWER` slot.
+- Done: catalogue slot coverage is pinned by ship-builder tests.
+
 **Files:**
 - Modify: `features/ship-builder/impl/src/commonMain/kotlin/jez/lastfleetprotocol/prototype/components/shipbuilder/data/PartsCatalog.kt`
 - Modify: `features/ship-builder/impl/src/commonTest/kotlin/jez/lastfleetprotocol/prototype/components/shipbuilder/ui/ShipBuilderVMKeelPickerTest.kt`

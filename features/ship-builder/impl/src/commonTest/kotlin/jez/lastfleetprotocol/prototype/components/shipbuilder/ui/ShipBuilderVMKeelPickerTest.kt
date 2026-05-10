@@ -133,6 +133,18 @@ class ShipBuilderVMKeelPickerTest {
         }
     }
 
+    @Test
+    fun catalogueHulls_haveUsefulNonPowerSlots() {
+        for (hull in PartsCatalog.hullItems) {
+            val attrs = hull.attributes as ItemAttributes.HullAttributes
+            assertEquals(1, attrs.slots.count { it.category == SlotCategory.PROPULSION })
+            assertEquals(1, attrs.slots.count { it.category == SlotCategory.COMMAND })
+            assertEquals(1, attrs.slots.count { it.category == SlotCategory.WEAPON })
+            assertEquals(0, attrs.slots.count { it.category == SlotCategory.POWER })
+            assertEquals(attrs.slots.size, attrs.slots.map { it.id }.toSet().size)
+        }
+    }
+
     // --- PickKeel commits the Keel + transitions to EditingShip ---
 
     @Test

@@ -64,6 +64,32 @@ object PartsCatalog {
         ),
     )
 
+    private fun defaultHullSlots(
+        prefix: String,
+        propulsionX: Float,
+        commandX: Float,
+        weaponX: Float,
+    ): List<SlotDefinition> = listOf(
+        rectSlot(
+            "${prefix}_propulsion",
+            "Propulsion",
+            SlotCategory.PROPULSION,
+            propulsionX,
+            0f,
+            6f,
+        ),
+        rectSlot("${prefix}_command", "Command", SlotCategory.COMMAND, commandX, 0f, 6f),
+        rectSlot(
+            id = "${prefix}_weapon_0",
+            name = "Weapon 1",
+            category = SlotCategory.WEAPON,
+            centerX = weaponX,
+            centerY = 0f,
+            halfSize = 6f,
+            weaponMount = WeaponMountDefinition(SceneOffset(weaponX.sceneUnit, 0f.sceneUnit)),
+        ),
+    )
+
     val hullItems: List<ItemDefinition> = listOf(
         ItemDefinition(
             id = "hull_player",
@@ -79,6 +105,12 @@ object PartsCatalog {
                 armour = SerializableArmourStats(hardness = 5f, density = 2f),
                 sizeCategory = "medium",
                 mass = 50f,
+                slots = defaultHullSlots(
+                    prefix = "hull_player",
+                    propulsionX = -30f,
+                    commandX = -2f,
+                    weaponX = 24f,
+                ),
             ),
         ),
         ItemDefinition(
@@ -95,6 +127,12 @@ object PartsCatalog {
                 armour = SerializableArmourStats(hardness = 3f, density = 1f),
                 sizeCategory = "light",
                 mass = 30f,
+                slots = defaultHullSlots(
+                    prefix = "hull_light",
+                    propulsionX = -24f,
+                    commandX = -2f,
+                    weaponX = 18f,
+                ),
             ),
         ),
         ItemDefinition(
@@ -111,6 +149,12 @@ object PartsCatalog {
                 armour = SerializableArmourStats(hardness = 5f, density = 2f),
                 sizeCategory = "medium",
                 mass = 50f,
+                slots = defaultHullSlots(
+                    prefix = "hull_medium",
+                    propulsionX = -28f,
+                    commandX = -2f,
+                    weaponX = 22f,
+                ),
             ),
         ),
         ItemDefinition(
@@ -127,6 +171,12 @@ object PartsCatalog {
                 armour = SerializableArmourStats(hardness = 8f, density = 4f),
                 sizeCategory = "heavy",
                 mass = 100f,
+                slots = defaultHullSlots(
+                    prefix = "hull_heavy",
+                    propulsionX = -30f,
+                    commandX = -4f,
+                    weaponX = 22f,
+                ),
             ),
         ),
     )
