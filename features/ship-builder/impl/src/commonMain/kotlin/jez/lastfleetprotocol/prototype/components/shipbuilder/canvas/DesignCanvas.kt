@@ -54,11 +54,13 @@ private typealias CanvasIntentHandler = (ShipBuilderIntent) -> Boolean
 fun DesignCanvas(
     state: ShipBuilderState,
     onIntent: CanvasIntentHandler,
+    onShortcutIntent: (ShipBuilderIntent) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var canvasState by remember { mutableStateOf(CanvasState()) }
     val focusRequester = remember { FocusRequester() }
     val onIntentRef by rememberUpdatedState(onIntent)
+    val onShortcutIntentRef by rememberUpdatedState(onShortcutIntent)
 
     Canvas(
         modifier = modifier
@@ -67,24 +69,50 @@ fun DesignCanvas(
             .focusRequester(focusRequester)
             .focusable()
             .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown || state.editorMode !is EditorMode.CreatingItem) {
+                if (event.type != KeyEventType.KeyDown) {
                     false
                 } else {
-                    when (event.key) {
-                        Key.Tab -> {
-                            onIntentRef(
-                                ShipBuilderIntent.CycleCreationSlot(
-                                    direction = if (event.isShiftPressed) -1 else 1,
+                    when (state.editorMode) {
+                        is EditorMode.CreatingItem -> when (event.key) {
+                            Key.Tab -> {
+                                onIntentRef(
+                                    ShipBuilderIntent.CycleCreationSlot(
+                                        direction = if (event.isShiftPressed) -1 else 1,
+                                    )
                                 )
-                            )
-                            true
+                                true
+                            }
+                            Key.Backspace,
+                            Key.Delete -> {
+                                onIntentRef(ShipBuilderIntent.DeleteSelectedCreationSlot)
+                                true
+                            }
+                            else -> false
                         }
-                        Key.Backspace,
-                        Key.Delete -> {
-                            onIntentRef(ShipBuilderIntent.DeleteSelectedCreationSlot)
-                            true
+                        is EditorMode.EditingShip -> when (event.key) {
+                            Key.Tab -> {
+                                onIntentRef(
+                                    ShipBuilderIntent.CycleShipSlot(
+                                        direction = if (event.isShiftPressed) -1 else 1,
+                                    )
+                                )
+                                true
+                            }
+                            Key.Backspace,
+                            Key.Delete -> {
+                                state.selectedSlot?.let { selected ->
+                                    onShortcutIntentRef(
+                                        ShipBuilderIntent.ClearSlot(
+                                            parentPlacedItemId = selected.parentPlacedItemId,
+                                            slotId = selected.slotId,
+                                        )
+                                    )
+                                    true
+                                } ?: false
+                            }
+                            else -> false
                         }
-                        else -> false
+                        is EditorMode.PickingKeel -> false
                     }
                 }
             }

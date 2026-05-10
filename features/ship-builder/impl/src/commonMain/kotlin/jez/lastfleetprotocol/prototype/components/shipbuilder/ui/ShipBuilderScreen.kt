@@ -159,6 +159,7 @@ private fun ShipBuilderScreen(
                 DesignCanvas(
                     state = state,
                     onIntent = onCanvasIntent,
+                    onShortcutIntent = onIntent,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

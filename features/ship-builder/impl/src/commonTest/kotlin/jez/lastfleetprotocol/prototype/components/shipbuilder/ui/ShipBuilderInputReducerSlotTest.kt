@@ -73,6 +73,56 @@ class ShipBuilderInputReducerSlotTest {
     }
 
     @Test
+    fun cyclingShipSlots_selectsNextSlotAndClearsItemSelection() {
+        val keel = PartsCatalog.keelItems.first()
+        val state = ShipBuilderState(
+            itemDefinitions = listOf(keel),
+            placedKeel = PlacedKeel(
+                id = "placed_keel",
+                itemDefinitionId = keel.id,
+                position = SceneOffset.Zero,
+                rotation = 0f.rad,
+            ),
+            selectedItemId = "placed_keel",
+            selectedSlot = SelectedSlot(
+                parentPlacedItemId = "placed_keel",
+                slotId = "keel_power",
+            ),
+            editorMode = EditorMode.EditingShip,
+        )
+
+        val result = reducer.reduce(state, ShipBuilderIntent.CycleShipSlot())
+
+        assertNull(result.state.selectedItemId)
+        assertEquals("placed_keel", result.state.selectedSlot?.parentPlacedItemId)
+        assertEquals("keel_propulsion", result.state.selectedSlot?.slotId)
+    }
+
+    @Test
+    fun cyclingShipSlots_wrapsInReverse() {
+        val keel = PartsCatalog.keelItems.first()
+        val state = ShipBuilderState(
+            itemDefinitions = listOf(keel),
+            placedKeel = PlacedKeel(
+                id = "placed_keel",
+                itemDefinitionId = keel.id,
+                position = SceneOffset.Zero,
+                rotation = 0f.rad,
+            ),
+            selectedSlot = SelectedSlot(
+                parentPlacedItemId = "placed_keel",
+                slotId = "keel_power",
+            ),
+            editorMode = EditorMode.EditingShip,
+        )
+
+        val result = reducer.reduce(state, ShipBuilderIntent.CycleShipSlot(direction = -1))
+
+        assertEquals("placed_keel", result.state.selectedSlot?.parentPlacedItemId)
+        assertEquals("keel_weapon_1", result.state.selectedSlot?.slotId)
+    }
+
+    @Test
     fun tappingSlotWhileCreatingItemSelectsDraftSlot() {
         val state = creatingHullState()
 

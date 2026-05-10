@@ -77,6 +77,7 @@ class ShipBuilderInputReducer {
             )
             is ShipBuilderIntent.CycleCreationSlot -> handleCycleCreationSlot(state, intent.direction)
             ShipBuilderIntent.DeleteSelectedCreationSlot -> handleDeleteSelectedCreationSlot(state)
+            is ShipBuilderIntent.CycleShipSlot -> handleCycleShipSlot(state, intent.direction)
 
             else -> InputResult(state) // Not a canvas input intent
         }
@@ -92,7 +93,8 @@ class ShipBuilderInputReducer {
         is ShipBuilderIntent.SelectVertex,
         is ShipBuilderIntent.MoveVertex,
         is ShipBuilderIntent.CycleCreationSlot,
-        ShipBuilderIntent.DeleteSelectedCreationSlot -> true
+        ShipBuilderIntent.DeleteSelectedCreationSlot,
+        is ShipBuilderIntent.CycleShipSlot -> true
 
         else -> false
     }
@@ -446,6 +448,34 @@ class ShipBuilderInputReducer {
                     selectedSlotId = nextSelectedSlotId,
                     selectedSlotVertexIndex = null,
                 )
+            )
+        )
+    }
+
+    private fun handleCycleShipSlot(
+        state: ShipBuilderState,
+        direction: Int,
+    ): InputResult {
+        if (state.editorMode !is EditorMode.EditingShip) return InputResult(state, consumed = false)
+        val slots = state.resolvedSlots()
+        if (slots.isEmpty()) return InputResult(state, consumed = false)
+        val currentIndex = state.selectedSlot
+            ?.let { selected ->
+                slots.indexOfFirst {
+                    it.parentPlacedItemId == selected.parentPlacedItemId &&
+                        it.slot.id == selected.slotId
+                }
+            }
+            ?.takeIf { it >= 0 }
+            ?: if (direction >= 0) -1 else 0
+        val nextSlot = slots[(currentIndex + direction).floorMod(slots.size)]
+        return InputResult(
+            state.copy(
+                selectedItemId = null,
+                selectedSlot = SelectedSlot(
+                    parentPlacedItemId = nextSlot.parentPlacedItemId,
+                    slotId = nextSlot.slot.id,
+                ),
             )
         )
     }

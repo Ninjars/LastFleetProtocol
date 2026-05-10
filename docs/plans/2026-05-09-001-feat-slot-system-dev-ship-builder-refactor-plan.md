@@ -484,8 +484,9 @@ the dev workflow fast enough for asset iteration.
 - Done: slot assignments feed live stats and exported v4 `slotAssignments`.
 - Done: design export is blocked before calling `RepoExporter` when the mandatory Keel
   `POWER`/`REACTOR` assignment is missing.
-- Remaining: keyboard/focus shortcuts for selected-slot assignment/clearing and any richer
-  recoverable catalog-load error UI.
+- Done: keyboard shortcuts for cycling selected ship slots (`Tab` / `Shift+Tab`) and clearing the
+  selected slot assignment (`Backspace` / `Delete`) while the ship-edit canvas is focused.
+- Remaining: any richer recoverable catalog-load error UI.
 
 **Files:**
 - Modify: `features/ship-builder/impl/src/commonMain/kotlin/jez/lastfleetprotocol/prototype/components/shipbuilder/ui/entities/ShipBuilderState.kt`

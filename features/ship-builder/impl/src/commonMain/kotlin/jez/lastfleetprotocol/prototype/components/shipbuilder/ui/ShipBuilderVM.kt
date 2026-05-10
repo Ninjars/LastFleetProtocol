@@ -121,7 +121,8 @@ class ShipBuilderVM(
         when (intent) {
             is ShipBuilderIntent.Noop -> Unit
             is ShipBuilderIntent.CycleCreationSlot,
-            ShipBuilderIntent.DeleteSelectedCreationSlot -> Unit
+            ShipBuilderIntent.DeleteSelectedCreationSlot,
+            is ShipBuilderIntent.CycleShipSlot -> Unit
 
             is ShipBuilderIntent.AddItem -> {
                 when (val attributes = intent.itemDefinition.attributes) {

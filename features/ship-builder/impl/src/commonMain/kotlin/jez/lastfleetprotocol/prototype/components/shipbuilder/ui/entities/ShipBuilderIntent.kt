@@ -46,6 +46,7 @@ sealed interface ShipBuilderIntent {
     data class MoveVertex(val index: Int, val worldPosition: Offset) : ShipBuilderIntent
     data class CycleCreationSlot(val direction: Int = 1) : ShipBuilderIntent
     data object DeleteSelectedCreationSlot : ShipBuilderIntent
+    data class CycleShipSlot(val direction: Int = 1) : ShipBuilderIntent
 
     // Creation mode
     data class EnterCreationMode(val itemType: ItemType) : ShipBuilderIntent
