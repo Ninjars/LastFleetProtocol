@@ -10,7 +10,9 @@ Use for splash/landing/settings/common UI and standard app logic.
 2. Decide whether contract changes are needed (`api`) or implementation-only (`impl`).
 3. Implement using existing MVI conventions.
 4. Update navigation/composition in `:composeApp` only when required.
-5. Validate compile paths and summarize impact.
+5. For feature plans with multiple implementation units, commit regularly after coherent units or
+   validated milestones instead of leaving the whole plan uncommitted until the end.
+6. Validate compile paths and summarize impact.
 
 ## Workflow 2: Bug Fix
 
@@ -52,6 +54,13 @@ Only execute when explicitly requested.
 3. Move one boundary at a time.
 4. Verify each step builds before next move.
 5. Update architecture docs and AGENTS instructions.
+
+## Multi-Unit Feature Plans
+
+When executing a plan that is split into implementation units, treat each coherent unit as a commit
+boundary once its targeted checks pass. If a unit is too large, commit smaller validated milestones
+inside that unit. Keep commits scoped to related files and behavior so later agents can diff,
+review, or resume work without sorting through one large uncommitted change set.
 
 ## Validation Checklist by Change Type
 

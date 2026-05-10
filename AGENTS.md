@@ -78,8 +78,11 @@ For non-trivial tasks:
 1. Confirm scope and affected modules.
 2. Identify architecture constraints before editing.
 3. Prefer minimal, local changes over broad rewrites.
-4. Update docs when behavior/contracts change.
-5. Validate with targetted checks first, then broader checks as needed.
+4. When working through a feature plan with multiple implementation units, make regular commits
+   after coherent units or validated milestones. Do not leave all completed units uncommitted until
+   the end of the plan.
+5. Update docs when behavior/contracts change.
+6. Validate with targetted checks first, then broader checks as needed.
 
 ## 7) Definition of Done for AI Changes
 
