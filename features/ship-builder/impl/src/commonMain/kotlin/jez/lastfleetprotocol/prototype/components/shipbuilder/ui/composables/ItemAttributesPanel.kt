@@ -20,6 +20,7 @@ import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,8 +30,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
+import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemAttributes
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemType
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotCategory
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotDefinition
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.WeaponMountDefinition
 import jez.lastfleetprotocol.prototype.components.shipbuilder.geometry.calculatePolygonArea
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.EditorMode
 import jez.lastfleetprotocol.prototype.ui.resources.LFRes
@@ -45,7 +51,7 @@ fun ItemAttributes.isValidForSave(): Boolean = when (this) {
         forwardDragModifier > 0f && lateralDragModifier > 0f && reverseDragModifier > 0f
     is ItemAttributes.KeelAttributes ->
         forwardDragModifier > 0f && lateralDragModifier > 0f && reverseDragModifier > 0f &&
-            lift > 0f && maxHp > 0f
+            lift > 0f && maxHp > 0f && slots.any { it.category == SlotCategory.POWER }
     else -> true
 }
 
@@ -186,6 +192,12 @@ private fun HullAttributesContent(
         label = stringResource(LFRes.String.builder_size_category),
         value = attributes.sizeCategory,
     )
+
+    ExteriorSlotsContent(
+        slots = attributes.slots,
+        allowPower = false,
+        onSlotsChanged = { onAttributesChanged(attributes.copy(slots = it)) },
+    )
 }
 
 // --- Keel ---
@@ -286,7 +298,129 @@ private fun KeelAttributesContent(
         label = stringResource(LFRes.String.builder_size_category),
         value = attributes.sizeCategory,
     )
+
+    ExteriorSlotsContent(
+        slots = attributes.slots,
+        allowPower = true,
+        onSlotsChanged = { onAttributesChanged(attributes.copy(slots = it)) },
+    )
 }
+
+@Composable
+private fun ExteriorSlotsContent(
+    slots: List<SlotDefinition>,
+    allowPower: Boolean,
+    onSlotsChanged: (List<SlotDefinition>) -> Unit,
+) {
+    Spacer(modifier = Modifier.height(8.dp))
+    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+    Text(
+        text = "Slots",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
+    Spacer(modifier = Modifier.height(4.dp))
+
+    val categories = if (allowPower) {
+        listOf(SlotCategory.POWER, SlotCategory.PROPULSION, SlotCategory.COMMAND, SlotCategory.WEAPON)
+    } else {
+        listOf(SlotCategory.PROPULSION, SlotCategory.COMMAND, SlotCategory.WEAPON)
+    }
+
+    for (category in categories) {
+        TextButton(
+            onClick = { onSlotsChanged(slots + defaultSlot(category, slots)) },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Add ${category.displayName}")
+        }
+    }
+
+    if (slots.isEmpty()) {
+        Text(
+            text = "No slots",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 4.dp),
+        )
+    }
+
+    for (slot in slots) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = slot.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = "${slot.category.displayName} - ${slot.vertices.size} vertices",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(
+                onClick = { onSlotsChanged(slots.filterNot { it.id == slot.id }) },
+            ) {
+                Text("Remove")
+            }
+        }
+    }
+}
+
+private val SlotCategory.displayName: String
+    get() = when (this) {
+        SlotCategory.POWER -> "Power"
+        SlotCategory.PROPULSION -> "Propulsion"
+        SlotCategory.COMMAND -> "Command"
+        SlotCategory.WEAPON -> "Weapon"
+    }
+
+private fun defaultSlot(
+    category: SlotCategory,
+    existing: List<SlotDefinition>,
+): SlotDefinition {
+    val typePrefix = when (category) {
+        SlotCategory.POWER -> "power"
+        SlotCategory.PROPULSION -> "propulsion"
+        SlotCategory.COMMAND -> "command"
+        SlotCategory.WEAPON -> "weapon"
+    }
+    val index = generateSequence(0) { it + 1 }
+        .first { candidate -> existing.none { it.id == "slot_${typePrefix}_$candidate" } }
+    val centerY = (existing.size - 1) * 14f
+    val halfSize = if (category == SlotCategory.WEAPON) 6f else 7f
+    val vertices = rectangleVertices(centerX = 0f, centerY = centerY, halfSize = halfSize)
+
+    return SlotDefinition(
+        id = "slot_${typePrefix}_$index",
+        name = "${category.displayName} ${index + 1}",
+        category = category,
+        vertices = vertices,
+        weaponMount = if (category == SlotCategory.WEAPON) {
+            WeaponMountDefinition(
+                mountPoint = SceneOffset(0f.sceneUnit, centerY.sceneUnit),
+                defaultFacing = 0f,
+            )
+        } else {
+            null
+        },
+    )
+}
+
+private fun rectangleVertices(
+    centerX: Float,
+    centerY: Float,
+    halfSize: Float,
+): List<SceneOffset> = listOf(
+    SceneOffset((centerX - halfSize).sceneUnit, (centerY - halfSize).sceneUnit),
+    SceneOffset((centerX + halfSize).sceneUnit, (centerY - halfSize).sceneUnit),
+    SceneOffset((centerX + halfSize).sceneUnit, (centerY + halfSize).sceneUnit),
+    SceneOffset((centerX - halfSize).sceneUnit, (centerY + halfSize).sceneUnit),
+)
 
 // --- Module ---
 

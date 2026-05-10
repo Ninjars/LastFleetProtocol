@@ -1,7 +1,11 @@
 package jez.lastfleetprotocol.prototype.components.shipbuilder.ui.composables
 
+import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
+import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemAttributes
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SerializableArmourStats
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotCategory
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotDefinition
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -15,6 +19,17 @@ import kotlin.test.assertTrue
 class ItemAttributesValidationTest {
 
     private val validArmour = SerializableArmourStats(hardness = 5f, density = 2f)
+    private val powerSlot = SlotDefinition(
+        id = "slot_power_0",
+        name = "Power 1",
+        category = SlotCategory.POWER,
+        vertices = listOf(
+            SceneOffset((-4f).sceneUnit, (-4f).sceneUnit),
+            SceneOffset(4f.sceneUnit, (-4f).sceneUnit),
+            SceneOffset(4f.sceneUnit, 4f.sceneUnit),
+            SceneOffset((-4f).sceneUnit, 4f.sceneUnit),
+        ),
+    )
 
     // --- Hull (Slice A Unit 6) ---
 
@@ -53,6 +68,7 @@ class ItemAttributesValidationTest {
             maxHp = 150f,
             lift = 200f,
             shipClass = "fighter",
+            slots = listOf(powerSlot),
         )
         assertTrue(keel.isValidForSave())
     }
@@ -92,6 +108,19 @@ class ItemAttributesValidationTest {
             lift = 200f,
             maxHp = 150f,
             forwardDragModifier = 0f,
+            slots = listOf(powerSlot),
+        )
+        assertFalse(keel.isValidForSave())
+    }
+
+    @Test
+    fun keel_withoutPowerSlot_isInvalid() {
+        val keel = ItemAttributes.KeelAttributes(
+            armour = validArmour,
+            sizeCategory = "medium",
+            mass = 40f,
+            lift = 200f,
+            maxHp = 150f,
         )
         assertFalse(keel.isValidForSave())
     }
@@ -107,6 +136,7 @@ class ItemAttributesValidationTest {
             lift = 200f,
             maxHp = 150f,
             shipClass = "",
+            slots = listOf(powerSlot),
         )
         assertTrue(keel.isValidForSave())
     }
