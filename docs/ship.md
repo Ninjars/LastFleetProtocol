@@ -62,6 +62,26 @@ Additionally, internal systems have a number of features:
 
 - immune to being disabled. Eg, Emergency Battery and Ablative Armour.
 
+## Slot-Based Authoring
+
+Ship design JSON format v4 uses slot assignments for runtime systems instead of free-placed modules
+and turrets. Exterior item definitions (`HullAttributes` and `KeelAttributes`) declare local-space
+`SlotDefinition` polygons. A ship design then records `SlotAssignment` entries that reference the
+stable placed exterior part id (`PlacedKeel.id` or `PlacedHullPiece.id`) plus the slot id.
+
+The v4 MVP categories are:
+
+- `POWER`: accepts the ship's `REACTOR`. The mandatory reactor slot is owned by the Keel.
+- `PROPULSION`: accepts `MAIN_ENGINE`.
+- `COMMAND`: accepts `BRIDGE`.
+- `WEAPON`: accepts turret item definitions and carries weapon mount metadata.
+
+Mounted modules and weapons inherit the transformed slot polygon as their runtime hit geometry.
+`InternalSystemSpec.bounds` stores those transformed ship-local polygons for E's penetrating line
+trace work. Legacy `placedModules` and `placedTurrets` remain decodable so old files can produce a
+clear unsupported-version path, but bundled defaults and v4 conversion should not rely on those
+free-placement lists.
+
 ## Disabling Systems
 
 Internal systems can be disabled by:
