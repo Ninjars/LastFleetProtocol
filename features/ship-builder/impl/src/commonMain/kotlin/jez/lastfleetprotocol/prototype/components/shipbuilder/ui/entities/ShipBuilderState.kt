@@ -9,6 +9,7 @@ import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedItem
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedKeel
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedModule
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedTurret
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotAssignment
 import jez.lastfleetprotocol.prototype.components.shipbuilder.data.PartsCatalog
 import jez.lastfleetprotocol.prototype.components.gamecore.stats.ShipStats
 
@@ -47,7 +48,9 @@ data class ShipBuilderState(
     val placedHulls: List<PlacedHullPiece> = emptyList(),
     val placedModules: List<PlacedModule> = emptyList(),
     val placedTurrets: List<PlacedTurret> = emptyList(),
+    val slotAssignments: List<SlotAssignment> = emptyList(),
     val selectedItemId: String? = null,
+    val selectedSlot: SelectedSlot? = null,
     val invalidPlacements: Set<String> = emptySet(),
     val stats: ShipStats = ShipStats(),
     val showLoadDialog: Boolean = false,
@@ -96,3 +99,8 @@ data class ShipBuilderState(
     val allPlacedItems: List<PlacedItem>
         get() = placedHulls + placedModules + placedTurrets
 }
+
+data class SelectedSlot(
+    val parentPlacedItemId: String,
+    val slotId: String,
+)

@@ -8,6 +8,8 @@ import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemDefini
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedHullPiece
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedModule
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SerializableArmourStats
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.MountedSlotKind
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotAssignment
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBuilderState
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -180,5 +182,57 @@ class ShipStatsCalculatorTest {
         // forward accel = 1200 / 115
         val expectedForwardAccel = 1200f / totalMass
         assertEquals(expectedForwardAccel, stats.forwardAccel, 0.01f)
+    }
+
+    @Test
+    fun slotAssignedEngine_contributesThrustAndMass() {
+        val hullDef = ItemDefinition(
+            id = "hull1",
+            name = "Test Hull",
+            vertices = listOf(
+                SceneOffset(10f.sceneUnit, 0f.sceneUnit),
+                SceneOffset((-5f).sceneUnit, 5f.sceneUnit),
+                SceneOffset((-5f).sceneUnit, (-5f).sceneUnit),
+            ),
+            attributes = ItemAttributes.HullAttributes(
+                armour = SerializableArmourStats(hardness = 5f, density = 0f),
+                sizeCategory = "medium",
+                mass = 100f,
+            ),
+        )
+        val engineDef = ItemDefinition(
+            id = "engine_def",
+            name = "Main Engine",
+            vertices = emptyList(),
+            attributes = ItemAttributes.ModuleAttributes(
+                systemType = "MAIN_ENGINE",
+                maxHp = 80f,
+                density = 4f,
+                mass = 15f,
+                forwardThrust = 1200f,
+            ),
+        )
+
+        val stats = calculateStats(
+            ShipBuilderState(
+                itemDefinitions = listOf(hullDef, engineDef),
+                placedHulls = listOf(
+                    PlacedHullPiece("placed_hull1", "hull1", SceneOffset.Zero, 0f.rad),
+                ),
+                slotAssignments = listOf(
+                    SlotAssignment(
+                        id = "assign_engine",
+                        parentPlacedItemId = "placed_hull1",
+                        slotId = "engine_slot",
+                        mountedItemDefinitionId = "engine_def",
+                        mountedKind = MountedSlotKind.MODULE,
+                        systemType = "MAIN_ENGINE",
+                    ),
+                ),
+            )
+        )
+
+        assertEquals(115f, stats.totalMass)
+        assertEquals(1200f, stats.forwardThrust)
     }
 }

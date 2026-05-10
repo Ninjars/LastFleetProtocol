@@ -8,6 +8,19 @@ import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemType
 sealed interface ShipBuilderIntent {
     data object Noop : ShipBuilderIntent
     data class AddItem(val itemDefinition: ItemDefinition) : ShipBuilderIntent
+    data class SelectSlot(val parentPlacedItemId: String, val slotId: String) : ShipBuilderIntent
+    data class AssignModuleToSlot(
+        val parentPlacedItemId: String,
+        val slotId: String,
+        val itemDefinition: ItemDefinition,
+    ) : ShipBuilderIntent
+    data class AssignWeaponToSlot(
+        val parentPlacedItemId: String,
+        val slotId: String,
+        val itemDefinition: ItemDefinition,
+        val turretConfigId: String = itemDefinition.id,
+    ) : ShipBuilderIntent
+    data class ClearSlot(val parentPlacedItemId: String, val slotId: String) : ShipBuilderIntent
 
     // Canvas input — raw pointer events from DesignCanvas
     data class CanvasTap(val worldPosition: Offset) : ShipBuilderIntent

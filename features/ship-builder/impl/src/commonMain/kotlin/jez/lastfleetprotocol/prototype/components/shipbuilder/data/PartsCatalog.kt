@@ -6,6 +6,9 @@ import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemAttrib
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemDefinition
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemType
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SerializableArmourStats
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotCategory
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotDefinition
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.WeaponMountDefinition
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -15,6 +18,51 @@ import kotlin.math.sin
  * All entries are [ItemDefinition] instances grouped by [ItemType].
  */
 object PartsCatalog {
+
+    private fun rectSlot(
+        id: String,
+        name: String,
+        category: SlotCategory,
+        centerX: Float,
+        centerY: Float,
+        halfSize: Float,
+        weaponMount: WeaponMountDefinition? = null,
+    ) = SlotDefinition(
+        id = id,
+        name = name,
+        category = category,
+        vertices = listOf(
+            SceneOffset((centerX - halfSize).sceneUnit, (centerY - halfSize).sceneUnit),
+            SceneOffset((centerX + halfSize).sceneUnit, (centerY - halfSize).sceneUnit),
+            SceneOffset((centerX + halfSize).sceneUnit, (centerY + halfSize).sceneUnit),
+            SceneOffset((centerX - halfSize).sceneUnit, (centerY + halfSize).sceneUnit),
+        ),
+        weaponMount = weaponMount,
+    )
+
+    private fun defaultKeelSlots(weaponY: Float): List<SlotDefinition> = listOf(
+        rectSlot("keel_power", "Power", SlotCategory.POWER, 0f, 0f, 8f),
+        rectSlot("keel_propulsion", "Propulsion", SlotCategory.PROPULSION, -24f, 0f, 7f),
+        rectSlot("keel_command", "Command", SlotCategory.COMMAND, 22f, 0f, 6f),
+        rectSlot(
+            id = "keel_weapon_0",
+            name = "Weapon 1",
+            category = SlotCategory.WEAPON,
+            centerX = 0f,
+            centerY = -weaponY,
+            halfSize = 6f,
+            weaponMount = WeaponMountDefinition(SceneOffset(0f.sceneUnit, (-weaponY).sceneUnit)),
+        ),
+        rectSlot(
+            id = "keel_weapon_1",
+            name = "Weapon 2",
+            category = SlotCategory.WEAPON,
+            centerX = 0f,
+            centerY = weaponY,
+            halfSize = 6f,
+            weaponMount = WeaponMountDefinition(SceneOffset(0f.sceneUnit, weaponY.sceneUnit)),
+        ),
+    )
 
     val hullItems: List<ItemDefinition> = listOf(
         ItemDefinition(
@@ -190,6 +238,7 @@ object PartsCatalog {
                 maxHp = 150f,
                 lift = 200f,
                 shipClass = "fighter",
+                slots = defaultKeelSlots(37f),
             ),
         ),
         ItemDefinition(
@@ -206,6 +255,7 @@ object PartsCatalog {
                 maxHp = 100f,
                 lift = 120f,
                 shipClass = "fighter",
+                slots = defaultKeelSlots(30f),
             ),
         ),
         ItemDefinition(
@@ -222,6 +272,7 @@ object PartsCatalog {
                 maxHp = 130f,
                 lift = 180f,
                 shipClass = "frigate",
+                slots = defaultKeelSlots(40f),
             ),
         ),
         ItemDefinition(
@@ -238,6 +289,7 @@ object PartsCatalog {
                 maxHp = 200f,
                 lift = 350f,
                 shipClass = "cruiser",
+                slots = defaultKeelSlots(45f),
             ),
         ),
     )

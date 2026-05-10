@@ -6,6 +6,8 @@ import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemLibrar
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SerializableArmourStats
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesign
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesignRepository
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotCategory
+import jez.lastfleetprotocol.prototype.components.shipbuilder.data.PartsCatalog
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.EditorMode
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBuilderIntent
 import kotlinx.coroutines.Dispatchers
@@ -122,6 +124,15 @@ class ShipBuilderVMKeelPickerTest {
         assertEquals(4, vm.state.value.availableKeels.size)
     }
 
+    @Test
+    fun catalogueKeels_haveMandatoryPowerSlots() {
+        for (keel in PartsCatalog.keelItems) {
+            val attrs = keel.attributes as ItemAttributes.KeelAttributes
+            assertEquals(1, attrs.slots.count { it.category == SlotCategory.POWER })
+            assertEquals(attrs.slots.size, attrs.slots.map { it.id }.toSet().size)
+        }
+    }
+
     // --- PickKeel commits the Keel + transitions to EditingShip ---
 
     @Test
@@ -138,6 +149,24 @@ class ShipBuilderVMKeelPickerTest {
         assertEquals(keel.id, placed.itemDefinitionId)
         assertEquals(0f, placed.position.x.raw)
         assertEquals(0f, placed.position.y.raw)
+    }
+
+    @Test
+    fun addModuleAndTurret_assignsFirstCompatibleSlots() {
+        val vm = makeVM()
+        vm.accept(ShipBuilderIntent.PickKeel(PartsCatalog.keelItems.first()))
+
+        vm.accept(ShipBuilderIntent.AddItem(PartsCatalog.moduleItems.first { it.id == "system_reactor" }))
+        vm.accept(ShipBuilderIntent.AddItem(PartsCatalog.moduleItems.first { it.id == "system_engine" }))
+        vm.accept(ShipBuilderIntent.AddItem(PartsCatalog.turretItems.first { it.id == "turret_standard" }))
+
+        val state = vm.state.value
+        assertEquals(3, state.slotAssignments.size)
+        assertEquals("REACTOR", state.slotAssignments.first { it.slotId == "keel_power" }.systemType)
+        assertEquals("MAIN_ENGINE", state.slotAssignments.first { it.slotId == "keel_propulsion" }.systemType)
+        assertEquals("turret_standard", state.slotAssignments.first { it.slotId == "keel_weapon_0" }.turretConfigId)
+        assertEquals(0, state.placedModules.size)
+        assertEquals(0, state.placedTurrets.size)
     }
 
     @Test

@@ -16,5 +16,6 @@ fun calculateStats(state: ShipBuilderState): ShipStats =
         placedModules = state.placedModules,
         placedTurrets = state.placedTurrets,
         placedKeel = state.placedKeel,
+        slotAssignments = state.slotAssignments,
         resolveItem = state::resolveItemDefinition,
     )

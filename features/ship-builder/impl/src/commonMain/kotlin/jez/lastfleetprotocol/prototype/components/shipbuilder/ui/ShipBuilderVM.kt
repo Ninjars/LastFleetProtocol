@@ -19,6 +19,10 @@ import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedTurr
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SerializableArmourStats
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesign
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesignRepository
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.MountedSlotKind
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotAssignment
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotCategory
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotDefinition
 import jez.lastfleetprotocol.prototype.components.shipbuilder.canvas.GRID_CELL_SIZE
 import jez.lastfleetprotocol.prototype.components.shipbuilder.canvas.snapToGridCentre
 import jez.lastfleetprotocol.prototype.components.shipbuilder.geometry.pointInPlacedItem
@@ -133,6 +137,60 @@ class ShipBuilderVM(
                 autoSave()
             }
 
+            is ShipBuilderIntent.SelectSlot -> {
+                _state.update {
+                    it.copy(
+                        selectedItemId = null,
+                        selectedSlot = jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.SelectedSlot(
+                            intent.parentPlacedItemId,
+                            intent.slotId,
+                        ),
+                    )
+                }
+            }
+
+            is ShipBuilderIntent.AssignModuleToSlot -> {
+                _state.update { current ->
+                    recalculate(
+                        assignModuleToSlot(
+                            current,
+                            intent.parentPlacedItemId,
+                            intent.slotId,
+                            intent.itemDefinition,
+                        )
+                    )
+                }
+                autoSave()
+            }
+
+            is ShipBuilderIntent.AssignWeaponToSlot -> {
+                _state.update { current ->
+                    recalculate(
+                        assignWeaponToSlot(
+                            current,
+                            intent.parentPlacedItemId,
+                            intent.slotId,
+                            intent.itemDefinition,
+                            intent.turretConfigId,
+                        )
+                    )
+                }
+                autoSave()
+            }
+
+            is ShipBuilderIntent.ClearSlot -> {
+                _state.update { current ->
+                    recalculate(
+                        current.copy(
+                            slotAssignments = current.slotAssignments.filterNot {
+                                it.parentPlacedItemId == intent.parentPlacedItemId && it.slotId == intent.slotId
+                            },
+                        )
+                    )
+                }
+                autoSave()
+            }
+
             is ShipBuilderIntent.RotateCW -> {
                 _state.update { recalculate(rotateItemBy(it, intent.id, (PI / 2).toFloat())) }
                 autoSave()
@@ -202,7 +260,9 @@ class ShipBuilderVM(
                                     placedHulls = loaded.placedHulls,
                                     placedModules = loaded.placedModules,
                                     placedTurrets = loaded.placedTurrets,
+                                    slotAssignments = loaded.slotAssignments,
                                     selectedItemId = null,
+                                    selectedSlot = null,
                                     showLoadDialog = false,
                                     savedDesigns = emptyList(),
                                     editorMode = resumeMode,
@@ -481,6 +541,7 @@ class ShipBuilderVM(
         _state.update { current ->
             recalculate(
                 current.copy(
+                    itemDefinitions = (current.itemDefinitions + itemDef).distinctBy { it.id },
                     placedHulls = current.placedHulls + PlacedHullPiece(
                         id = generateId("hull"),
                         itemDefinitionId = itemDef.id,
@@ -497,36 +558,96 @@ class ShipBuilderVM(
         attributes: ItemAttributes.ModuleAttributes
     ) {
         _state.update { current ->
-            recalculate(
-                current.copy(
-                    placedModules = current.placedModules + PlacedModule(
-                        id = generateId("module"),
-                        itemDefinitionId = itemDef.id,
-                        systemType = attributes.systemType,
-                        position = snappedOrigin,
-                        rotation = 0f.rad,
-                        parentHullId = current.placedHulls.firstOrNull()?.id ?: "",
-                    ),
-                )
-            )
+            recalculate(assignToFirstCompatibleSlot(current, itemDef, attributes))
         }
     }
 
     private fun addTurretItem(itemDef: ItemDefinition) {
         _state.update { current ->
-            recalculate(
-                current.copy(
-                    placedTurrets = current.placedTurrets + PlacedTurret(
-                        id = generateId("turret"),
-                        itemDefinitionId = itemDef.id,
-                        turretConfigId = itemDef.id,
-                        position = snappedOrigin,
-                        rotation = 0f.rad,
-                        parentHullId = current.placedHulls.firstOrNull()?.id ?: "",
-                    ),
-                )
-            )
+            recalculate(assignToFirstCompatibleWeaponSlot(current, itemDef))
         }
+    }
+
+    private fun assignToFirstCompatibleSlot(
+        state: ShipBuilderState,
+        itemDef: ItemDefinition,
+        attributes: ItemAttributes.ModuleAttributes,
+    ): ShipBuilderState {
+        val targetCategory = when (attributes.systemType) {
+            "REACTOR" -> SlotCategory.POWER
+            "MAIN_ENGINE" -> SlotCategory.PROPULSION
+            "BRIDGE" -> SlotCategory.COMMAND
+            else -> return state
+        }
+        val target = state.emptySlots().firstOrNull { it.slot.category == targetCategory }
+            ?: return state
+        return assignModuleToSlot(state, target.parentPlacedItemId, target.slot.id, itemDef)
+    }
+
+    private fun assignToFirstCompatibleWeaponSlot(
+        state: ShipBuilderState,
+        itemDef: ItemDefinition,
+    ): ShipBuilderState {
+        val target = state.emptySlots().firstOrNull { it.slot.category == SlotCategory.WEAPON }
+            ?: return state
+        return assignWeaponToSlot(state, target.parentPlacedItemId, target.slot.id, itemDef, itemDef.id)
+    }
+
+    private fun assignModuleToSlot(
+        state: ShipBuilderState,
+        parentPlacedItemId: String,
+        slotId: String,
+        itemDef: ItemDefinition,
+    ): ShipBuilderState {
+        val attrs = itemDef.attributes as? ItemAttributes.ModuleAttributes ?: return state
+        val slot = state.findSlot(parentPlacedItemId, slotId) ?: return state
+        val requiredCategory = when (attrs.systemType) {
+            "REACTOR" -> SlotCategory.POWER
+            "MAIN_ENGINE" -> SlotCategory.PROPULSION
+            "BRIDGE" -> SlotCategory.COMMAND
+            else -> return state
+        }
+        if (slot.category != requiredCategory) return state
+        return state.copy(
+            itemDefinitions = (state.itemDefinitions + itemDef).distinctBy { it.id },
+            placedModules = emptyList(),
+            slotAssignments = state.slotAssignments
+                .filterNot { it.parentPlacedItemId == parentPlacedItemId && it.slotId == slotId } +
+                SlotAssignment(
+                    id = generateId("assignment"),
+                    parentPlacedItemId = parentPlacedItemId,
+                    slotId = slotId,
+                    mountedItemDefinitionId = itemDef.id,
+                    mountedKind = MountedSlotKind.MODULE,
+                    systemType = attrs.systemType,
+                ),
+        )
+    }
+
+    private fun assignWeaponToSlot(
+        state: ShipBuilderState,
+        parentPlacedItemId: String,
+        slotId: String,
+        itemDef: ItemDefinition,
+        turretConfigId: String,
+    ): ShipBuilderState {
+        if (itemDef.attributes !is ItemAttributes.TurretAttributes) return state
+        val slot = state.findSlot(parentPlacedItemId, slotId) ?: return state
+        if (slot.category != SlotCategory.WEAPON) return state
+        return state.copy(
+            itemDefinitions = (state.itemDefinitions + itemDef).distinctBy { it.id },
+            placedTurrets = emptyList(),
+            slotAssignments = state.slotAssignments
+                .filterNot { it.parentPlacedItemId == parentPlacedItemId && it.slotId == slotId } +
+                SlotAssignment(
+                    id = generateId("assignment"),
+                    parentPlacedItemId = parentPlacedItemId,
+                    slotId = slotId,
+                    mountedItemDefinitionId = itemDef.id,
+                    mountedKind = MountedSlotKind.WEAPON,
+                    turretConfigId = turretConfigId,
+                ),
+        )
     }
 
     private fun generateId(prefix: String): String = "${prefix}_${nextId++}"
@@ -732,4 +853,35 @@ fun ShipBuilderState.toShipDesign(): ShipDesign = ShipDesign(
     name = designName, itemDefinitions = itemDefinitions,
     placedKeel = placedKeel,
     placedHulls = placedHulls, placedModules = placedModules, placedTurrets = placedTurrets,
+    slotAssignments = slotAssignments,
 )
+
+private data class BuilderSlot(
+    val parentPlacedItemId: String,
+    val slot: SlotDefinition,
+)
+
+private fun ShipBuilderState.emptySlots(): List<BuilderSlot> =
+    allSlots().filter { candidate ->
+        slotAssignments.none {
+            it.parentPlacedItemId == candidate.parentPlacedItemId && it.slotId == candidate.slot.id
+        }
+    }
+
+private fun ShipBuilderState.findSlot(parentPlacedItemId: String, slotId: String): SlotDefinition? =
+    allSlots().firstOrNull {
+        it.parentPlacedItemId == parentPlacedItemId && it.slot.id == slotId
+    }?.slot
+
+private fun ShipBuilderState.allSlots(): List<BuilderSlot> {
+    val slots = mutableListOf<BuilderSlot>()
+    placedKeel?.let { keel ->
+        val attrs = resolveItemDefinition(keel.itemDefinitionId)?.attributes as? ItemAttributes.KeelAttributes
+        attrs?.slots?.forEach { slots += BuilderSlot(keel.id, it) }
+    }
+    for (hull in placedHulls) {
+        val attrs = resolveItemDefinition(hull.itemDefinitionId)?.attributes as? ItemAttributes.HullAttributes
+        attrs?.slots?.forEach { slots += BuilderSlot(hull.id, it) }
+    }
+    return slots
+}
