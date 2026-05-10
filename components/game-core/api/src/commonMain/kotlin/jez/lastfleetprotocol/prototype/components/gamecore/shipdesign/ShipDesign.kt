@@ -13,6 +13,7 @@ data class ShipDesign(
     val placedHulls: List<PlacedHullPiece> = emptyList(),
     val placedModules: List<PlacedModule> = emptyList(),
     val placedTurrets: List<PlacedTurret> = emptyList(),
+    val slotAssignments: List<SlotAssignment> = emptyList(),
 ) {
     companion object {
         /**
@@ -20,7 +21,7 @@ data class ShipDesign(
          * Asset export (Item A) Unit 6 verifies that every committed `default_*.json`
          * matches this constant, so a forgotten bump on a schema change fails CI loudly.
          */
-        const val CURRENT_VERSION: Int = 3
+        const val CURRENT_VERSION: Int = 4
     }
 }
 

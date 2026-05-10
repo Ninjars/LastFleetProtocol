@@ -38,6 +38,7 @@ interface ExternalPartAttributes {
     val forwardDragModifier: Float
     val lateralDragModifier: Float
     val reverseDragModifier: Float
+    val slots: List<SlotDefinition>
 }
 
 @Serializable
@@ -53,6 +54,7 @@ sealed interface ItemAttributes {
         override val forwardDragModifier: Float = 1.0f,
         override val lateralDragModifier: Float = 1.0f,
         override val reverseDragModifier: Float = 1.0f,
+        override val slots: List<SlotDefinition> = emptyList(),
     ) : ItemAttributes, ExternalPartAttributes
 
     @Serializable
@@ -100,5 +102,6 @@ sealed interface ItemAttributes {
         val maxHp: Float = 100f,
         val lift: Float = 0f,
         val shipClass: String = "",
+        override val slots: List<SlotDefinition> = emptyList(),
     ) : ItemAttributes, ExternalPartAttributes
 }

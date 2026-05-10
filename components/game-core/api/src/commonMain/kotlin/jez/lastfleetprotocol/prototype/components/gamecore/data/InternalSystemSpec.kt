@@ -1,5 +1,7 @@
 package jez.lastfleetprotocol.prototype.components.gamecore.data
 
+import com.pandulapeter.kubriko.types.SceneOffset
+
 /**
  * Static configuration for an internal system.
  * The disable threshold is always 2/3 of maxHp.
@@ -10,6 +12,9 @@ data class InternalSystemSpec(
     val maxHp: Float,
     val density: Float,
     val mass: Float,
+    val slotId: String? = null,
+    val parentPlacedItemId: String? = null,
+    val bounds: List<SceneOffset> = emptyList(),
 ) {
     val disableThreshold: Float get() = maxHp * (2f / 3f)
 }

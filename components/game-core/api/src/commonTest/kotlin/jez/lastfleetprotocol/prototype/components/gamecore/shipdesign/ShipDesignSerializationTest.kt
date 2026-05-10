@@ -31,7 +31,7 @@ class ShipDesignSerializationTest {
         val decoded = json.decodeFromString(ShipDesign.serializer(), encoded)
 
         assertEquals(design.name, decoded.name)
-        assertEquals(3, decoded.formatVersion)
+        assertEquals(4, decoded.formatVersion)
         assertTrue(decoded.itemDefinitions.isEmpty())
         assertTrue(decoded.placedHulls.isEmpty())
         assertTrue(decoded.placedModules.isEmpty())
@@ -521,7 +521,7 @@ class ShipDesignSerializationTest {
         val encoded = json.encodeToString(ShipDesign.serializer(), design)
         val decoded = json.decodeFromString(ShipDesign.serializer(), encoded)
 
-        assertEquals(3, decoded.formatVersion)
+        assertEquals(4, decoded.formatVersion)
         val placedKeel = decoded.placedKeel
         assertNotNull(placedKeel)
         assertEquals("placed-keel", placedKeel.id)
@@ -539,5 +539,106 @@ class ShipDesignSerializationTest {
             InternalSystemType.KEEL,
             InternalSystemType.valueOf("KEEL"),
         )
+    }
+
+    @Test
+    fun slotDefinitionRoundTrips() {
+        val slot = SlotDefinition(
+            id = "hull_0_weapon_0",
+            name = "Forward weapon",
+            category = SlotCategory.WEAPON,
+            vertices = listOf(
+                SceneOffset((-5f).sceneUnit, (-5f).sceneUnit),
+                SceneOffset(5f.sceneUnit, (-5f).sceneUnit),
+                SceneOffset(5f.sceneUnit, 5f.sceneUnit),
+                SceneOffset((-5f).sceneUnit, 5f.sceneUnit),
+            ),
+            weaponMount = WeaponMountDefinition(
+                mountPoint = SceneOffset(0f.sceneUnit, 0f.sceneUnit),
+                defaultFacing = 1.57f,
+                minArc = -0.5f,
+                maxArc = 0.5f,
+            ),
+        )
+
+        val encoded = json.encodeToString(SlotDefinition.serializer(), slot)
+        val decoded = json.decodeFromString(SlotDefinition.serializer(), encoded)
+
+        assertEquals(slot.id, decoded.id)
+        assertEquals(SlotCategory.WEAPON, decoded.category)
+        assertEquals(4, decoded.vertices.size)
+        assertEquals(1.57f, decoded.weaponMount?.defaultFacing)
+        assertEquals(-0.5f, decoded.weaponMount?.minArc)
+        assertEquals(0.5f, decoded.weaponMount?.maxArc)
+        assertTrue(encoded.contains("\"category\":\"WEAPON\""))
+    }
+
+    @Test
+    fun exteriorAttributesPreserveSlots() {
+        val powerSlot = SlotDefinition(
+            id = "keel_power",
+            name = "Power",
+            category = SlotCategory.POWER,
+            vertices = listOf(
+                SceneOffset((-4f).sceneUnit, (-4f).sceneUnit),
+                SceneOffset(4f.sceneUnit, (-4f).sceneUnit),
+                SceneOffset(4f.sceneUnit, 4f.sceneUnit),
+                SceneOffset((-4f).sceneUnit, 4f.sceneUnit),
+            ),
+        )
+        val itemDef = ItemDefinition(
+            id = "keel-with-slot",
+            name = "Keel With Slot",
+            vertices = emptyList(),
+            attributes = ItemAttributes.KeelAttributes(
+                armour = SerializableArmourStats(hardness = 1f, density = 1f),
+                sizeCategory = "small",
+                mass = 20f,
+                slots = listOf(powerSlot),
+            ),
+        )
+
+        val encoded = json.encodeToString(ItemDefinition.serializer(), itemDef)
+        val decoded = json.decodeFromString(ItemDefinition.serializer(), encoded)
+        val attrs = decoded.attributes as ItemAttributes.KeelAttributes
+
+        assertEquals(1, attrs.slots.size)
+        assertEquals("keel_power", attrs.slots.first().id)
+        assertEquals(SlotCategory.POWER, attrs.slots.first().category)
+    }
+
+    @Test
+    fun shipDesignSlotAssignmentsRoundTripByParentId() {
+        val assignment = SlotAssignment(
+            id = "assign_reactor",
+            parentPlacedItemId = "placed-keel",
+            slotId = "keel_power",
+            mountedItemDefinitionId = "reactor",
+            mountedKind = MountedSlotKind.MODULE,
+            systemType = "REACTOR",
+        )
+        val design = ShipDesign(
+            name = "slot-assigned",
+            placedKeel = PlacedKeel(
+                id = "placed-keel",
+                itemDefinitionId = "keel-def",
+                position = SceneOffset.Zero,
+                rotation = 0f.rad,
+            ),
+            placedHulls = listOf(
+                PlacedHullPiece("hull-b", "hull-def", SceneOffset.Zero, 0f.rad),
+                PlacedHullPiece("hull-a", "hull-def", SceneOffset.Zero, 0f.rad),
+            ),
+            slotAssignments = listOf(assignment),
+        )
+
+        val decoded = json.decodeFromString(
+            ShipDesign.serializer(),
+            json.encodeToString(ShipDesign.serializer(), design),
+        )
+
+        assertEquals(4, decoded.formatVersion)
+        assertEquals("placed-keel", decoded.slotAssignments.single().parentPlacedItemId)
+        assertEquals("keel_power", decoded.slotAssignments.single().slotId)
     }
 }

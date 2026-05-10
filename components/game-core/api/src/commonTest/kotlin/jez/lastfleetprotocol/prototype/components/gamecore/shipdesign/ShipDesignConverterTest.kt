@@ -53,6 +53,7 @@ class ShipDesignConverterTest {
         lift: Float = 500f,
         maxHp: Float = 150f,
         shipClass: String = "fighter",
+        slots: List<SlotDefinition> = emptyList(),
     ) = ItemDefinition(
         id = id,
         name = "Test Keel",
@@ -64,6 +65,7 @@ class ShipDesignConverterTest {
             maxHp = maxHp,
             lift = lift,
             shipClass = shipClass,
+            slots = slots,
         ),
     )
 
@@ -103,6 +105,26 @@ class ShipDesignConverterTest {
         itemDefinitionId = "keel_def_1",
         position = SceneOffset.Zero,
         rotation = 0f.rad,
+    )
+
+    private fun rectSlot(
+        id: String,
+        category: SlotCategory,
+        centerX: Float,
+        centerY: Float,
+        halfSize: Float = 5f,
+        weaponMount: WeaponMountDefinition? = null,
+    ) = SlotDefinition(
+        id = id,
+        name = id,
+        category = category,
+        vertices = listOf(
+            SceneOffset((centerX - halfSize).sceneUnit, (centerY - halfSize).sceneUnit),
+            SceneOffset((centerX + halfSize).sceneUnit, (centerY - halfSize).sceneUnit),
+            SceneOffset((centerX + halfSize).sceneUnit, (centerY + halfSize).sceneUnit),
+            SceneOffset((centerX - halfSize).sceneUnit, (centerY + halfSize).sceneUnit),
+        ),
+        weaponMount = weaponMount,
     )
 
     private fun minimalDesign(
@@ -449,5 +471,148 @@ class ShipDesignConverterTest {
 
         // KEEL is slotted into internalSystems from the round-tripped design
         assertNotNull(config.internalSystems.firstOrNull { it.type == InternalSystemType.KEEL })
+    }
+
+    @Test
+    fun happyPath_slotAssignments_emitSystemBoundsAndTurretMount() {
+        val powerSlot = rectSlot("keel_power", SlotCategory.POWER, 0f, 0f)
+        val engineSlot = rectSlot("hull_engine", SlotCategory.PROPULSION, 10f, 0f)
+        val commandSlot = rectSlot("hull_command", SlotCategory.COMMAND, 0f, 10f)
+        val weaponSlot = rectSlot(
+            id = "hull_weapon",
+            category = SlotCategory.WEAPON,
+            centerX = 20f,
+            centerY = 0f,
+            weaponMount = WeaponMountDefinition(
+                mountPoint = SceneOffset(25f.sceneUnit, 0f.sceneUnit),
+                defaultFacing = 0f,
+                minArc = -0.5f,
+                maxArc = 0.5f,
+            ),
+        )
+        val hullWithSlots = makeHullDef().copy(
+            attributes = (makeHullDef().attributes as ItemAttributes.HullAttributes).copy(
+                slots = listOf(engineSlot, commandSlot, weaponSlot),
+            ),
+        )
+        val design = minimalDesign(
+            itemDefs = listOf(
+                hullWithSlots,
+                makeKeelDef(slots = listOf(powerSlot)),
+                makeReactorDef(),
+                makeEngineDef(),
+                ItemDefinition(
+                    id = "bridge_def_1",
+                    name = "Bridge",
+                    vertices = emptyList(),
+                    attributes = ItemAttributes.ModuleAttributes(
+                        systemType = "BRIDGE",
+                        maxHp = 60f,
+                        density = 3f,
+                        mass = 10f,
+                    ),
+                ),
+                makeTurretDef(),
+            ),
+            modules = emptyList(),
+            turrets = emptyList(),
+        ).copy(
+            slotAssignments = listOf(
+                SlotAssignment("assign_reactor", "pk1", "keel_power", "reactor_def_1", MountedSlotKind.MODULE, "REACTOR"),
+                SlotAssignment("assign_engine", "ph1", "hull_engine", "engine_def_1", MountedSlotKind.MODULE, "MAIN_ENGINE"),
+                SlotAssignment("assign_bridge", "ph1", "hull_command", "bridge_def_1", MountedSlotKind.MODULE, "BRIDGE"),
+                SlotAssignment("assign_weapon", "ph1", "hull_weapon", "turret_def_1", MountedSlotKind.WEAPON, turretConfigId = "standard_turret"),
+            ),
+        )
+
+        val config = convertShipDesign(design, turretGuns).getOrThrow()
+
+        assertEquals(4, config.internalSystems.size)
+        val reactor = config.internalSystems.first { it.type == InternalSystemType.REACTOR }
+        assertEquals("keel_power", reactor.slotId)
+        assertEquals("pk1", reactor.parentPlacedItemId)
+        assertEquals(4, reactor.bounds.size)
+        val engine = config.internalSystems.first { it.type == InternalSystemType.MAIN_ENGINE }
+        assertEquals("hull_engine", engine.slotId)
+        assertEquals(1200f, config.movementConfig.forwardThrust)
+        assertEquals(1, config.turretConfigs.size)
+        assertEquals(25f, config.turretConfigs.first().offsetX, 0.01f)
+        assertEquals(0f, config.turretConfigs.first().offsetY, 0.01f)
+    }
+
+    @Test
+    fun errorPath_slotAssignmentMissingPowerReactor_fails() {
+        val weaponSlot = rectSlot("weapon", SlotCategory.WEAPON, 0f, 0f)
+        val design = minimalDesign(
+            itemDefs = listOf(
+                makeHullDef().copy(
+                    attributes = (makeHullDef().attributes as ItemAttributes.HullAttributes).copy(slots = listOf(weaponSlot)),
+                ),
+                makeKeelDef(slots = listOf(rectSlot("keel_power", SlotCategory.POWER, 0f, 0f))),
+                makeTurretDef(),
+            ),
+            modules = emptyList(),
+            turrets = emptyList(),
+        ).copy(
+            slotAssignments = listOf(
+                SlotAssignment("assign_weapon", "ph1", "weapon", "turret_def_1", MountedSlotKind.WEAPON, turretConfigId = "standard_turret"),
+            ),
+        )
+
+        val result = convertShipDesign(design, turretGuns)
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("POWER") == true)
+        assertTrue(result.exceptionOrNull()?.message?.contains("REACTOR") == true)
+    }
+
+    @Test
+    fun errorPath_slotAssignmentMissingParentAndSlotIdsAreActionable() {
+        val design = minimalDesign(
+            itemDefs = listOf(
+                makeHullDef(),
+                makeKeelDef(slots = listOf(rectSlot("keel_power", SlotCategory.POWER, 0f, 0f))),
+                makeReactorDef(),
+            ),
+            modules = emptyList(),
+            turrets = emptyList(),
+        ).copy(
+            slotAssignments = listOf(
+                SlotAssignment("assign_reactor", "missing-parent", "keel_power", "reactor_def_1", MountedSlotKind.MODULE, "REACTOR"),
+            ),
+        )
+
+        val result = convertShipDesign(design, turretGuns)
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("assign_reactor") == true)
+        assertTrue(result.exceptionOrNull()?.message?.contains("missing-parent") == true)
+    }
+
+    @Test
+    fun errorPath_weaponAssignmentWithoutTurretGunIdFails() {
+        val weaponSlot = rectSlot("weapon", SlotCategory.WEAPON, 0f, 0f)
+        val design = minimalDesign(
+            itemDefs = listOf(
+                makeHullDef().copy(
+                    attributes = (makeHullDef().attributes as ItemAttributes.HullAttributes).copy(slots = listOf(weaponSlot)),
+                ),
+                makeKeelDef(slots = listOf(rectSlot("keel_power", SlotCategory.POWER, 0f, 0f))),
+                makeReactorDef(),
+                makeTurretDef(),
+            ),
+            modules = emptyList(),
+            turrets = emptyList(),
+        ).copy(
+            slotAssignments = listOf(
+                SlotAssignment("assign_reactor", "pk1", "keel_power", "reactor_def_1", MountedSlotKind.MODULE, "REACTOR"),
+                SlotAssignment("assign_weapon", "ph1", "weapon", "turret_def_1", MountedSlotKind.WEAPON),
+            ),
+        )
+
+        val result = convertShipDesign(design, turretGuns)
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("turretConfigId") == true)
     }
 }
