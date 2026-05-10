@@ -6,6 +6,7 @@ import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemAttrib
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SerializableArmourStats
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotCategory
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotDefinition
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.WeaponMountDefinition
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -30,6 +31,18 @@ class ItemAttributesValidationTest {
             SceneOffset((-4f).sceneUnit, 4f.sceneUnit),
         ),
     )
+    private val weaponSlot = SlotDefinition(
+        id = "slot_weapon_0",
+        name = "Weapon 1",
+        category = SlotCategory.WEAPON,
+        vertices = listOf(
+            SceneOffset((-4f).sceneUnit, (-4f).sceneUnit),
+            SceneOffset(4f.sceneUnit, (-4f).sceneUnit),
+            SceneOffset(4f.sceneUnit, 4f.sceneUnit),
+            SceneOffset((-4f).sceneUnit, 4f.sceneUnit),
+        ),
+        weaponMount = WeaponMountDefinition(SceneOffset(0f.sceneUnit, 0f.sceneUnit)),
+    )
 
     // --- Hull (Slice A Unit 6) ---
 
@@ -53,6 +66,42 @@ class ItemAttributesValidationTest {
             sizeCategory = "medium",
             mass = 50f,
             forwardDragModifier = 0f,
+        )
+        assertFalse(hull.isValidForSave())
+    }
+
+    @Test
+    fun hull_withPowerSlot_isInvalid() {
+        val hull = ItemAttributes.HullAttributes(
+            armour = validArmour,
+            sizeCategory = "medium",
+            mass = 50f,
+            slots = listOf(powerSlot),
+        )
+        assertFalse(hull.isValidForSave())
+    }
+
+    @Test
+    fun hull_withDuplicateSlotIds_isInvalid() {
+        val hull = ItemAttributes.HullAttributes(
+            armour = validArmour,
+            sizeCategory = "medium",
+            mass = 50f,
+            slots = listOf(
+                weaponSlot,
+                weaponSlot.copy(name = "Weapon 2"),
+            ),
+        )
+        assertFalse(hull.isValidForSave())
+    }
+
+    @Test
+    fun hull_withWeaponSlotMissingMount_isInvalid() {
+        val hull = ItemAttributes.HullAttributes(
+            armour = validArmour,
+            sizeCategory = "medium",
+            mass = 50f,
+            slots = listOf(weaponSlot.copy(weaponMount = null)),
         )
         assertFalse(hull.isValidForSave())
     }

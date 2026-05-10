@@ -13,10 +13,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -48,10 +48,13 @@ import org.jetbrains.compose.resources.stringResource
  */
 fun ItemAttributes.isValidForSave(): Boolean = when (this) {
     is ItemAttributes.HullAttributes ->
-        forwardDragModifier > 0f && lateralDragModifier > 0f && reverseDragModifier > 0f
+        forwardDragModifier > 0f && lateralDragModifier > 0f && reverseDragModifier > 0f &&
+            slots.isValidSlotSet(allowPower = false)
     is ItemAttributes.KeelAttributes ->
         forwardDragModifier > 0f && lateralDragModifier > 0f && reverseDragModifier > 0f &&
-            lift > 0f && maxHp > 0f && slots.any { it.category == SlotCategory.POWER }
+            lift > 0f && maxHp > 0f &&
+            slots.isValidSlotSet(allowPower = true) &&
+            slots.any { it.category == SlotCategory.POWER }
     else -> true
 }
 
@@ -346,28 +349,211 @@ private fun ExteriorSlotsContent(
         )
     }
 
-    for (slot in slots) {
+    for ((index, slot) in slots.withIndex()) {
+        SlotEditor(
+            slot = slot,
+            allowPower = allowPower,
+            duplicateId = slots.count { it.id == slot.id } > 1,
+            onSlotChanged = { updated -> onSlotsChanged(slots.updatedAt(index, updated)) },
+            onRemove = { onSlotsChanged(slots.filterIndexed { slotIndex, _ -> slotIndex != index }) },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SlotEditor(
+    slot: SlotDefinition,
+    allowPower: Boolean,
+    duplicateId: Boolean,
+    onSlotChanged: (SlotDefinition) -> Unit,
+    onRemove: () -> Unit,
+) {
+    Spacer(modifier = Modifier.height(8.dp))
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = slot.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    text = "${slot.category.displayName} - ${slot.vertices.size} vertices",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            TextButton(
-                onClick = { onSlotsChanged(slots.filterNot { it.id == slot.id }) },
-            ) {
+            Text(
+                text = "${slot.category.displayName} slot",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onRemove) {
                 Text("Remove")
             }
         }
+
+        OutlinedTextField(
+            value = slot.id,
+            onValueChange = { onSlotChanged(slot.copy(id = it)) },
+            label = { Text("Slot id") },
+            singleLine = true,
+            isError = slot.id.isBlank() || duplicateId,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        OutlinedTextField(
+            value = slot.name,
+            onValueChange = { onSlotChanged(slot.copy(name = it)) },
+            label = { Text("Slot name") },
+            singleLine = true,
+            isError = slot.name.isBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        SlotCategoryDropdown(
+            category = slot.category,
+            allowPower = allowPower,
+            onCategoryChanged = { category ->
+                onSlotChanged(
+                    slot.copy(
+                        category = category,
+                        weaponMount = when {
+                            category == SlotCategory.WEAPON && slot.weaponMount == null ->
+                                defaultWeaponMount(slot)
+                            category == SlotCategory.WEAPON -> slot.weaponMount
+                            else -> null
+                        },
+                    )
+                )
+            },
+        )
+
+        Text(
+            text = "${slot.vertices.size} vertices",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+
+        AnimatedVisibility(visible = slot.category == SlotCategory.WEAPON) {
+            WeaponMountContent(
+                weaponMount = slot.weaponMount ?: defaultWeaponMount(slot),
+                onWeaponMountChanged = { onSlotChanged(slot.copy(weaponMount = it)) },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SlotCategoryDropdown(
+    category: SlotCategory,
+    allowPower: Boolean,
+    onCategoryChanged: (SlotCategory) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val allowedCategories = if (allowPower) {
+        listOf(SlotCategory.POWER, SlotCategory.PROPULSION, SlotCategory.COMMAND, SlotCategory.WEAPON)
+    } else {
+        listOf(SlotCategory.PROPULSION, SlotCategory.COMMAND, SlotCategory.WEAPON)
+    }
+    val categories = if (category in allowedCategories) allowedCategories else listOf(category) + allowedCategories
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+    ) {
+        OutlinedTextField(
+            value = category.displayName,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("Slot category") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+        )
+
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            for (candidate in categories) {
+                DropdownMenuItem(
+                    text = { Text(candidate.displayName) },
+                    onClick = {
+                        expanded = false
+                        onCategoryChanged(candidate)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeaponMountContent(
+    weaponMount: WeaponMountDefinition,
+    onWeaponMountChanged: (WeaponMountDefinition) -> Unit,
+) {
+    Spacer(modifier = Modifier.height(4.dp))
+    Text(
+        text = "Weapon mount",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
+    Spacer(modifier = Modifier.height(4.dp))
+
+    Row(modifier = Modifier.fillMaxWidth()) {
+        NumericField(
+            label = "Mount X",
+            value = weaponMount.mountPoint.x.raw,
+            onValueChange = {
+                onWeaponMountChanged(
+                    weaponMount.copy(mountPoint = SceneOffset(it.sceneUnit, weaponMount.mountPoint.y))
+                )
+            },
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(modifier = Modifier.weight(0.05f))
+        NumericField(
+            label = "Mount Y",
+            value = weaponMount.mountPoint.y.raw,
+            onValueChange = {
+                onWeaponMountChanged(
+                    weaponMount.copy(mountPoint = SceneOffset(weaponMount.mountPoint.x, it.sceneUnit))
+                )
+            },
+            modifier = Modifier.weight(1f),
+        )
+    }
+
+    Spacer(modifier = Modifier.height(4.dp))
+
+    NumericField(
+        label = "Default facing",
+        value = Math.toDegrees(weaponMount.defaultFacing.toDouble()).toFloat(),
+        onValueChange = {
+            onWeaponMountChanged(
+                weaponMount.copy(defaultFacing = Math.toRadians(it.toDouble()).toFloat())
+            )
+        },
+    )
+
+    Spacer(modifier = Modifier.height(4.dp))
+
+    Row(modifier = Modifier.fillMaxWidth()) {
+        NullableAngleField(
+            label = "Min arc",
+            value = weaponMount.minArc,
+            onValueChange = { onWeaponMountChanged(weaponMount.copy(minArc = it)) },
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(modifier = Modifier.weight(0.05f))
+        NullableAngleField(
+            label = "Max arc",
+            value = weaponMount.maxArc,
+            onValueChange = { onWeaponMountChanged(weaponMount.copy(maxArc = it)) },
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -422,6 +608,34 @@ private fun rectangleVertices(
     SceneOffset((centerX - halfSize).sceneUnit, (centerY + halfSize).sceneUnit),
 )
 
+private fun defaultWeaponMount(slot: SlotDefinition): WeaponMountDefinition {
+    val centerX = slot.vertices.map { it.x.raw }.average().toFloat()
+    val centerY = slot.vertices.map { it.y.raw }.average().toFloat()
+    return WeaponMountDefinition(
+        mountPoint = SceneOffset(centerX.sceneUnit, centerY.sceneUnit),
+        defaultFacing = 0f,
+    )
+}
+
+private fun List<SlotDefinition>.updatedAt(
+    index: Int,
+    slot: SlotDefinition,
+): List<SlotDefinition> = mapIndexed { slotIndex, existing ->
+    if (slotIndex == index) slot else existing
+}
+
+private fun List<SlotDefinition>.isValidSlotSet(allowPower: Boolean): Boolean {
+    val ids = map { it.id }
+    return ids.size == ids.toSet().size &&
+        all { slot ->
+            slot.id.isNotBlank() &&
+                slot.name.isNotBlank() &&
+                slot.vertices.size >= 3 &&
+                (allowPower || slot.category != SlotCategory.POWER) &&
+                (slot.category != SlotCategory.WEAPON || slot.weaponMount != null)
+        }
+}
+
 // --- Module ---
 
 private val MODULE_TYPES = listOf("REACTOR", "MAIN_ENGINE", "BRIDGE")
@@ -454,7 +668,7 @@ private fun ModuleAttributesContent(
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier
                 .fillMaxWidth()
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
 
         ExposedDropdownMenu(
@@ -703,6 +917,36 @@ private fun NumericField(
         label = { Text(label) },
         singleLine = true,
         isError = isError,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun NullableAngleField(
+    label: String,
+    value: Float?,
+    onValueChange: (Float?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var textValue by remember(value) {
+        mutableStateOf(value?.let { "%.1f".format(Math.toDegrees(it.toDouble()).toFloat()) } ?: "")
+    }
+
+    OutlinedTextField(
+        value = textValue,
+        onValueChange = { newText ->
+            textValue = newText
+            if (newText.isBlank()) {
+                onValueChange(null)
+            } else {
+                newText.toFloatOrNull()?.let {
+                    onValueChange(Math.toRadians(it.toDouble()).toFloat())
+                }
+            }
+        },
+        label = { Text(label) },
+        singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = modifier.fillMaxWidth(),
     )
