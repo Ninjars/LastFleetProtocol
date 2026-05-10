@@ -589,6 +589,16 @@ re-discovering D's decisions.
 
 **Dependencies.** Units 1-6.
 
+**Implementation progress.**
+- Done: `docs/ship.md` documents the v4 slot contract, stable assignment identity, mandatory Keel
+  `POWER`/`REACTOR` rule, and dev-builder authoring flow.
+- Done: `docs/weapons.md` documents the E handoff for `InternalSystemSpec.bounds` and weapon mount
+  metadata.
+- Done: the roadmap brainstorm reflects D's resolved decisions instead of listing slot geometry,
+  MVP categories, and migration strategy as open.
+- Done: reusable slot authoring lessons are captured in
+  `docs/solutions/best-practices/slot-system-authoring-patterns-2026-05-09.md`.
+
 **Files:**
 - Modify: `docs/ship.md`
 - Modify: `docs/weapons.md` if the E-facing line-trace prerequisites need a note.

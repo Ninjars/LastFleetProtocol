@@ -82,6 +82,19 @@ trace work. Legacy `placedModules` and `placedTurrets` remain decodable so old f
 clear unsupported-version path, but bundled defaults and v4 conversion should not rely on those
 free-placement lists.
 
+Slot ids are scoped to the exterior item definition and must be unique within that definition.
+Assignments use the placed exterior part id as stable identity; they must not depend on hull list
+order or display labels. Reordering, duplicating, or moving hull pieces should preserve assignments
+unless the referenced placed part or slot is explicitly deleted.
+
+`WEAPON` slots may include `WeaponMountDefinition` metadata: `mountPoint`, `defaultFacing`, and
+optional `minArc` / `maxArc` limits. The slot polygon remains the damageable runtime geometry; the
+mount metadata only describes where the weapon pivots and how it initially faces.
+
+The dev ship builder is the authoring surface for this contract. Hull and Keel definitions can be
+given slot polygons in part-local coordinates, and ship-edit mode assigns compatible modules or
+weapons to those slots. This is a dev workflow, not a player-facing assembly screen.
+
 ## Disabling Systems
 
 Internal systems can be disabled by:
