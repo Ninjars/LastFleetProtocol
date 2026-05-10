@@ -4,10 +4,13 @@ import androidx.compose.ui.geometry.Offset
 import com.pandulapeter.kubriko.helpers.extensions.rad
 import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
 import com.pandulapeter.kubriko.types.SceneOffset
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemAttributes
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotDefinition
 import jez.lastfleetprotocol.prototype.components.shipbuilder.canvas.GRID_CELL_SIZE
 import jez.lastfleetprotocol.prototype.components.shipbuilder.canvas.snapToGridCentre
 import jez.lastfleetprotocol.prototype.components.shipbuilder.canvas.snapToGridCorner
 import jez.lastfleetprotocol.prototype.components.shipbuilder.geometry.isConvex
+import jez.lastfleetprotocol.prototype.components.shipbuilder.geometry.pointInPolygon
 import jez.lastfleetprotocol.prototype.components.shipbuilder.geometry.pointInPlacedItem
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.EditorMode
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.SelectedSlot
@@ -49,10 +52,11 @@ data class InputResult(
  */
 class ShipBuilderInputReducer {
 
-    private enum class DragMode { NONE, MOVE_ITEM, ROTATE_ITEM, MOVE_VERTEX, PAN }
+    private enum class DragMode { NONE, MOVE_ITEM, ROTATE_ITEM, MOVE_VERTEX, MOVE_SLOT_VERTEX, PAN }
 
     private var dragMode: DragMode = DragMode.NONE
     private var draggingVertexIndex: Int = -1
+    private var draggingSlotId: String? = null
 
     /**
      * Process a canvas input intent against the current state.
@@ -95,6 +99,38 @@ class ShipBuilderInputReducer {
         val mode = state.editorMode
         if (mode is EditorMode.CreatingItem) {
             val snapped = snapToGridCorner(worldPos, GRID_CELL_SIZE)
+            val selectedSlot = mode.selectedSlot()
+            if (selectedSlot != null) {
+                val nearSlotVertex = findNearVertex(
+                    snapped,
+                    selectedSlot.vertices.map { Offset(it.x.raw, it.y.raw) },
+                    VERTEX_HIT_RADIUS,
+                )
+                if (nearSlotVertex != null) {
+                    return InputResult(
+                        state.copy(
+                            editorMode = mode.copy(
+                                selectedVertexIndex = null,
+                                selectedSlotVertexIndex = nearSlotVertex,
+                            )
+                        )
+                    )
+                }
+            }
+
+            val hitSlot = hitTestCreationSlots(snapped, mode)
+            if (hitSlot != null) {
+                return InputResult(
+                    state.copy(
+                        editorMode = mode.copy(
+                            selectedVertexIndex = null,
+                            selectedSlotId = hitSlot.id,
+                            selectedSlotVertexIndex = null,
+                        )
+                    )
+                )
+            }
+
             val nearIdx = findNearVertex(snapped, mode.vertices, VERTEX_HIT_RADIUS)
             return if (nearIdx != null) {
                 handleSelectVertex(state, nearIdx)
@@ -127,6 +163,21 @@ class ShipBuilderInputReducer {
     private fun handleDragStart(state: ShipBuilderState, worldPos: Offset): InputResult {
         val mode = state.editorMode
         if (mode is EditorMode.CreatingItem) {
+            val selectedSlot = mode.selectedSlot()
+            if (selectedSlot != null) {
+                val nearSlotVertex = findNearVertex(
+                    worldPos,
+                    selectedSlot.vertices.map { Offset(it.x.raw, it.y.raw) },
+                    VERTEX_HIT_RADIUS,
+                )
+                if (nearSlotVertex != null && nearSlotVertex == mode.selectedSlotVertexIndex) {
+                    dragMode = DragMode.MOVE_SLOT_VERTEX
+                    draggingSlotId = selectedSlot.id
+                    draggingVertexIndex = nearSlotVertex
+                    return InputResult(state, consumed = true)
+                }
+            }
+
             val nearIdx = findNearVertex(worldPos, mode.vertices, VERTEX_HIT_RADIUS)
             if (nearIdx != null && nearIdx == mode.selectedVertexIndex) {
                 dragMode = DragMode.MOVE_VERTEX
@@ -173,6 +224,23 @@ class ShipBuilderInputReducer {
                         editorMode = creating.copy(
                             vertices = newVertices,
                             isConvex = isConvex(newVertices),
+                        )
+                    ),
+                    consumed = true,
+                )
+            }
+
+            DragMode.MOVE_SLOT_VERTEX -> {
+                val creating = state.editorMode as? EditorMode.CreatingItem
+                    ?: return InputResult(state, consumed = false)
+                val slotId = draggingSlotId ?: return InputResult(state, consumed = false)
+                if (draggingVertexIndex < 0) return InputResult(state, consumed = false)
+                InputResult(
+                    state.copy(
+                        editorMode = creating.updateSlotVertex(
+                            slotId = slotId,
+                            vertexIndex = draggingVertexIndex,
+                            worldPosition = intent.worldPosition,
                         )
                     ),
                     consumed = true,
@@ -227,6 +295,26 @@ class ShipBuilderInputReducer {
                 }
             }
 
+            DragMode.MOVE_SLOT_VERTEX -> {
+                val creating = state.editorMode as? EditorMode.CreatingItem
+                val slotId = draggingSlotId
+                if (creating != null && slotId != null) {
+                    val snapped = snapToGridCorner(worldPos, GRID_CELL_SIZE)
+                    InputResult(
+                        state.copy(
+                            editorMode = creating.updateSlotVertex(
+                                slotId = slotId,
+                                vertexIndex = draggingVertexIndex,
+                                worldPosition = snapped,
+                            )
+                        ),
+                        consumed = true,
+                    )
+                } else {
+                    InputResult(state)
+                }
+            }
+
             DragMode.MOVE_ITEM -> {
                 val selectedId = state.selectedItemId
                 if (selectedId != null) {
@@ -244,6 +332,7 @@ class ShipBuilderInputReducer {
         }
         dragMode = DragMode.NONE
         draggingVertexIndex = -1
+        draggingSlotId = null
         return result
     }
 
@@ -266,6 +355,8 @@ class ShipBuilderInputReducer {
                 editorMode = creating.copy(
                     vertices = newVertices,
                     selectedVertexIndex = insertIndex,
+                    selectedSlotId = null,
+                    selectedSlotVertexIndex = null,
                     isConvex = isConvex(newVertices),
                 )
             )
@@ -277,7 +368,13 @@ class ShipBuilderInputReducer {
             ?: return InputResult(state)
         if (index < 0 || index >= creating.vertices.size) return InputResult(state)
         return InputResult(
-            state.copy(editorMode = creating.copy(selectedVertexIndex = index))
+            state.copy(
+                editorMode = creating.copy(
+                    selectedVertexIndex = index,
+                    selectedSlotId = null,
+                    selectedSlotVertexIndex = null,
+                )
+            )
         )
     }
 
@@ -326,6 +423,17 @@ class ShipBuilderInputReducer {
                     slotId = resolved.slot.id,
                 )
             }
+        }
+        return null
+    }
+
+    private fun hitTestCreationSlots(
+        worldPos: Offset,
+        creating: EditorMode.CreatingItem,
+    ): SlotDefinition? {
+        for (slot in creating.slots().asReversed()) {
+            val vertices = slot.vertices.map { Offset(it.x.raw, it.y.raw) }
+            if (pointInPolygon(worldPos, vertices)) return slot
         }
         return null
     }
@@ -393,5 +501,55 @@ class ShipBuilderInputReducer {
             placedModules = state.placedModules.map { if (it.id == id) it.copy(rotation = newRotation) else it },
             placedTurrets = state.placedTurrets.map { if (it.id == id) it.copy(rotation = newRotation) else it },
         )
+    }
+
+    private fun EditorMode.CreatingItem.slots(): List<SlotDefinition> = when (attributes) {
+        is ItemAttributes.HullAttributes -> attributes.slots
+        is ItemAttributes.KeelAttributes -> attributes.slots
+        else -> emptyList()
+    }
+
+    private fun EditorMode.CreatingItem.selectedSlot(): SlotDefinition? =
+        selectedSlotId?.let { slotId -> slots().find { it.id == slotId } }
+
+    private fun EditorMode.CreatingItem.updateSlotVertex(
+        slotId: String,
+        vertexIndex: Int,
+        worldPosition: Offset,
+    ): EditorMode.CreatingItem {
+        val updatedAttributes = when (attributes) {
+            is ItemAttributes.HullAttributes -> attributes.copy(
+                slots = attributes.slots.updateSlotVertex(slotId, vertexIndex, worldPosition),
+            )
+            is ItemAttributes.KeelAttributes -> attributes.copy(
+                slots = attributes.slots.updateSlotVertex(slotId, vertexIndex, worldPosition),
+            )
+            else -> attributes
+        }
+        return copy(
+            attributes = updatedAttributes,
+            selectedVertexIndex = null,
+            selectedSlotId = slotId,
+            selectedSlotVertexIndex = vertexIndex,
+        )
+    }
+
+    private fun List<SlotDefinition>.updateSlotVertex(
+        slotId: String,
+        vertexIndex: Int,
+        worldPosition: Offset,
+    ): List<SlotDefinition> = map { slot ->
+        if (slot.id != slotId || vertexIndex !in slot.vertices.indices) {
+            slot
+        } else {
+            slot.copy(
+                vertices = slot.vertices.toMutableList().apply {
+                    set(
+                        vertexIndex,
+                        SceneOffset(worldPosition.x.sceneUnit, worldPosition.y.sceneUnit),
+                    )
+                }
+            )
+        }
     }
 }

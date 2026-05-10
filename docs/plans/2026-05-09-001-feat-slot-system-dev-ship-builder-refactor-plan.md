@@ -397,6 +397,15 @@ and attribute-panel patterns while preserving existing Hull/Keel property custom
 
 **Dependencies.** Units 1-3.
 
+**Implementation progress.**
+- Done: attribute-panel slot add/remove controls for Hull/Keel definitions.
+- Done: editable slot id, name, category, and weapon mount metadata fields.
+- Done: creation-canvas slot overlays, draft slot selection, and selected slot vertex dragging.
+- Done: save/finish validation for required Keel `POWER` slot, duplicate slot ids, malformed weapon
+  slots, convex slot polygons, and slot vertices outside the parent polygon.
+- Remaining: selected weapon-slot arc visualization and keyboard shortcuts for cycling/deleting
+  selected slots.
+
 **Files:**
 - Modify: `features/ship-builder/impl/src/commonMain/kotlin/jez/lastfleetprotocol/prototype/components/shipbuilder/ui/entities/ShipBuilderState.kt`
 - Modify: `features/ship-builder/impl/src/commonMain/kotlin/jez/lastfleetprotocol/prototype/components/shipbuilder/ui/entities/ShipBuilderIntent.kt`

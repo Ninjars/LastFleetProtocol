@@ -20,6 +20,8 @@ sealed interface EditorMode {
         val itemType: ItemType,
         val vertices: List<Offset>,
         val selectedVertexIndex: Int?,
+        val selectedSlotId: String? = null,
+        val selectedSlotVertexIndex: Int? = null,
         val attributes: ItemAttributes,
         val isConvex: Boolean,
         val name: String,

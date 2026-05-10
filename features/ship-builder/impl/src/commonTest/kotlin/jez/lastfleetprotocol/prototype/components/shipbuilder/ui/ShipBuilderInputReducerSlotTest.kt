@@ -2,8 +2,14 @@ package jez.lastfleetprotocol.prototype.components.shipbuilder.ui
 
 import androidx.compose.ui.geometry.Offset
 import com.pandulapeter.kubriko.helpers.extensions.rad
+import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
 import com.pandulapeter.kubriko.types.SceneOffset
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemAttributes
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemType
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedKeel
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SerializableArmourStats
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotCategory
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotDefinition
 import jez.lastfleetprotocol.prototype.components.shipbuilder.data.PartsCatalog
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.EditorMode
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.SelectedSlot
@@ -11,6 +17,7 @@ import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBu
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBuilderState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -63,5 +70,78 @@ class ShipBuilderInputReducerSlotTest {
         assertTrue(result.consumed)
         assertNull(result.state.selectedSlot)
         assertNull(result.state.selectedItemId)
+    }
+
+    @Test
+    fun tappingSlotWhileCreatingItemSelectsDraftSlot() {
+        val state = creatingHullState()
+
+        val result = reducer.reduce(state, ShipBuilderIntent.CanvasTap(Offset.Zero))
+
+        val creating = assertIs<EditorMode.CreatingItem>(result.state.editorMode)
+        assertEquals("slot_propulsion_0", creating.selectedSlotId)
+        assertNull(creating.selectedVertexIndex)
+    }
+
+    @Test
+    fun draggingSelectedDraftSlotVertexUpdatesSlotGeometry() {
+        val state = creatingHullState().let {
+            val creating = it.editorMode as EditorMode.CreatingItem
+            it.copy(
+                editorMode = creating.copy(
+                    selectedSlotId = "slot_propulsion_0",
+                    selectedSlotVertexIndex = 0,
+                )
+            )
+        }
+
+        val dragStart = reducer.reduce(state, ShipBuilderIntent.CanvasDragStart(Offset((-5f), (-5f))))
+        val dragMove = reducer.reduce(
+            dragStart.state,
+            ShipBuilderIntent.CanvasDragMove(Offset(8f, 8f), Offset(13f, 13f)),
+        )
+        val dragEnd = reducer.reduce(dragMove.state, ShipBuilderIntent.CanvasDragEnd(Offset(12f, 12f)))
+
+        val creating = assertIs<EditorMode.CreatingItem>(dragEnd.state.editorMode)
+        val attributes = assertIs<ItemAttributes.HullAttributes>(creating.attributes)
+        val movedVertex = attributes.slots.single().vertices.first()
+        assertEquals(10f, movedVertex.x.raw)
+        assertEquals(10f, movedVertex.y.raw)
+        assertEquals("slot_propulsion_0", creating.selectedSlotId)
+        assertEquals(0, creating.selectedSlotVertexIndex)
+    }
+
+    private fun creatingHullState(): ShipBuilderState {
+        val slot = SlotDefinition(
+            id = "slot_propulsion_0",
+            name = "Propulsion 1",
+            category = SlotCategory.PROPULSION,
+            vertices = listOf(
+                SceneOffset((-5f).sceneUnit, (-5f).sceneUnit),
+                SceneOffset(5f.sceneUnit, (-5f).sceneUnit),
+                SceneOffset(5f.sceneUnit, 5f.sceneUnit),
+                SceneOffset((-5f).sceneUnit, 5f.sceneUnit),
+            ),
+        )
+        return ShipBuilderState(
+            editorMode = EditorMode.CreatingItem(
+                itemType = ItemType.HULL,
+                vertices = listOf(
+                    Offset((-20f), (-20f)),
+                    Offset(20f, (-20f)),
+                    Offset(20f, 20f),
+                    Offset((-20f), 20f),
+                ),
+                selectedVertexIndex = null,
+                attributes = ItemAttributes.HullAttributes(
+                    armour = SerializableArmourStats(5f, 2f),
+                    sizeCategory = "medium",
+                    mass = 50f,
+                    slots = listOf(slot),
+                ),
+                isConvex = true,
+                name = "Hull",
+            ),
+        )
     }
 }

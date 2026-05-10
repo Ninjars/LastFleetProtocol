@@ -23,6 +23,7 @@ import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.MountedSlo
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotAssignment
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotCategory
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotDefinition
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.WeaponMountDefinition
 import jez.lastfleetprotocol.prototype.components.shipbuilder.canvas.GRID_CELL_SIZE
 import jez.lastfleetprotocol.prototype.components.shipbuilder.canvas.snapToGridCentre
 import jez.lastfleetprotocol.prototype.components.shipbuilder.geometry.pointInPlacedItem
@@ -291,6 +292,8 @@ class ShipBuilderVM(
                             itemType = intent.itemType,
                             vertices = emptyList(),
                             selectedVertexIndex = null,
+                            selectedSlotId = null,
+                            selectedSlotVertexIndex = null,
                             attributes = defaultAttributesFor(intent.itemType),
                             isConvex = true,
                             name = defaultNameFor(intent.itemType),
@@ -411,7 +414,9 @@ class ShipBuilderVM(
                             itemType = item.itemType,
                             vertices = vertices,
                             selectedVertexIndex = vertices.lastIndex.takeIf { idx -> idx >= 0 },
-                            attributes = item.attributes,
+                            selectedSlotId = null,
+                            selectedSlotVertexIndex = null,
+                            attributes = item.attributes.offsetSlotsBy(snappedOrigin),
                             isConvex = jez.lastfleetprotocol.prototype.components.shipbuilder.geometry.isConvex(
                                 vertices
                             ),
@@ -457,7 +462,7 @@ class ShipBuilderVM(
             id = defId,
             name = creating.name,
             vertices = vertices,
-            attributes = creating.attributes,
+            attributes = creating.attributes.relativeToPivot(pivot),
         )
 
         // Persist the new/updated item to the library so it survives across designs/sessions
@@ -540,6 +545,46 @@ class ShipBuilderVM(
     private val snappedOrigin: SceneOffset = snapToGridCentre(Offset.Zero, GRID_CELL_SIZE).let {
         SceneOffset(it.x.sceneUnit, it.y.sceneUnit)
     }
+
+    private fun ItemAttributes.relativeToPivot(pivot: Offset): ItemAttributes = when (this) {
+        is ItemAttributes.HullAttributes -> copy(slots = slots.map { it.relativeToPivot(pivot) })
+        is ItemAttributes.KeelAttributes -> copy(slots = slots.map { it.relativeToPivot(pivot) })
+        else -> this
+    }
+
+    private fun ItemAttributes.offsetSlotsBy(delta: SceneOffset): ItemAttributes = when (this) {
+        is ItemAttributes.HullAttributes -> copy(slots = slots.map { it.offsetBy(delta) })
+        is ItemAttributes.KeelAttributes -> copy(slots = slots.map { it.offsetBy(delta) })
+        else -> this
+    }
+
+    private fun SlotDefinition.relativeToPivot(pivot: Offset): SlotDefinition = copy(
+        vertices = vertices.map { point ->
+            SceneOffset((point.x.raw - pivot.x).sceneUnit, (point.y.raw - pivot.y).sceneUnit)
+        },
+        weaponMount = weaponMount?.relativeToPivot(pivot),
+    )
+
+    private fun SlotDefinition.offsetBy(delta: SceneOffset): SlotDefinition = copy(
+        vertices = vertices.map { point ->
+            SceneOffset((point.x.raw + delta.x.raw).sceneUnit, (point.y.raw + delta.y.raw).sceneUnit)
+        },
+        weaponMount = weaponMount?.offsetBy(delta),
+    )
+
+    private fun WeaponMountDefinition.relativeToPivot(pivot: Offset): WeaponMountDefinition = copy(
+        mountPoint = SceneOffset(
+            (mountPoint.x.raw - pivot.x).sceneUnit,
+            (mountPoint.y.raw - pivot.y).sceneUnit,
+        ),
+    )
+
+    private fun WeaponMountDefinition.offsetBy(delta: SceneOffset): WeaponMountDefinition = copy(
+        mountPoint = SceneOffset(
+            (mountPoint.x.raw + delta.x.raw).sceneUnit,
+            (mountPoint.y.raw + delta.y.raw).sceneUnit,
+        ),
+    )
 
     private fun addHullItem(itemDef: ItemDefinition) {
         _state.update { current ->

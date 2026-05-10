@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -33,7 +34,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemAttributes
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotDefinition
 import jez.lastfleetprotocol.prototype.components.shipbuilder.canvas.DesignCanvas
+import jez.lastfleetprotocol.prototype.components.shipbuilder.geometry.isConvex
+import jez.lastfleetprotocol.prototype.components.shipbuilder.geometry.pointInPolygon
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.composables.ItemAttributesPanel
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.composables.KeelPickerPanel
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.composables.PartsPanel
@@ -260,7 +264,7 @@ private fun ItemCreationAttributesPanel(
         LFTextButton(
             text = stringResource(LFRes.String.builder_finish),
             onClick = onFinish,
-            enabled = creatingItem.attributes.isValidForSave(),
+            enabled = creatingItem.isValidForFinish(),
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(modifier = Modifier.height(8.dp))
@@ -270,6 +274,25 @@ private fun ItemCreationAttributesPanel(
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+private fun EditorMode.CreatingItem.isValidForFinish(): Boolean =
+    vertices.size >= 3 &&
+        isConvex &&
+        attributes.isValidForSave() &&
+        slots().all { it.hasValidGeometryInside(vertices) }
+
+private fun EditorMode.CreatingItem.slots(): List<SlotDefinition> = when (attributes) {
+    is ItemAttributes.HullAttributes -> attributes.slots
+    is ItemAttributes.KeelAttributes -> attributes.slots
+    else -> emptyList()
+}
+
+private fun SlotDefinition.hasValidGeometryInside(parentVertices: List<Offset>): Boolean {
+    val slotVertices = vertices.map { Offset(it.x.raw, it.y.raw) }
+    return slotVertices.size >= 3 &&
+        isConvex(slotVertices) &&
+        slotVertices.all { pointInPolygon(it, parentVertices) }
 }
 
 @Composable

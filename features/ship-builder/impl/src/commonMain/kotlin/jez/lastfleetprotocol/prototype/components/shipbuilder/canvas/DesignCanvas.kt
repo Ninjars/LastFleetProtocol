@@ -21,8 +21,14 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import com.pandulapeter.kubriko.helpers.extensions.rad
+import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
+import com.pandulapeter.kubriko.types.SceneOffset
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemAttributes
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedHullPiece
 import jez.lastfleetprotocol.prototype.components.shipbuilder.canvas.CanvasState.Companion.DRAG_THRESHOLD
 import jez.lastfleetprotocol.prototype.components.shipbuilder.canvas.CanvasState.Companion.SCROLL_ZOOM_FACTOR
+import jez.lastfleetprotocol.prototype.components.shipbuilder.geometry.isConvex
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.EditorMode
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBuilderIntent
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBuilderState
@@ -166,6 +172,49 @@ fun DesignCanvas(
                 vertices = creating.vertices,
                 selectedVertexIndex = creating.selectedVertexIndex,
                 isConvex = creating.isConvex,
+                canvasState = canvasState,
+            )
+            drawCreationSlots(
+                creating = creating,
+                canvasState = canvasState,
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawCreationSlots(
+    creating: EditorMode.CreatingItem,
+    canvasState: CanvasState,
+) {
+    val slots = when (val attributes = creating.attributes) {
+        is ItemAttributes.HullAttributes -> attributes.slots
+        is ItemAttributes.KeelAttributes -> attributes.slots
+        else -> emptyList()
+    }
+    if (slots.isEmpty()) return
+
+    val parent = PlacedHullPiece(
+        id = "creating-item",
+        itemDefinitionId = "creating-item",
+        position = SceneOffset(0f.sceneUnit, 0f.sceneUnit),
+        rotation = 0f.rad,
+    )
+
+    for (slot in slots) {
+        val isSelected = creating.selectedSlotId == slot.id
+        drawSlot(
+            parent = parent,
+            slot = slot,
+            isSelected = isSelected,
+            isOccupied = false,
+            canvasState = canvasState,
+            alpha = if (isSelected) 1f else 0.76f,
+        )
+        if (isSelected) {
+            drawCreationPolygon(
+                vertices = slot.vertices.map { Offset(it.x.raw, it.y.raw) },
+                selectedVertexIndex = creating.selectedSlotVertexIndex,
+                isConvex = isConvex(slot.vertices.map { Offset(it.x.raw, it.y.raw) }),
                 canvasState = canvasState,
             )
         }
