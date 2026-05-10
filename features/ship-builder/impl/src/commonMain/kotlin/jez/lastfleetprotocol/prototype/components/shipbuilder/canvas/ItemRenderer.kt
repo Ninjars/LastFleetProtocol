@@ -1,6 +1,7 @@
 package jez.lastfleetprotocol.prototype.components.shipbuilder.canvas
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -14,6 +15,7 @@ import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedModu
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedTurret
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotCategory
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotDefinition
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -147,7 +149,77 @@ fun DrawScope.drawSlot(
         )
         drawCircle(categoryColor.copy(alpha = 0.85f * alpha), 2.5f * canvasState.zoom, mountPoint)
         drawLine(categoryColor.copy(alpha = 0.9f * alpha), mountPoint, facingEnd, 1.5f)
+        val minArc = mount.minArc
+        val maxArc = mount.maxArc
+        if (isSelected && minArc != null && maxArc != null) {
+            drawWeaponArc(
+                mountPoint = mountPoint,
+                minAngle = parent.rotation.normalized + minArc,
+                maxAngle = parent.rotation.normalized + maxArc,
+                color = categoryColor.copy(alpha = alpha),
+                canvasState = canvasState,
+            )
+        }
     }
+}
+
+private fun DrawScope.drawWeaponArc(
+    mountPoint: Offset,
+    minAngle: Float,
+    maxAngle: Float,
+    color: Color,
+    canvasState: CanvasState,
+) {
+    val radius = 18f * canvasState.zoom.coerceIn(0.7f, 1.8f)
+    val startDegrees = minAngle.toDegrees()
+    val sweepDegrees = sweepDegrees(minAngle, maxAngle)
+    drawArc(
+        color = color.copy(alpha = 0.18f),
+        startAngle = startDegrees,
+        sweepAngle = sweepDegrees,
+        useCenter = true,
+        topLeft = Offset(mountPoint.x - radius, mountPoint.y - radius),
+        size = Size(radius * 2f, radius * 2f),
+    )
+    drawArc(
+        color = color.copy(alpha = 0.92f),
+        startAngle = startDegrees,
+        sweepAngle = sweepDegrees,
+        useCenter = false,
+        topLeft = Offset(mountPoint.x - radius, mountPoint.y - radius),
+        size = Size(radius * 2f, radius * 2f),
+        style = Stroke(width = 1.4f),
+    )
+    drawLine(
+        color = color.copy(alpha = 0.7f),
+        start = mountPoint,
+        end = Offset(
+            mountPoint.x + cos(minAngle) * radius,
+            mountPoint.y + sin(minAngle) * radius,
+        ),
+        strokeWidth = 1f,
+    )
+    drawLine(
+        color = color.copy(alpha = 0.7f),
+        start = mountPoint,
+        end = Offset(
+            mountPoint.x + cos(maxAngle) * radius,
+            mountPoint.y + sin(maxAngle) * radius,
+        ),
+        strokeWidth = 1f,
+    )
+}
+
+private fun Float.toDegrees(): Float = (this * 180f / PI.toFloat())
+
+private fun sweepDegrees(
+    minAngle: Float,
+    maxAngle: Float,
+): Float {
+    var sweep = (maxAngle - minAngle).toDegrees()
+    while (sweep < 0f) sweep += 360f
+    while (sweep > 360f) sweep -= 360f
+    return sweep
 }
 
 /**
