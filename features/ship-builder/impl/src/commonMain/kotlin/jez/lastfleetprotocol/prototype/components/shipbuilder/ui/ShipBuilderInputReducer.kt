@@ -77,6 +77,8 @@ class ShipBuilderInputReducer {
             )
             is ShipBuilderIntent.CycleCreationSlot -> handleCycleCreationSlot(state, intent.direction)
             ShipBuilderIntent.DeleteSelectedCreationSlot -> handleDeleteSelectedCreationSlot(state)
+            is ShipBuilderIntent.CycleCreationVertex -> handleCycleCreationVertex(state, intent.direction)
+            ShipBuilderIntent.DeleteSelectedCreationVertex -> handleDeleteSelectedCreationVertex(state)
             is ShipBuilderIntent.CycleShipSlot -> handleCycleShipSlot(state, intent.direction)
 
             else -> InputResult(state) // Not a canvas input intent
@@ -94,6 +96,8 @@ class ShipBuilderInputReducer {
         is ShipBuilderIntent.MoveVertex,
         is ShipBuilderIntent.CycleCreationSlot,
         ShipBuilderIntent.DeleteSelectedCreationSlot,
+        is ShipBuilderIntent.CycleCreationVertex,
+        ShipBuilderIntent.DeleteSelectedCreationVertex,
         is ShipBuilderIntent.CycleShipSlot -> true
 
         else -> false
@@ -447,6 +451,99 @@ class ShipBuilderInputReducer {
                     selectedVertexIndex = null,
                     selectedSlotId = nextSelectedSlotId,
                     selectedSlotVertexIndex = null,
+                )
+            )
+        )
+    }
+
+    private fun handleCycleCreationVertex(
+        state: ShipBuilderState,
+        direction: Int,
+    ): InputResult {
+        val creating = state.editorMode as? EditorMode.CreatingItem
+            ?: return InputResult(state, consumed = false)
+        val selectedSlot = creating.selectedSlot()
+        val selectedSlotVertexIndex = creating.selectedSlotVertexIndex
+        if (selectedSlot != null && selectedSlotVertexIndex != null) {
+            if (selectedSlot.vertices.isEmpty()) return InputResult(state, consumed = false)
+            val nextIndex = (selectedSlotVertexIndex + direction).floorMod(selectedSlot.vertices.size)
+            return InputResult(
+                state.copy(
+                    editorMode = creating.copy(
+                        selectedVertexIndex = null,
+                        selectedSlotVertexIndex = nextIndex,
+                    )
+                )
+            )
+        }
+
+        val selectedVertexIndex = creating.selectedVertexIndex
+            ?: return InputResult(state, consumed = false)
+        if (creating.vertices.isEmpty()) return InputResult(state, consumed = false)
+        val nextIndex = (selectedVertexIndex + direction).floorMod(creating.vertices.size)
+        return InputResult(
+            state.copy(
+                editorMode = creating.copy(
+                    selectedVertexIndex = nextIndex,
+                    selectedSlotId = null,
+                    selectedSlotVertexIndex = null,
+                )
+            )
+        )
+    }
+
+    private fun handleDeleteSelectedCreationVertex(state: ShipBuilderState): InputResult {
+        val creating = state.editorMode as? EditorMode.CreatingItem
+            ?: return InputResult(state, consumed = false)
+        val selectedSlot = creating.selectedSlot()
+        val selectedSlotVertexIndex = creating.selectedSlotVertexIndex
+        if (selectedSlot != null && selectedSlotVertexIndex != null) {
+            if (selectedSlotVertexIndex !in selectedSlot.vertices.indices) {
+                return InputResult(state, consumed = false)
+            }
+            val updatedVertices = selectedSlot.vertices.filterIndexed { index, _ ->
+                index != selectedSlotVertexIndex
+            }
+            val nextIndex = updatedVertices
+                .getOrNull(selectedSlotVertexIndex.coerceAtMost(updatedVertices.lastIndex))
+                ?.let { selectedSlotVertexIndex.coerceAtMost(updatedVertices.lastIndex) }
+            return InputResult(
+                state.copy(
+                    editorMode = creating.copy(
+                        attributes = creating.attributes.withSlots(
+                            creating.slots().map { slot ->
+                                if (slot.id == selectedSlot.id) {
+                                    slot.copy(vertices = updatedVertices)
+                                } else {
+                                    slot
+                                }
+                            }
+                        ),
+                        selectedVertexIndex = null,
+                        selectedSlotId = selectedSlot.id,
+                        selectedSlotVertexIndex = nextIndex,
+                    )
+                )
+            )
+        }
+
+        val selectedVertexIndex = creating.selectedVertexIndex
+            ?: return InputResult(state, consumed = false)
+        if (selectedVertexIndex !in creating.vertices.indices) return InputResult(state, consumed = false)
+        val updatedVertices = creating.vertices.filterIndexed { index, _ ->
+            index != selectedVertexIndex
+        }
+        val nextIndex = updatedVertices
+            .getOrNull(selectedVertexIndex.coerceAtMost(updatedVertices.lastIndex))
+            ?.let { selectedVertexIndex.coerceAtMost(updatedVertices.lastIndex) }
+        return InputResult(
+            state.copy(
+                editorMode = creating.copy(
+                    vertices = updatedVertices,
+                    selectedVertexIndex = nextIndex,
+                    selectedSlotId = null,
+                    selectedSlotVertexIndex = null,
+                    isConvex = isConvex(updatedVertices),
                 )
             )
         )

@@ -231,6 +231,101 @@ class ShipBuilderInputReducerSlotTest {
         assertNull(creating.selectedSlotId)
     }
 
+    @Test
+    fun cyclingSelectedCreationVertex_selectsNextParentVertex() {
+        val state = creatingHullState().let {
+            val creating = it.editorMode as EditorMode.CreatingItem
+            it.copy(editorMode = creating.copy(selectedVertexIndex = 0))
+        }
+
+        val result = reducer.reduce(state, ShipBuilderIntent.CycleCreationVertex())
+
+        val creating = assertIs<EditorMode.CreatingItem>(result.state.editorMode)
+        assertEquals(1, creating.selectedVertexIndex)
+        assertNull(creating.selectedSlotId)
+        assertNull(creating.selectedSlotVertexIndex)
+    }
+
+    @Test
+    fun cyclingSelectedCreationVertex_wrapsParentVertexInReverse() {
+        val state = creatingHullState().let {
+            val creating = it.editorMode as EditorMode.CreatingItem
+            it.copy(editorMode = creating.copy(selectedVertexIndex = 0))
+        }
+
+        val result = reducer.reduce(state, ShipBuilderIntent.CycleCreationVertex(direction = -1))
+
+        val creating = assertIs<EditorMode.CreatingItem>(result.state.editorMode)
+        assertEquals(3, creating.selectedVertexIndex)
+    }
+
+    @Test
+    fun deletingSelectedCreationVertex_removesParentVertexAndSelectsNext() {
+        val state = creatingHullState().let {
+            val creating = it.editorMode as EditorMode.CreatingItem
+            it.copy(editorMode = creating.copy(selectedVertexIndex = 1))
+        }
+
+        val result = reducer.reduce(state, ShipBuilderIntent.DeleteSelectedCreationVertex)
+
+        val creating = assertIs<EditorMode.CreatingItem>(result.state.editorMode)
+        assertEquals(
+            listOf(
+                Offset((-20f), (-20f)),
+                Offset(20f, 20f),
+                Offset((-20f), 20f),
+            ),
+            creating.vertices,
+        )
+        assertEquals(1, creating.selectedVertexIndex)
+        assertNull(creating.selectedSlotId)
+    }
+
+    @Test
+    fun cyclingSelectedCreationVertex_selectsNextSlotVertex() {
+        val state = creatingHullState().let {
+            val creating = it.editorMode as EditorMode.CreatingItem
+            it.copy(
+                editorMode = creating.copy(
+                    selectedSlotId = "slot_propulsion_0",
+                    selectedSlotVertexIndex = 0,
+                )
+            )
+        }
+
+        val result = reducer.reduce(state, ShipBuilderIntent.CycleCreationVertex())
+
+        val creating = assertIs<EditorMode.CreatingItem>(result.state.editorMode)
+        assertEquals("slot_propulsion_0", creating.selectedSlotId)
+        assertEquals(1, creating.selectedSlotVertexIndex)
+        assertNull(creating.selectedVertexIndex)
+    }
+
+    @Test
+    fun deletingSelectedCreationVertex_removesSlotVertexAndSelectsNext() {
+        val state = creatingHullState().let {
+            val creating = it.editorMode as EditorMode.CreatingItem
+            it.copy(
+                editorMode = creating.copy(
+                    selectedSlotId = "slot_propulsion_0",
+                    selectedSlotVertexIndex = 1,
+                )
+            )
+        }
+
+        val result = reducer.reduce(state, ShipBuilderIntent.DeleteSelectedCreationVertex)
+
+        val creating = assertIs<EditorMode.CreatingItem>(result.state.editorMode)
+        val attributes = assertIs<ItemAttributes.HullAttributes>(creating.attributes)
+        val slot = attributes.slots.single()
+        assertEquals(3, slot.vertices.size)
+        assertEquals(5f, slot.vertices[1].x.raw)
+        assertEquals(5f, slot.vertices[1].y.raw)
+        assertEquals("slot_propulsion_0", creating.selectedSlotId)
+        assertEquals(1, creating.selectedSlotVertexIndex)
+        assertNull(creating.selectedVertexIndex)
+    }
+
     private fun creatingHullState(slotCount: Int = 1): ShipBuilderState {
         val slots = (0 until slotCount).map { index ->
             SlotDefinition(

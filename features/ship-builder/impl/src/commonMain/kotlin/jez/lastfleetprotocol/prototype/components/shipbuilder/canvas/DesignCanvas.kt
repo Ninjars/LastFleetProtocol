@@ -75,16 +75,37 @@ fun DesignCanvas(
                     when (state.editorMode) {
                         is EditorMode.CreatingItem -> when (event.key) {
                             Key.Tab -> {
-                                onIntentRef(
-                                    ShipBuilderIntent.CycleCreationSlot(
-                                        direction = if (event.isShiftPressed) -1 else 1,
+                                val creating = state.editorMode
+                                val direction = if (event.isShiftPressed) -1 else 1
+                                if (
+                                    creating.selectedVertexIndex != null ||
+                                    creating.selectedSlotVertexIndex != null
+                                ) {
+                                    onIntentRef(
+                                        ShipBuilderIntent.CycleCreationVertex(
+                                            direction = direction,
+                                        )
                                     )
-                                )
+                                } else {
+                                    onIntentRef(
+                                        ShipBuilderIntent.CycleCreationSlot(
+                                            direction = direction,
+                                        )
+                                    )
+                                }
                                 true
                             }
                             Key.Backspace,
                             Key.Delete -> {
-                                onIntentRef(ShipBuilderIntent.DeleteSelectedCreationSlot)
+                                val creating = state.editorMode
+                                if (
+                                    creating.selectedVertexIndex != null ||
+                                    creating.selectedSlotVertexIndex != null
+                                ) {
+                                    onIntentRef(ShipBuilderIntent.DeleteSelectedCreationVertex)
+                                } else {
+                                    onIntentRef(ShipBuilderIntent.DeleteSelectedCreationSlot)
+                                }
                                 true
                             }
                             else -> false

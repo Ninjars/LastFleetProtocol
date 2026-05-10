@@ -406,6 +406,8 @@ and attribute-panel patterns while preserving existing Hull/Keel property custom
 - Done: selected weapon-slot mount marker, facing line, and limited-arc visualization.
 - Done: keyboard shortcuts for cycling selected slots (`Tab` / `Shift+Tab`) and deleting the
   selected slot (`Backspace` / `Delete`) while the creation canvas is focused.
+- Done: the same keyboard pattern cycles and deletes selected parent/slot polygon vertices while
+  editing creation geometry.
 
 **Files:**
 - Modify: `features/ship-builder/impl/src/commonMain/kotlin/jez/lastfleetprotocol/prototype/components/shipbuilder/ui/entities/ShipBuilderState.kt`

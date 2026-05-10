@@ -122,6 +122,8 @@ class ShipBuilderVM(
             is ShipBuilderIntent.Noop -> Unit
             is ShipBuilderIntent.CycleCreationSlot,
             ShipBuilderIntent.DeleteSelectedCreationSlot,
+            is ShipBuilderIntent.CycleCreationVertex,
+            ShipBuilderIntent.DeleteSelectedCreationVertex,
             is ShipBuilderIntent.CycleShipSlot -> Unit
 
             is ShipBuilderIntent.AddItem -> {
