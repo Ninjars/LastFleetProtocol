@@ -28,9 +28,13 @@ import jez.lastfleetprotocol.prototype.components.shipbuilder.canvas.snapToGridC
 import jez.lastfleetprotocol.prototype.components.shipbuilder.geometry.pointInPlacedItem
 import jez.lastfleetprotocol.prototype.components.shipbuilder.stats.calculateStats
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.EditorMode
+import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ResolvedShipSlot
+import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.SelectedSlot
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBuilderIntent
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBuilderSideEffect
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBuilderState
+import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.findResolvedSlot
+import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.resolvedSlots
 import jez.lastfleetprotocol.prototype.ui.common.ViewModelContract
 import jez.lastfleetprotocol.prototype.utils.export.ExportResult
 import jez.lastfleetprotocol.prototype.utils.export.ExportSourceKind
@@ -141,7 +145,7 @@ class ShipBuilderVM(
                 _state.update {
                     it.copy(
                         selectedItemId = null,
-                        selectedSlot = jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.SelectedSlot(
+                        selectedSlot = SelectedSlot(
                             intent.parentPlacedItemId,
                             intent.slotId,
                         ),
@@ -600,7 +604,7 @@ class ShipBuilderVM(
         itemDef: ItemDefinition,
     ): ShipBuilderState {
         val attrs = itemDef.attributes as? ItemAttributes.ModuleAttributes ?: return state
-        val slot = state.findSlot(parentPlacedItemId, slotId) ?: return state
+        val slot = state.findResolvedSlot(parentPlacedItemId, slotId)?.slot ?: return state
         val requiredCategory = when (attrs.systemType) {
             "REACTOR" -> SlotCategory.POWER
             "MAIN_ENGINE" -> SlotCategory.PROPULSION
@@ -632,7 +636,7 @@ class ShipBuilderVM(
         turretConfigId: String,
     ): ShipBuilderState {
         if (itemDef.attributes !is ItemAttributes.TurretAttributes) return state
-        val slot = state.findSlot(parentPlacedItemId, slotId) ?: return state
+        val slot = state.findResolvedSlot(parentPlacedItemId, slotId)?.slot ?: return state
         if (slot.category != SlotCategory.WEAPON) return state
         return state.copy(
             itemDefinitions = (state.itemDefinitions + itemDef).distinctBy { it.id },
@@ -856,32 +860,5 @@ fun ShipBuilderState.toShipDesign(): ShipDesign = ShipDesign(
     slotAssignments = slotAssignments,
 )
 
-private data class BuilderSlot(
-    val parentPlacedItemId: String,
-    val slot: SlotDefinition,
-)
-
-private fun ShipBuilderState.emptySlots(): List<BuilderSlot> =
-    allSlots().filter { candidate ->
-        slotAssignments.none {
-            it.parentPlacedItemId == candidate.parentPlacedItemId && it.slotId == candidate.slot.id
-        }
-    }
-
-private fun ShipBuilderState.findSlot(parentPlacedItemId: String, slotId: String): SlotDefinition? =
-    allSlots().firstOrNull {
-        it.parentPlacedItemId == parentPlacedItemId && it.slot.id == slotId
-    }?.slot
-
-private fun ShipBuilderState.allSlots(): List<BuilderSlot> {
-    val slots = mutableListOf<BuilderSlot>()
-    placedKeel?.let { keel ->
-        val attrs = resolveItemDefinition(keel.itemDefinitionId)?.attributes as? ItemAttributes.KeelAttributes
-        attrs?.slots?.forEach { slots += BuilderSlot(keel.id, it) }
-    }
-    for (hull in placedHulls) {
-        val attrs = resolveItemDefinition(hull.itemDefinitionId)?.attributes as? ItemAttributes.HullAttributes
-        attrs?.slots?.forEach { slots += BuilderSlot(hull.id, it) }
-    }
-    return slots
-}
+private fun ShipBuilderState.emptySlots(): List<ResolvedShipSlot> =
+    resolvedSlots().filter { !it.isOccupied }

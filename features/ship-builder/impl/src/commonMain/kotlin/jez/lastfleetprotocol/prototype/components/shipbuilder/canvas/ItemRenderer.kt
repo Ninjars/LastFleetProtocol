@@ -5,10 +5,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
 import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedHullPiece
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedItem
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedKeel
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedModule
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedTurret
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotCategory
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotDefinition
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -67,6 +72,82 @@ fun DrawScope.drawHullPiece(
         if (isSelected) Color.Cyan.copy(alpha = alpha) else Color.Cyan.copy(alpha = 0.6f * alpha),
         style = Stroke(width = if (isSelected) 3f else 1.5f),
     )
+}
+
+fun DrawScope.drawKeelPiece(
+    piece: PlacedKeel,
+    vertices: List<SceneOffset>,
+    isSelected: Boolean,
+    canvasState: CanvasState,
+    alpha: Float = 1f,
+) {
+    if (vertices.isEmpty()) return
+    val path = buildPolygonPath(
+        vertices, piece.position.x.raw, piece.position.y.raw,
+        piece.rotation.normalized, piece.mirrorX, piece.mirrorY, canvasState,
+    )
+    drawPath(path, Color.Magenta.copy(alpha = 0.14f * alpha))
+    drawPath(
+        path,
+        if (isSelected) Color.Magenta.copy(alpha = alpha) else Color.Magenta.copy(alpha = 0.58f * alpha),
+        style = Stroke(width = if (isSelected) 3f else 1.5f),
+    )
+}
+
+fun DrawScope.drawSlot(
+    parent: PlacedItem,
+    slot: SlotDefinition,
+    isSelected: Boolean,
+    isOccupied: Boolean,
+    canvasState: CanvasState,
+    alpha: Float = 1f,
+) {
+    if (slot.vertices.isEmpty()) return
+    val categoryColor = slot.category.color
+    val path = buildPolygonPath(
+        slot.vertices,
+        parent.position.x.raw,
+        parent.position.y.raw,
+        parent.rotation.normalized,
+        parent.mirrorX,
+        parent.mirrorY,
+        canvasState,
+    )
+    val fillAlpha = when {
+        isSelected -> 0.42f
+        isOccupied -> 0.28f
+        else -> 0.14f
+    } * alpha
+    val strokeAlpha = if (isSelected) 1f else 0.72f
+    drawPath(path, categoryColor.copy(alpha = fillAlpha))
+    drawPath(
+        path,
+        categoryColor.copy(alpha = strokeAlpha * alpha),
+        style = Stroke(width = if (isSelected) 3f else 1.25f),
+    )
+
+    val center = transformedCentroid(slot.vertices, parent, canvasState)
+    drawSlotCategoryMarker(slot.category, center, categoryColor.copy(alpha = alpha), canvasState)
+    if (isOccupied) {
+        drawCircle(
+            color = Color.White.copy(alpha = 0.9f * alpha),
+            radius = 2.2f * canvasState.zoom.coerceIn(0.7f, 1.8f),
+            center = center,
+        )
+    }
+
+    val mount = slot.weaponMount
+    if (slot.category == SlotCategory.WEAPON && mount != null) {
+        val mountPoint = transformLocalPoint(mount.mountPoint, parent, canvasState)
+        val facing = parent.rotation.normalized + mount.defaultFacing
+        val lineLength = 10f * canvasState.zoom
+        val facingEnd = Offset(
+            mountPoint.x + cos(facing) * lineLength,
+            mountPoint.y + sin(facing) * lineLength,
+        )
+        drawCircle(categoryColor.copy(alpha = 0.85f * alpha), 2.5f * canvasState.zoom, mountPoint)
+        drawLine(categoryColor.copy(alpha = 0.9f * alpha), mountPoint, facingEnd, 1.5f)
+    }
 }
 
 /**
@@ -158,6 +239,86 @@ fun DrawScope.drawTurret(
         screenPos.y + (sin(rotation) * dirY) * indicatorLen,
     )
     drawLine(strokeColor, screenPos, dirEnd, strokeWidth)
+}
+
+private val SlotCategory.color: Color
+    get() = when (this) {
+        SlotCategory.POWER -> Color(0xFFFFD54F)
+        SlotCategory.PROPULSION -> Color(0xFF4DD0E1)
+        SlotCategory.COMMAND -> Color(0xFFA5D6A7)
+        SlotCategory.WEAPON -> Color(0xFFFF8A80)
+    }
+
+private fun DrawScope.drawSlotCategoryMarker(
+    category: SlotCategory,
+    center: Offset,
+    color: Color,
+    canvasState: CanvasState,
+) {
+    val r = 4.5f * canvasState.zoom.coerceIn(0.7f, 1.6f)
+    when (category) {
+        SlotCategory.POWER -> {
+            drawCircle(color.copy(alpha = 0.22f), r, center)
+            drawCircle(color, r, center, style = Stroke(width = 1.2f))
+        }
+        SlotCategory.PROPULSION -> {
+            val path = Path().apply {
+                moveTo(center.x + r, center.y)
+                lineTo(center.x - r, center.y - r)
+                lineTo(center.x - r, center.y + r)
+                close()
+            }
+            drawPath(path, color.copy(alpha = 0.22f))
+            drawPath(path, color, style = Stroke(width = 1.2f))
+        }
+        SlotCategory.COMMAND -> {
+            drawRect(
+                color.copy(alpha = 0.22f),
+                topLeft = Offset(center.x - r, center.y - r),
+                size = androidx.compose.ui.geometry.Size(r * 2f, r * 2f),
+            )
+            drawRect(
+                color,
+                topLeft = Offset(center.x - r, center.y - r),
+                size = androidx.compose.ui.geometry.Size(r * 2f, r * 2f),
+                style = Stroke(width = 1.2f),
+            )
+        }
+        SlotCategory.WEAPON -> {
+            drawLine(color, Offset(center.x - r, center.y), Offset(center.x + r, center.y), 1.4f)
+            drawLine(color, Offset(center.x, center.y - r), Offset(center.x, center.y + r), 1.4f)
+        }
+    }
+}
+
+private fun transformedCentroid(
+    vertices: List<SceneOffset>,
+    parent: PlacedItem,
+    canvasState: CanvasState,
+): Offset {
+    if (vertices.isEmpty()) return canvasState.worldToScreen(Offset(parent.position.x.raw, parent.position.y.raw))
+    val local = SceneOffset(
+        x = (vertices.sumOf { it.x.raw.toDouble() }.toFloat() / vertices.size).sceneUnit,
+        y = (vertices.sumOf { it.y.raw.toDouble() }.toFloat() / vertices.size).sceneUnit,
+    )
+    return transformLocalPoint(local, parent, canvasState)
+}
+
+private fun transformLocalPoint(
+    point: SceneOffset,
+    parent: PlacedItem,
+    canvasState: CanvasState,
+): Offset {
+    var x = point.x.raw
+    var y = point.y.raw
+    if (parent.mirrorX) x = -x
+    if (parent.mirrorY) y = -y
+    val rotation = parent.rotation.normalized
+    val rx = x * cos(rotation) - y * sin(rotation)
+    val ry = x * sin(rotation) + y * cos(rotation)
+    return canvasState.worldToScreen(
+        Offset(parent.position.x.raw + rx, parent.position.y.raw + ry)
+    )
 }
 
 /**

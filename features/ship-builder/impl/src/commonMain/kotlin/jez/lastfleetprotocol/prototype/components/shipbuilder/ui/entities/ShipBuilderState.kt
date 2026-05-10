@@ -94,10 +94,10 @@ data class ShipBuilderState(
             ?: PartsCatalog.allItems.find { it.id == id }
 
     /**
-     * All placed items in draw order: hulls first (bottom), then modules, then turrets (top).
+     * All placed items in draw order: keel/hulls first (bottom), then modules, then turrets (top).
      */
     val allPlacedItems: List<PlacedItem>
-        get() = placedHulls + placedModules + placedTurrets
+        get() = listOfNotNull(placedKeel) + placedHulls + placedModules + placedTurrets
 }
 
 data class SelectedSlot(

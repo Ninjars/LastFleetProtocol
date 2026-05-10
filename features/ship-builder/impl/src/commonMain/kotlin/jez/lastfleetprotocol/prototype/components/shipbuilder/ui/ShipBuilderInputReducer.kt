@@ -10,8 +10,10 @@ import jez.lastfleetprotocol.prototype.components.shipbuilder.canvas.snapToGridC
 import jez.lastfleetprotocol.prototype.components.shipbuilder.geometry.isConvex
 import jez.lastfleetprotocol.prototype.components.shipbuilder.geometry.pointInPlacedItem
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.EditorMode
+import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.SelectedSlot
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBuilderIntent
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBuilderState
+import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.resolvedSlots
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -100,9 +102,24 @@ class ShipBuilderInputReducer {
                 handlePlaceVertex(state, snapped)
             }
         }
-        // Editing mode: hit test for selection
+        // Editing mode: slots sit above exterior pieces for selection, but they do not drag.
+        val hitSlot = hitTestSlots(worldPos, state)
+        if (hitSlot != null) {
+            return InputResult(
+                state.copy(
+                    selectedItemId = null,
+                    selectedSlot = hitSlot,
+                )
+            )
+        }
+
         val hitId = hitTestAllItems(worldPos, state)
-        return InputResult(state.copy(selectedItemId = hitId))
+        return InputResult(
+            state.copy(
+                selectedItemId = hitId,
+                selectedSlot = null,
+            )
+        )
     }
 
     // --- Drag ---
@@ -301,6 +318,18 @@ class ShipBuilderInputReducer {
         return null
     }
 
+    private fun hitTestSlots(worldPos: Offset, state: ShipBuilderState): SelectedSlot? {
+        for (resolved in state.resolvedSlots().asReversed()) {
+            if (pointInPlacedItem(worldPos, resolved.parent, resolved.slot.vertices)) {
+                return SelectedSlot(
+                    parentPlacedItemId = resolved.parentPlacedItemId,
+                    slotId = resolved.slot.id,
+                )
+            }
+        }
+        return null
+    }
+
     private fun hitTestItem(worldPos: Offset, itemId: String, state: ShipBuilderState): Boolean {
         val placed = state.allPlacedItems.find { it.id == itemId } ?: return false
         val def = state.resolveItemDefinition(placed.itemDefinitionId) ?: return false
@@ -349,6 +378,7 @@ class ShipBuilderInputReducer {
     private fun moveItem(state: ShipBuilderState, id: String, worldPos: Offset): ShipBuilderState {
         val newPos = SceneOffset(worldPos.x.sceneUnit, worldPos.y.sceneUnit)
         return state.copy(
+            placedKeel = state.placedKeel?.let { if (it.id == id) it.copy(position = newPos) else it },
             placedHulls = state.placedHulls.map { if (it.id == id) it.copy(position = newPos) else it },
             placedModules = state.placedModules.map { if (it.id == id) it.copy(position = newPos) else it },
             placedTurrets = state.placedTurrets.map { if (it.id == id) it.copy(position = newPos) else it },
@@ -358,6 +388,7 @@ class ShipBuilderInputReducer {
     private fun rotateItem(state: ShipBuilderState, id: String, angle: Float): ShipBuilderState {
         val newRotation = angle.rad
         return state.copy(
+            placedKeel = state.placedKeel?.let { if (it.id == id) it.copy(rotation = newRotation) else it },
             placedHulls = state.placedHulls.map { if (it.id == id) it.copy(rotation = newRotation) else it },
             placedModules = state.placedModules.map { if (it.id == id) it.copy(rotation = newRotation) else it },
             placedTurrets = state.placedTurrets.map { if (it.id == id) it.copy(rotation = newRotation) else it },

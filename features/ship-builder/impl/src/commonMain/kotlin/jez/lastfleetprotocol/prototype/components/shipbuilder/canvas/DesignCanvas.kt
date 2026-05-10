@@ -26,6 +26,7 @@ import jez.lastfleetprotocol.prototype.components.shipbuilder.canvas.CanvasState
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.EditorMode
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBuilderIntent
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBuilderState
+import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.resolvedSlots
 
 /**
  * Callback for canvas pointer intents. Returns true if the intent was
@@ -177,6 +178,25 @@ private fun DrawScope.drawPlacedItems(
     alpha: Float = 1f,
 ) {
     val selectedId = state.selectedItemId
+    state.placedKeel?.let { placed ->
+        val keelDef = state.resolveItemDefinition(placed.itemDefinitionId)
+        val isSelected = placed.id == selectedId
+        drawKeelPiece(
+            piece = placed,
+            vertices = keelDef?.vertices ?: emptyList(),
+            isSelected = isSelected,
+            canvasState = canvasState,
+            alpha = alpha,
+        )
+        if (isSelected && alpha >= 1f) {
+            val worldPos = Offset(placed.position.x.raw, placed.position.y.raw)
+            drawRotateHandle(
+                itemWorldPos = worldPos,
+                itemRotation = placed.rotation.normalized,
+                canvasState = canvasState,
+            )
+        }
+    }
 
     for (placed in state.placedHulls) {
         val hullDef = state.resolveItemDefinition(placed.itemDefinitionId) ?: continue
@@ -193,6 +213,20 @@ private fun DrawScope.drawPlacedItems(
             drawRotateHandle(
                 itemWorldPos = worldPos,
                 itemRotation = placed.rotation.normalized,
+                canvasState = canvasState,
+            )
+        }
+    }
+
+    if (alpha >= 1f) {
+        val selectedSlot = state.selectedSlot
+        for (resolved in state.resolvedSlots()) {
+            drawSlot(
+                parent = resolved.parent,
+                slot = resolved.slot,
+                isSelected = selectedSlot?.parentPlacedItemId == resolved.parentPlacedItemId &&
+                    selectedSlot.slotId == resolved.slot.id,
+                isOccupied = resolved.isOccupied,
                 canvasState = canvasState,
             )
         }

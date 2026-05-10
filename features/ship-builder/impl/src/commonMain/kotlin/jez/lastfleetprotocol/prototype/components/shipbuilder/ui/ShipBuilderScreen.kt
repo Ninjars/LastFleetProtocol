@@ -115,6 +115,15 @@ private fun ShipBuilderScreen(
             is EditorMode.EditingShip -> {
                 PartsPanel(
                     onAddItem = { onIntent(ShipBuilderIntent.AddItem(it)) },
+                    onAssignModuleToSlot = { parentId, slotId, item ->
+                        onIntent(ShipBuilderIntent.AssignModuleToSlot(parentId, slotId, item))
+                    },
+                    onAssignWeaponToSlot = { parentId, slotId, item ->
+                        onIntent(ShipBuilderIntent.AssignWeaponToSlot(parentId, slotId, item))
+                    },
+                    onClearSlot = { parentId, slotId ->
+                        onIntent(ShipBuilderIntent.ClearSlot(parentId, slotId))
+                    },
                     onCreateItem = { onIntent(ShipBuilderIntent.EnterCreationMode(it)) },
                     onDuplicateItem = { onIntent(ShipBuilderIntent.DuplicateLibraryItem(it)) },
                     onEditItem = { onIntent(ShipBuilderIntent.EditLibraryItem(it)) },
@@ -126,6 +135,7 @@ private fun ShipBuilderScreen(
                         { onIntent(ShipBuilderIntent.ExportLibraryItem(it)) }
                     } else null,
                     customItems = state.customItemDefinitions,
+                    state = state,
                     modifier = Modifier.width(200.dp).fillMaxHeight(),
                 )
             }
