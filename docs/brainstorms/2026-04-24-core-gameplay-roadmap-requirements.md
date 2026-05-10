@@ -1,6 +1,6 @@
 ---
 date: 2026-04-24
-updated: 2026-04-25
+updated: 2026-05-09
 topic: core-gameplay-roadmap
 ---
 
@@ -44,15 +44,15 @@ If any deferred item becomes blocking for one of the items below, that item's ow
 
 Locked order (7 items):
 
-| # | Roadmap Item | User-described Topic | Role |
-|---|--------------|----------------------|------|
-| 1 | **A** | #6 Export hull parts + ships to project assets | Dev pipeline prerequisite |
-| 2 | **B** | #7 Scenario builder (dev tool) | Force multiplier for subsequent testing |
-| 3 | **C** | #4 Battle-feel pass — scale/zoom/projectile/AI retune | Validates the kilometre-scale fantasy early |
-| 4 | **D** | #2 Slot system + dev ship-builder refactor + migration | Prereq for E; the player-facing assembly screen is descoped from the roadmap |
-| 5 | **E** | #3 Combat depth (ricochet, penetration, line trace) + hit-event VFX | Depends on D's slot geometry; owns the glancing-vs-penetrating VFX |
-| 6 | **F** | #1 Terrain + structures | New actor category; structures reuse D's slot model |
-| 7 | **G** | #5 Player AI + status UI markers | Final piece; needs E's per-system state to render markers |
+| # | Roadmap Item | Status | User-described Topic | Role |
+|---|--------------|--------|----------------------|------|
+| 1 | **A** | Complete | #6 Export hull parts + ships to project assets | Dev pipeline prerequisite |
+| 2 | **B** | Complete | #7 Scenario builder (dev tool) | Force multiplier for subsequent testing |
+| 3 | **C** | Complete | #4 Battle-feel pass — scale/zoom/projectile/AI retune | Validates the kilometre-scale fantasy early |
+| 4 | **D** | Planned | #2 Slot system + dev ship-builder refactor + migration | Prereq for E; the player-facing assembly screen is descoped from the roadmap |
+| 5 | **E** | Not started | #3 Combat depth (ricochet, penetration, line trace) + hit-event VFX | Depends on D's slot geometry; owns the glancing-vs-penetrating VFX |
+| 6 | **F** | Not started | #1 Terrain + structures | New actor category; structures reuse D's slot model |
+| 7 | **G** | Not started | #5 Player AI + status UI markers | Final piece; needs E's per-system state to render markers |
 
 **Rationale for ordering:**
 - **A before B** — B has no content to compose without A.
