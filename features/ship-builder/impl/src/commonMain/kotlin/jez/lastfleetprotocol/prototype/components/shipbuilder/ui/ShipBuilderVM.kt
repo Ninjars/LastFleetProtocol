@@ -718,7 +718,7 @@ class ShipBuilderVM(
         val reactorAssignments = powerSlots.mapNotNull { it.assignment }
             .filter {
                 it.mountedKind == MountedSlotKind.MODULE &&
-                    it.systemType == "REACTOR"
+                    moduleSystemType(it) == "REACTOR"
             }
         return when (reactorAssignments.size) {
             1 -> null
@@ -726,6 +726,10 @@ class ShipBuilderVM(
             else -> "Export blocked: only one Keel POWER slot may have a Reactor"
         }
     }
+
+    private fun ShipBuilderState.moduleSystemType(assignment: SlotAssignment): String? =
+        (resolveItemDefinition(assignment.mountedItemDefinitionId)?.attributes as? ItemAttributes.ModuleAttributes)
+            ?.systemType
 
     private fun generateId(prefix: String): String = "${prefix}_${nextId++}"
 
