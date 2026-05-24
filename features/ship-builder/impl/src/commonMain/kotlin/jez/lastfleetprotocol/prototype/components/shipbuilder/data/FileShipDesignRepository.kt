@@ -1,8 +1,9 @@
 package jez.lastfleetprotocol.prototype.components.shipbuilder.data
 
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesign
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesignLoadError
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesignRepository
-import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.requireSupportedVersion
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.requireValidForLoading
 import jez.lastfleetprotocol.prototype.utils.deleteFile
 import jez.lastfleetprotocol.prototype.utils.listFiles
 import jez.lastfleetprotocol.prototype.utils.loadFile
@@ -34,13 +35,14 @@ class FileShipDesignRepository : ShipDesignRepository {
 
     override fun load(name: String): ShipDesign? {
         val fileName = sanitizeFilenameStem(name)
+        val source = "$DESIGNS_DIRECTORY/$fileName.json"
         val content = loadFile(DESIGNS_DIRECTORY, "$fileName.json") ?: return null
         val decoded = try {
             json.decodeFromString<ShipDesign>(content)
         } catch (e: Exception) {
-            return null
+            throw ShipDesignLoadError.DecodeFailed(source)
         }
-        return decoded.requireSupportedVersion("$DESIGNS_DIRECTORY/$fileName.json")
+        return decoded.requireValidForLoading(source)
     }
 
     override fun listAll(): List<String> {

@@ -39,6 +39,7 @@ sealed interface ShipBuilderIntent {
     data object LoadDesignClicked : ShipBuilderIntent
     data class ConfirmLoad(val name: String) : ShipBuilderIntent
     data object DismissLoadDialog : ShipBuilderIntent
+    data object DismissLoadError : ShipBuilderIntent
 
     // Vertex manipulation (creation mode)
     data class PlaceVertex(val worldPosition: Offset) : ShipBuilderIntent

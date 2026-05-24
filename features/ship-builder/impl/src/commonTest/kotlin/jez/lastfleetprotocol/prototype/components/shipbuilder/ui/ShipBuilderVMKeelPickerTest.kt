@@ -5,6 +5,7 @@ import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemDefini
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemLibraryRepository
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SerializableArmourStats
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesign
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesignLoadError
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesignRepository
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotCategory
 import jez.lastfleetprotocol.prototype.components.shipbuilder.data.PartsCatalog
@@ -19,6 +20,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -235,5 +237,32 @@ class ShipBuilderVMKeelPickerTest {
         // No crash; state unchanged.
         vm.accept(ShipBuilderIntent.CancelKeelPick)
         assertIs<EditorMode.EditingShip>(vm.state.value.editorMode)
+    }
+
+    @Test
+    fun confirmLoad_whenRepositoryReportsLoadError_showsLoadErrorDialogState() {
+        val expectedError = ShipDesignLoadError.DuplicateSlotId(
+            source = "designs/bad.json",
+            designName = "Bad Ship",
+            parentPlacedItemId = "keel_bad",
+            itemDefinitionId = "keel_def",
+            slotId = "keel_power",
+        )
+        val repo = object : ShipDesignRepository {
+            override fun save(design: ShipDesign) = Unit
+            override fun load(name: String): ShipDesign? = throw expectedError
+            override fun listAll(): List<String> = listOf("bad")
+            override fun delete(name: String) = Unit
+        }
+        val vm = makeVM(designRepo = repo)
+
+        vm.accept(ShipBuilderIntent.ConfirmLoad("bad"))
+
+        assertFalse(vm.state.value.showLoadDialog)
+        assertEquals(expectedError, vm.state.value.loadError)
+
+        vm.accept(ShipBuilderIntent.DismissLoadError)
+
+        assertNull(vm.state.value.loadError)
     }
 }

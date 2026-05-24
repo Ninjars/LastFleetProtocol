@@ -18,12 +18,14 @@ import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedModu
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedTurret
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SerializableArmourStats
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesign
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesignLoadError
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesignRepository
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.MountedSlotKind
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotAssignment
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotCategory
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotDefinition
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.WeaponMountDefinition
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.asShipDesignLoadError
 import jez.lastfleetprotocol.prototype.components.shipbuilder.canvas.GRID_CELL_SIZE
 import jez.lastfleetprotocol.prototype.components.shipbuilder.canvas.snapToGridCentre
 import jez.lastfleetprotocol.prototype.components.shipbuilder.geometry.pointInPlacedItem
@@ -246,11 +248,24 @@ class ShipBuilderVM(
                         println("Failed to save: $e")
                     }
 
-                    val loaded = try {
+                    val loadSource = "designs/${intent.name}.json"
+                    val loadResult = runCatching {
                         repository.load(intent.name)
-                    } catch (e: Exception) {
-                        println("Failed to load: $e"); null
-                    }
+                    }.fold(
+                        onSuccess = { loaded ->
+                            if (loaded == null) {
+                                null to ShipDesignLoadError.MissingDesign(source = loadSource)
+                            } else {
+                                loaded to null
+                            }
+                        },
+                        onFailure = { error ->
+                            println("Failed to load: $error")
+                            null to error.asShipDesignLoadError(source = loadSource)
+                        },
+                    )
+                    val loaded = loadResult.first
+                    val loadError = loadResult.second
 
                     if (loaded != null) {
                         // Slice B Unit 5: loaded design drops straight into EditingShip
@@ -274,19 +289,24 @@ class ShipBuilderVM(
                                     selectedItemId = null,
                                     selectedSlot = null,
                                     showLoadDialog = false,
+                                    loadError = null,
                                     savedDesigns = emptyList(),
                                     editorMode = resumeMode,
                                 )
                             )
                         }
                     } else {
-                        _state.update { it.copy(showLoadDialog = false) }
+                        _state.update { it.copy(showLoadDialog = false, loadError = loadError) }
                     }
                 }
             }
 
             is ShipBuilderIntent.DismissLoadDialog -> {
                 _state.update { it.copy(showLoadDialog = false, savedDesigns = emptyList()) }
+            }
+
+            is ShipBuilderIntent.DismissLoadError -> {
+                _state.update { it.copy(loadError = null) }
             }
 
             is ShipBuilderIntent.EnterCreationMode -> {

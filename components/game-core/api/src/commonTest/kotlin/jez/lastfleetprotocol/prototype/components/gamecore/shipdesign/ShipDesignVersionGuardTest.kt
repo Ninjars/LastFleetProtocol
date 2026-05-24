@@ -16,7 +16,7 @@ class ShipDesignVersionGuardTest {
 
     @Test
     fun legacyVersionFailsWithReExportInstruction() {
-        val error = assertFailsWith<IllegalArgumentException> {
+        val error = assertFailsWith<ShipDesignLoadError.UnsupportedFormat> {
             ShipDesign(name = "legacy", formatVersion = 3)
                 .requireSupportedVersion("designs/legacy.json")
         }

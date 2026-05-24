@@ -10,6 +10,7 @@ import jez.lastfleetprotocol.prototype.components.gamecore.data.ProjectileStats
 import kotlin.math.PI
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -736,6 +737,27 @@ class ShipDesignConverterTest {
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull()?.message?.contains("assign_engine_duplicate") == true)
         assertTrue(result.exceptionOrNull()?.message?.contains("duplicates slot") == true)
+    }
+
+    @Test
+    fun errorPath_duplicateSlotIdFailsBeforeSlotMapCollapse() {
+        val duplicatePowerSlot = rectSlot("keel_power", SlotCategory.POWER, 10f, 0f)
+        val design = minimalDesign(
+            itemDefs = listOf(
+                makeHullDef(),
+                makeKeelDef(slots = listOf(rectSlot("keel_power", SlotCategory.POWER, 0f, 0f), duplicatePowerSlot)),
+                makeReactorDef(),
+                makeEngineDef(),
+                makeTurretDef(),
+            ),
+        )
+
+        val result = convertShipDesign(design, turretGuns)
+
+        assertTrue(result.isFailure)
+        val error = assertIs<ShipDesignLoadError.DuplicateSlotId>(result.exceptionOrNull())
+        assertEquals("keel_power", error.slotId)
+        assertEquals("pk1", error.parentPlacedItemId)
     }
 
     @Test

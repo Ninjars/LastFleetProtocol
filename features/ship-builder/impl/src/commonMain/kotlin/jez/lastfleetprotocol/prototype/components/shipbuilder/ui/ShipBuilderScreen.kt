@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemAttributes
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesignLoadError
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotDefinition
 import jez.lastfleetprotocol.prototype.components.shipbuilder.canvas.DesignCanvas
 import jez.lastfleetprotocol.prototype.components.shipbuilder.geometry.isConvex
@@ -241,6 +242,13 @@ private fun ShipBuilderScreen(
             onDismiss = { onIntent(ShipBuilderIntent.DismissLoadDialog) },
         )
     }
+
+    state.loadError?.let { error ->
+        LoadDesignErrorDialog(
+            error = error,
+            onDismiss = { onIntent(ShipBuilderIntent.DismissLoadError) },
+        )
+    }
 }
 
 @Composable
@@ -330,5 +338,51 @@ private fun LoadDesignDialog(
                 Text(stringResource(LFRes.String.button_cancel))
             }
         },
+    )
+}
+
+@Composable
+private fun LoadDesignErrorDialog(
+    error: ShipDesignLoadError,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(LFRes.String.builder_load_error_title)) },
+        text = { Text(error.localizedMessage()) },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(LFRes.String.button_ok))
+            }
+        },
+    )
+}
+
+@Composable
+private fun ShipDesignLoadError.localizedMessage(): String = when (this) {
+    is ShipDesignLoadError.DecodeFailed -> stringResource(
+        LFRes.String.builder_load_error_decode_failed,
+        source,
+    )
+    is ShipDesignLoadError.DuplicateSlotId -> stringResource(
+        LFRes.String.builder_load_error_duplicate_slot,
+        designName,
+        slotId,
+        parentPlacedItemId,
+    )
+    is ShipDesignLoadError.InvalidDesign -> stringResource(
+        LFRes.String.builder_load_error_invalid_design,
+        designName,
+        reason,
+    )
+    is ShipDesignLoadError.MissingDesign -> stringResource(
+        LFRes.String.builder_load_error_missing_design,
+        source,
+    )
+    is ShipDesignLoadError.UnsupportedFormat -> stringResource(
+        LFRes.String.builder_load_error_unsupported_format,
+        designName,
+        actualVersion,
+        supportedVersion,
     )
 }

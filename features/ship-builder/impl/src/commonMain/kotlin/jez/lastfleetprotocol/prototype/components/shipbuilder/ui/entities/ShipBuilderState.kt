@@ -9,6 +9,7 @@ import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedItem
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedKeel
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedModule
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedTurret
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesignLoadError
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotAssignment
 import jez.lastfleetprotocol.prototype.components.shipbuilder.data.PartsCatalog
 import jez.lastfleetprotocol.prototype.components.gamecore.stats.ShipStats
@@ -56,6 +57,7 @@ data class ShipBuilderState(
     val invalidPlacements: Set<String> = emptySet(),
     val stats: ShipStats = ShipStats(),
     val showLoadDialog: Boolean = false,
+    val loadError: ShipDesignLoadError? = null,
     val savedDesigns: List<String> = emptyList(),
     val editorMode: EditorMode = EditorMode.EditingShip,
     /**

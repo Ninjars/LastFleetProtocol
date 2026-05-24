@@ -488,7 +488,8 @@ the dev workflow fast enough for asset iteration.
   `POWER`/`REACTOR` assignment is missing.
 - Done: keyboard shortcuts for cycling selected ship slots (`Tab` / `Shift+Tab`) and clearing the
   selected slot assignment (`Backspace` / `Delete`) while the ship-edit canvas is focused.
-- Remaining: any richer recoverable catalog-load error UI.
+- Done: load failures now propagate as sealed `ShipDesignLoadError` values and display through a
+  localizable Ship Builder error dialog; duplicate slot ids are rejected before slot maps collapse.
 
 **Files:**
 - Modify: `features/ship-builder/impl/src/commonMain/kotlin/jez/lastfleetprotocol/prototype/components/shipbuilder/ui/entities/ShipBuilderState.kt`

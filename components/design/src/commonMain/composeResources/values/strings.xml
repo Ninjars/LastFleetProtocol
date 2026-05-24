@@ -16,6 +16,7 @@
     <string name="button_restart">Restart</string>
     <string name="button_exit">Exit</string>
     <string name="button_add">Add</string>
+    <string name="button_ok">OK</string>
 
     <string name="builder_stats">Stats</string>
     <string name="builder_flightworthy">Flightworthy</string>
@@ -33,6 +34,12 @@
     <string name="builder_reverse">Reverse</string>
     <string name="builder_angular">Angular</string>
     <string name="builder_load_design">Load Design</string>
+    <string name="builder_load_error_title">Could not load design</string>
+    <string name="builder_load_error_decode_failed">The design file %1$s could not be read.</string>
+    <string name="builder_load_error_duplicate_slot">Design \"%1$s\" has duplicate slot id \"%2$s\" on placed item \"%3$s\".</string>
+    <string name="builder_load_error_invalid_design">Design \"%1$s\" is invalid: %2$s</string>
+    <string name="builder_load_error_missing_design">No design file was found at %1$s.</string>
+    <string name="builder_load_error_unsupported_format">Design \"%1$s\" uses format version %2$d, but this build supports version %3$d. Re-export the design.</string>
     <string name="builder_no_saved_designs">No saved designs found.</string>
     <string name="button_cancel">Cancel</string>
     <string name="builder_hull_pieces">Hull Pieces</string>

@@ -40,6 +40,12 @@ import lastfleetprotocol.components.design.generated.resources.builder_lateral
 import lastfleetprotocol.components.design.generated.resources.builder_lateral_thrust
 import lastfleetprotocol.components.design.generated.resources.builder_limited_rotation
 import lastfleetprotocol.components.design.generated.resources.builder_load_design
+import lastfleetprotocol.components.design.generated.resources.builder_load_error_decode_failed
+import lastfleetprotocol.components.design.generated.resources.builder_load_error_duplicate_slot
+import lastfleetprotocol.components.design.generated.resources.builder_load_error_invalid_design
+import lastfleetprotocol.components.design.generated.resources.builder_load_error_missing_design
+import lastfleetprotocol.components.design.generated.resources.builder_load_error_title
+import lastfleetprotocol.components.design.generated.resources.builder_load_error_unsupported_format
 import lastfleetprotocol.components.design.generated.resources.builder_mass
 import lastfleetprotocol.components.design.generated.resources.builder_max_angle
 import lastfleetprotocol.components.design.generated.resources.builder_max_hp
@@ -77,6 +83,7 @@ import lastfleetprotocol.components.design.generated.resources.button_cancel
 import lastfleetprotocol.components.design.generated.resources.button_continue
 import lastfleetprotocol.components.design.generated.resources.button_exit
 import lastfleetprotocol.components.design.generated.resources.button_new_game
+import lastfleetprotocol.components.design.generated.resources.button_ok
 import lastfleetprotocol.components.design.generated.resources.button_restart
 import lastfleetprotocol.components.design.generated.resources.button_resume
 import lastfleetprotocol.components.design.generated.resources.button_settings
@@ -175,6 +182,7 @@ object LFRes {
         val button_restart: StringResource = Res.string.button_restart
         val button_exit: StringResource = Res.string.button_exit
         val button_cancel: StringResource = Res.string.button_cancel
+        val button_ok: StringResource = Res.string.button_ok
 
         val builder_stats: StringResource = Res.string.builder_stats
         val builder_flightworthy: StringResource = Res.string.builder_flightworthy
@@ -192,6 +200,12 @@ object LFRes {
         val builder_reverse: StringResource = Res.string.builder_reverse
         val builder_angular: StringResource = Res.string.builder_angular
         val builder_load_design: StringResource = Res.string.builder_load_design
+        val builder_load_error_title: StringResource = Res.string.builder_load_error_title
+        val builder_load_error_decode_failed: StringResource = Res.string.builder_load_error_decode_failed
+        val builder_load_error_duplicate_slot: StringResource = Res.string.builder_load_error_duplicate_slot
+        val builder_load_error_invalid_design: StringResource = Res.string.builder_load_error_invalid_design
+        val builder_load_error_missing_design: StringResource = Res.string.builder_load_error_missing_design
+        val builder_load_error_unsupported_format: StringResource = Res.string.builder_load_error_unsupported_format
         val builder_no_saved_designs: StringResource = Res.string.builder_no_saved_designs
         val builder_hull_pieces: StringResource = Res.string.builder_hull_pieces
         val builder_keels: StringResource = Res.string.builder_keels

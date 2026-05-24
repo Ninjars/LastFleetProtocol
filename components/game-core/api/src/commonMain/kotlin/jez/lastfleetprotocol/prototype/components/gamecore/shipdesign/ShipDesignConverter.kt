@@ -39,9 +39,11 @@ fun convertShipDesign(
 ): Result<ShipConfig> {
     if (design.formatVersion != ShipDesign.CURRENT_VERSION) {
         return Result.failure(
-            IllegalArgumentException(
-                "Unsupported ship design formatVersion=${design.formatVersion} for '${design.name}'. " +
-                    "Current supported version is ${ShipDesign.CURRENT_VERSION}; re-author or re-export this design."
+            ShipDesignLoadError.UnsupportedFormat(
+                source = "runtime conversion",
+                designName = design.name,
+                actualVersion = design.formatVersion,
+                supportedVersion = ShipDesign.CURRENT_VERSION,
             )
         )
     }
@@ -67,6 +69,17 @@ fun convertShipDesign(
                 "Item definition '${placedKeel.itemDefinitionId}' is not a keel type"
             )
         )
+    keelAttrs.slots.firstDuplicateId()?.let { duplicateSlotId ->
+        return Result.failure(
+            ShipDesignLoadError.DuplicateSlotId(
+                source = "runtime conversion",
+                designName = design.name,
+                parentPlacedItemId = placedKeel.id,
+                itemDefinitionId = placedKeel.itemDefinitionId,
+                slotId = duplicateSlotId,
+            )
+        )
+    }
 
     val hulls = mutableListOf<HullDefinition>()
     val exteriorParts = mutableMapOf<String, ResolvedExteriorPart>()
@@ -106,6 +119,17 @@ fun convertShipDesign(
                     "Item definition '${placed.itemDefinitionId}' is not a hull type"
                 )
             )
+        attrs.slots.firstDuplicateId()?.let { duplicateSlotId ->
+            return Result.failure(
+                ShipDesignLoadError.DuplicateSlotId(
+                    source = "runtime conversion",
+                    designName = design.name,
+                    parentPlacedItemId = placed.id,
+                    itemDefinitionId = placed.itemDefinitionId,
+                    slotId = duplicateSlotId,
+                )
+            )
+        }
 
         val transformedVertices = itemDef.vertices.map { vertex ->
             transformVertex(vertex, placed)
