@@ -1,11 +1,19 @@
 package jez.lastfleetprotocol.prototype.components.shipbuilder.ui
 
+import com.pandulapeter.kubriko.helpers.extensions.rad
+import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
+import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemAttributes
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemDefinition
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemLibraryRepository
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.MountedSlotKind
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedKeel
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SerializableArmourStats
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesign
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesignRepository
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotCategory
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotAssignment
+import jez.lastfleetprotocol.prototype.components.shipbuilder.data.PartsCatalog
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBuilderIntent
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBuilderSideEffect
 import jez.lastfleetprotocol.prototype.utils.export.ExportResult
@@ -70,11 +78,19 @@ class ShipBuilderVMExportTest {
     // --- Fakes ---
 
     private class FakeDesignRepository : ShipDesignRepository {
+        private val designs = mutableMapOf<String, ShipDesign>()
         val saved = mutableListOf<ShipDesign>()
-        override fun save(design: ShipDesign) { saved += design }
-        override fun load(name: String): ShipDesign? = null
-        override fun listAll(): List<String> = emptyList()
-        override fun delete(name: String) {}
+        override fun save(design: ShipDesign) {
+            saved += design
+            designs[design.name] = design
+        }
+        override fun load(name: String): ShipDesign? = designs[name]
+        override fun listAll(): List<String> = designs.keys.toList()
+        override fun delete(name: String) { designs.remove(name) }
+
+        fun seed(design: ShipDesign) {
+            designs[design.name] = design
+        }
     }
 
     private class FakeItemLibraryRepository(
@@ -132,11 +148,62 @@ class ShipBuilderVMExportTest {
 
     private fun makeVM(
         repoExporter: RepoExporter = FakeRepoExporter(),
+        repository: FakeDesignRepository = FakeDesignRepository(),
     ): ShipBuilderVM = ShipBuilderVM(
-        repository = FakeDesignRepository(),
+        repository = repository,
         itemLibrary = FakeItemLibraryRepository(),
         repoExporter = repoExporter,
     )
+
+    private fun ShipBuilderVM.pickKeelAndAssignReactor() {
+        val keel = PartsCatalog.keelItems.first()
+        accept(ShipBuilderIntent.PickKeel(keel))
+        val placedKeel = state.value.placedKeel ?: error("expected PickKeel to place a Keel")
+        val powerSlot = (keel.attributes as ItemAttributes.KeelAttributes)
+            .slots
+            .first { it.category == SlotCategory.POWER }
+        val reactor = PartsCatalog.moduleItems.first {
+            (it.attributes as? ItemAttributes.ModuleAttributes)?.systemType == "REACTOR"
+        }
+        accept(
+            ShipBuilderIntent.AssignModuleToSlot(
+                parentPlacedItemId = placedKeel.id,
+                slotId = powerSlot.id,
+                itemDefinition = reactor,
+            )
+        )
+    }
+
+    private fun shipDesignWithNullAssignmentSystemType(): ShipDesign {
+        val keel = PartsCatalog.keelItems.first()
+        val powerSlot = (keel.attributes as ItemAttributes.KeelAttributes)
+            .slots
+            .first { it.category == SlotCategory.POWER }
+        val reactor = PartsCatalog.moduleItems.first {
+            (it.attributes as? ItemAttributes.ModuleAttributes)?.systemType == "REACTOR"
+        }
+
+        return ShipDesign(
+            name = "Loaded Null-System-Type Reactor",
+            itemDefinitions = listOf(keel, reactor),
+            placedKeel = PlacedKeel(
+                id = "keel_loaded",
+                itemDefinitionId = keel.id,
+                position = SceneOffset(0f.sceneUnit, 0f.sceneUnit),
+                rotation = 0f.rad,
+            ),
+            slotAssignments = listOf(
+                SlotAssignment(
+                    id = "assignment_reactor",
+                    parentPlacedItemId = "keel_loaded",
+                    slotId = powerSlot.id,
+                    mountedItemDefinitionId = reactor.id,
+                    mountedKind = MountedSlotKind.MODULE,
+                    systemType = null,
+                )
+            ),
+        )
+    }
 
     // --- Gate state seeding ---
 
@@ -302,6 +369,7 @@ class ShipBuilderVMExportTest {
         )
         val vm = makeVM(exporter)
         startCollecting(vm)
+        vm.pickKeelAndAssignReactor()
 
         vm.accept(ShipBuilderIntent.ExportCurrentDesign)
 
@@ -315,5 +383,46 @@ class ShipBuilderVMExportTest {
         val effect = assertIs<ShipBuilderSideEffect.ShowToast>(captured[0])
         assertContains(effect.text, "Exported to")
         assertContains(effect.text, "default_ships/heavy_cruiser.json")
+    }
+
+    @Test
+    fun exportCurrentDesign_loadedReactorAssignmentWithNullSystemType_exports() {
+        val exporter = FakeRepoExporter(
+            nextResult = ExportResult.Wrote(
+                relativeRepoPath = "default_ships/loaded_null_system_type_reactor.json",
+                isOverwrite = false,
+                slugRuleVersion = SLUG_RULE_VERSION,
+            ),
+        )
+        val repository = FakeDesignRepository()
+        val design = shipDesignWithNullAssignmentSystemType()
+        repository.seed(design)
+        val vm = makeVM(exporter, repository)
+        startCollecting(vm)
+
+        vm.accept(ShipBuilderIntent.ConfirmLoad(design.name))
+        vm.accept(ShipBuilderIntent.ExportCurrentDesign)
+
+        assertEquals("default_ships", exporter.lastSubdir)
+        assertEquals(ExportSourceKind.ShipDesign, exporter.lastReplacing?.sourceKind)
+        assertEquals(1, captured.size, "expected exactly one side effect, got $captured")
+        val effect = assertIs<ShipBuilderSideEffect.ShowToast>(captured[0])
+        assertContains(effect.text, "Exported to")
+    }
+
+    @Test
+    fun exportCurrentDesign_missingKeelReactorAssignment_blocksExporterAndShowsToast() {
+        val exporter = FakeRepoExporter()
+        val vm = makeVM(exporter)
+        startCollecting(vm)
+        vm.accept(ShipBuilderIntent.PickKeel(PartsCatalog.keelItems.first()))
+
+        vm.accept(ShipBuilderIntent.ExportCurrentDesign)
+
+        assertEquals(null, exporter.lastSubdir)
+        assertEquals(1, captured.size, "expected exactly one side effect, got $captured")
+        val effect = assertIs<ShipBuilderSideEffect.ShowToast>(captured[0])
+        assertContains(effect.text, "Export blocked")
+        assertContains(effect.text, "Reactor")
     }
 }

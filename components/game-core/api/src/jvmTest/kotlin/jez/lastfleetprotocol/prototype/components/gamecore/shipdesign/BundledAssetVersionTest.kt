@@ -3,9 +3,11 @@ package jez.lastfleetprotocol.prototype.components.gamecore.shipdesign
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import lastfleetprotocol.components.game_core.api.generated.resources.Res
+import jez.lastfleetprotocol.prototype.components.gamecore.data.GunData
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /**
  * Asset export (Item A) Unit 6 — the discipline gate.
@@ -40,6 +42,33 @@ class BundledAssetVersionTest {
                     "intentional bump.",
             )
             assertNotNull(parsed.name, "default_ships/$filename.json deserialized but `name` is null")
+        }
+    }
+
+    @Test
+    fun every_bundled_default_ship_is_slot_assigned_and_converter_valid() = runTest {
+        val guns = json.decodeFromString<Map<String, GunData>>(
+            Res.readBytes("files/turret_guns.json").decodeToString()
+        )
+
+        for (filename in DefaultShipDesignLoader.SHIP_FILENAMES) {
+            val bytes = Res.readBytes("files/default_ships/$filename.json")
+            val parsed = json.decodeFromString<ShipDesign>(bytes.decodeToString())
+
+            assertEquals(ShipDesign.CURRENT_VERSION, parsed.formatVersion)
+            assertTrue(parsed.placedModules.isEmpty(), "default_ships/$filename.json should not rely on legacy modules")
+            assertTrue(parsed.placedTurrets.isEmpty(), "default_ships/$filename.json should not rely on legacy turrets")
+            assertTrue(
+                parsed.slotAssignments.any {
+                    it.mountedKind == MountedSlotKind.MODULE &&
+                        it.systemType == "REACTOR" &&
+                        it.slotId.contains("power", ignoreCase = true)
+                },
+                "default_ships/$filename.json must assign a REACTOR to a POWER slot",
+            )
+
+            val converted = convertShipDesign(parsed, guns)
+            assertTrue(converted.isSuccess, "default_ships/$filename.json failed conversion: ${converted.exceptionOrNull()}")
         }
     }
 

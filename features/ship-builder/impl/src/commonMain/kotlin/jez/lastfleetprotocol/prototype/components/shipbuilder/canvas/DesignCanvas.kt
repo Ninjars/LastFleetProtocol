@@ -1,6 +1,7 @@
 package jez.lastfleetprotocol.prototype.components.shipbuilder.canvas
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -17,15 +18,30 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import com.pandulapeter.kubriko.helpers.extensions.rad
+import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
+import com.pandulapeter.kubriko.types.SceneOffset
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemAttributes
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedHullPiece
 import jez.lastfleetprotocol.prototype.components.shipbuilder.canvas.CanvasState.Companion.DRAG_THRESHOLD
 import jez.lastfleetprotocol.prototype.components.shipbuilder.canvas.CanvasState.Companion.SCROLL_ZOOM_FACTOR
+import jez.lastfleetprotocol.prototype.components.shipbuilder.geometry.isConvex
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.EditorMode
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBuilderIntent
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBuilderState
+import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.resolvedSlots
 
 /**
  * Callback for canvas pointer intents. Returns true if the intent was
@@ -38,15 +54,89 @@ private typealias CanvasIntentHandler = (ShipBuilderIntent) -> Boolean
 fun DesignCanvas(
     state: ShipBuilderState,
     onIntent: CanvasIntentHandler,
+    onShortcutIntent: (ShipBuilderIntent) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var canvasState by remember { mutableStateOf(CanvasState()) }
+    val focusRequester = remember { FocusRequester() }
     val onIntentRef by rememberUpdatedState(onIntent)
+    val onShortcutIntentRef by rememberUpdatedState(onShortcutIntent)
 
     Canvas(
         modifier = modifier
             .fillMaxSize()
             .clipToBounds()
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) {
+                    false
+                } else {
+                    when (state.editorMode) {
+                        is EditorMode.CreatingItem -> when (event.key) {
+                            Key.Tab -> {
+                                val creating = state.editorMode
+                                val direction = if (event.isShiftPressed) -1 else 1
+                                if (
+                                    creating.selectedVertexIndex != null ||
+                                    creating.selectedSlotVertexIndex != null
+                                ) {
+                                    onIntentRef(
+                                        ShipBuilderIntent.CycleCreationVertex(
+                                            direction = direction,
+                                        )
+                                    )
+                                } else {
+                                    onIntentRef(
+                                        ShipBuilderIntent.CycleCreationSlot(
+                                            direction = direction,
+                                        )
+                                    )
+                                }
+                                true
+                            }
+                            Key.Backspace,
+                            Key.Delete -> {
+                                val creating = state.editorMode
+                                if (
+                                    creating.selectedVertexIndex != null ||
+                                    creating.selectedSlotVertexIndex != null
+                                ) {
+                                    onIntentRef(ShipBuilderIntent.DeleteSelectedCreationVertex)
+                                } else {
+                                    onIntentRef(ShipBuilderIntent.DeleteSelectedCreationSlot)
+                                }
+                                true
+                            }
+                            else -> false
+                        }
+                        is EditorMode.EditingShip -> when (event.key) {
+                            Key.Tab -> {
+                                onIntentRef(
+                                    ShipBuilderIntent.CycleShipSlot(
+                                        direction = if (event.isShiftPressed) -1 else 1,
+                                    )
+                                )
+                                true
+                            }
+                            Key.Backspace,
+                            Key.Delete -> {
+                                state.selectedSlot?.let { selected ->
+                                    onShortcutIntentRef(
+                                        ShipBuilderIntent.ClearSlot(
+                                            parentPlacedItemId = selected.parentPlacedItemId,
+                                            slotId = selected.slotId,
+                                        )
+                                    )
+                                    true
+                                } ?: false
+                            }
+                            else -> false
+                        }
+                        is EditorMode.PickingKeel -> false
+                    }
+                }
+            }
             // Scroll-wheel zoom. Uses awaitPointerEventScope to detect scroll
             // events cross-platform (onPointerEvent is Desktop-only).
             .pointerInput(Unit) {
@@ -68,6 +158,7 @@ fun DesignCanvas(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    focusRequester.requestFocus()
                     val downPos = down.position
 
                     var totalDrag = Offset.Zero
@@ -167,6 +258,49 @@ fun DesignCanvas(
                 isConvex = creating.isConvex,
                 canvasState = canvasState,
             )
+            drawCreationSlots(
+                creating = creating,
+                canvasState = canvasState,
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawCreationSlots(
+    creating: EditorMode.CreatingItem,
+    canvasState: CanvasState,
+) {
+    val slots = when (val attributes = creating.attributes) {
+        is ItemAttributes.HullAttributes -> attributes.slots
+        is ItemAttributes.KeelAttributes -> attributes.slots
+        else -> emptyList()
+    }
+    if (slots.isEmpty()) return
+
+    val parent = PlacedHullPiece(
+        id = "creating-item",
+        itemDefinitionId = "creating-item",
+        position = SceneOffset(0f.sceneUnit, 0f.sceneUnit),
+        rotation = 0f.rad,
+    )
+
+    for (slot in slots) {
+        val isSelected = creating.selectedSlotId == slot.id
+        drawSlot(
+            parent = parent,
+            slot = slot,
+            isSelected = isSelected,
+            isOccupied = false,
+            canvasState = canvasState,
+            alpha = if (isSelected) 1f else 0.76f,
+        )
+        if (isSelected) {
+            drawCreationPolygon(
+                vertices = slot.vertices.map { Offset(it.x.raw, it.y.raw) },
+                selectedVertexIndex = creating.selectedSlotVertexIndex,
+                isConvex = isConvex(slot.vertices.map { Offset(it.x.raw, it.y.raw) }),
+                canvasState = canvasState,
+            )
         }
     }
 }
@@ -177,6 +311,25 @@ private fun DrawScope.drawPlacedItems(
     alpha: Float = 1f,
 ) {
     val selectedId = state.selectedItemId
+    state.placedKeel?.let { placed ->
+        val keelDef = state.resolveItemDefinition(placed.itemDefinitionId)
+        val isSelected = placed.id == selectedId
+        drawKeelPiece(
+            piece = placed,
+            vertices = keelDef?.vertices ?: emptyList(),
+            isSelected = isSelected,
+            canvasState = canvasState,
+            alpha = alpha,
+        )
+        if (isSelected && alpha >= 1f) {
+            val worldPos = Offset(placed.position.x.raw, placed.position.y.raw)
+            drawRotateHandle(
+                itemWorldPos = worldPos,
+                itemRotation = placed.rotation.normalized,
+                canvasState = canvasState,
+            )
+        }
+    }
 
     for (placed in state.placedHulls) {
         val hullDef = state.resolveItemDefinition(placed.itemDefinitionId) ?: continue
@@ -193,6 +346,20 @@ private fun DrawScope.drawPlacedItems(
             drawRotateHandle(
                 itemWorldPos = worldPos,
                 itemRotation = placed.rotation.normalized,
+                canvasState = canvasState,
+            )
+        }
+    }
+
+    if (alpha >= 1f) {
+        val selectedSlot = state.selectedSlot
+        for (resolved in state.resolvedSlots()) {
+            drawSlot(
+                parent = resolved.parent,
+                slot = resolved.slot,
+                isSelected = selectedSlot?.parentPlacedItemId == resolved.parentPlacedItemId &&
+                    selectedSlot.slotId == resolved.slot.id,
+                isOccupied = resolved.isOccupied,
                 canvasState = canvasState,
             )
         }

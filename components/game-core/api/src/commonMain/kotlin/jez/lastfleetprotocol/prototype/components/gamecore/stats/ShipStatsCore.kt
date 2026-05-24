@@ -9,6 +9,7 @@ import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedHull
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedKeel
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedModule
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedTurret
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotAssignment
 import kotlin.math.sqrt
 
 /**
@@ -55,6 +56,7 @@ fun calculateShipStats(
     placedModules: List<PlacedModule>,
     placedTurrets: List<PlacedTurret>,
     placedKeel: PlacedKeel? = null,
+    slotAssignments: List<SlotAssignment> = emptyList(),
     resolveItem: (String) -> ItemDefinition?,
 ): ShipStats {
     // Hull mass + armour contribution
@@ -86,31 +88,57 @@ fun calculateShipStats(
     var reverseThrust = 0f
     var angularThrust = 0f
 
-    for (module in placedModules) {
-        val def = resolveItem(module.itemDefinitionId)
-        val attrs = def?.attributes as? ItemAttributes.ModuleAttributes
-        if (attrs != null) {
-            moduleMass += attrs.mass
-            forwardThrust += attrs.forwardThrust
-            lateralThrust += attrs.lateralThrust
-            reverseThrust += attrs.reverseThrust
-            angularThrust += attrs.angularThrust
-        } else {
-            // Fallback for modules without an ItemDefinition (legacy data)
-            moduleMass += LEGACY_SYSTEM_MASS[module.systemType] ?: 0f
-            if (module.systemType == "MAIN_ENGINE") {
-                forwardThrust += LEGACY_FORWARD_THRUST
-                lateralThrust += LEGACY_LATERAL_THRUST
-                reverseThrust += LEGACY_REVERSE_THRUST
-                angularThrust += LEGACY_ANGULAR_THRUST
+    if (slotAssignments.isNotEmpty()) {
+        for (assignment in slotAssignments) {
+            val attrs = resolveItem(assignment.mountedItemDefinitionId)?.attributes
+            when (attrs) {
+                is ItemAttributes.ModuleAttributes -> {
+                    moduleMass += attrs.mass
+                    forwardThrust += attrs.forwardThrust
+                    lateralThrust += attrs.lateralThrust
+                    reverseThrust += attrs.reverseThrust
+                    angularThrust += attrs.angularThrust
+                }
+                is ItemAttributes.TurretAttributes -> {
+                    // Weapon mounts are aggregated with turret mass below.
+                }
+                else -> Unit
+            }
+        }
+    } else {
+        for (module in placedModules) {
+            val def = resolveItem(module.itemDefinitionId)
+            val attrs = def?.attributes as? ItemAttributes.ModuleAttributes
+            if (attrs != null) {
+                moduleMass += attrs.mass
+                forwardThrust += attrs.forwardThrust
+                lateralThrust += attrs.lateralThrust
+                reverseThrust += attrs.reverseThrust
+                angularThrust += attrs.angularThrust
+            } else {
+                // Fallback for modules without an ItemDefinition (legacy data)
+                moduleMass += LEGACY_SYSTEM_MASS[module.systemType] ?: 0f
+                if (module.systemType == "MAIN_ENGINE") {
+                    forwardThrust += LEGACY_FORWARD_THRUST
+                    lateralThrust += LEGACY_LATERAL_THRUST
+                    reverseThrust += LEGACY_REVERSE_THRUST
+                    angularThrust += LEGACY_ANGULAR_THRUST
+                }
             }
         }
     }
 
     var turretMass = 0f
-    for (turret in placedTurrets) {
-        resolveItem(turret.itemDefinitionId)?.run {
-            turretMass += attributes.mass
+    if (slotAssignments.isNotEmpty()) {
+        for (assignment in slotAssignments) {
+            val attrs = resolveItem(assignment.mountedItemDefinitionId)?.attributes as? ItemAttributes.TurretAttributes
+            if (attrs != null) turretMass += attrs.mass
+        }
+    } else {
+        for (turret in placedTurrets) {
+            resolveItem(turret.itemDefinitionId)?.run {
+                turretMass += attributes.mass
+            }
         }
     }
 

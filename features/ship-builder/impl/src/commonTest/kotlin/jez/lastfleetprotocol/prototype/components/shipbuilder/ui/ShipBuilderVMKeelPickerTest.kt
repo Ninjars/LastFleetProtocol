@@ -5,7 +5,10 @@ import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemDefini
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemLibraryRepository
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SerializableArmourStats
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesign
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesignLoadError
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesignRepository
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotCategory
+import jez.lastfleetprotocol.prototype.components.shipbuilder.data.PartsCatalog
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.EditorMode
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBuilderIntent
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +20,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -122,6 +126,27 @@ class ShipBuilderVMKeelPickerTest {
         assertEquals(4, vm.state.value.availableKeels.size)
     }
 
+    @Test
+    fun catalogueKeels_haveMandatoryPowerSlots() {
+        for (keel in PartsCatalog.keelItems) {
+            val attrs = keel.attributes as ItemAttributes.KeelAttributes
+            assertEquals(1, attrs.slots.count { it.category == SlotCategory.POWER })
+            assertEquals(attrs.slots.size, attrs.slots.map { it.id }.toSet().size)
+        }
+    }
+
+    @Test
+    fun catalogueHulls_haveUsefulNonPowerSlots() {
+        for (hull in PartsCatalog.hullItems) {
+            val attrs = hull.attributes as ItemAttributes.HullAttributes
+            assertEquals(1, attrs.slots.count { it.category == SlotCategory.PROPULSION })
+            assertEquals(1, attrs.slots.count { it.category == SlotCategory.COMMAND })
+            assertEquals(1, attrs.slots.count { it.category == SlotCategory.WEAPON })
+            assertEquals(0, attrs.slots.count { it.category == SlotCategory.POWER })
+            assertEquals(attrs.slots.size, attrs.slots.map { it.id }.toSet().size)
+        }
+    }
+
     // --- PickKeel commits the Keel + transitions to EditingShip ---
 
     @Test
@@ -138,6 +163,24 @@ class ShipBuilderVMKeelPickerTest {
         assertEquals(keel.id, placed.itemDefinitionId)
         assertEquals(0f, placed.position.x.raw)
         assertEquals(0f, placed.position.y.raw)
+    }
+
+    @Test
+    fun addModuleAndTurret_assignsFirstCompatibleSlots() {
+        val vm = makeVM()
+        vm.accept(ShipBuilderIntent.PickKeel(PartsCatalog.keelItems.first()))
+
+        vm.accept(ShipBuilderIntent.AddItem(PartsCatalog.moduleItems.first { it.id == "system_reactor" }))
+        vm.accept(ShipBuilderIntent.AddItem(PartsCatalog.moduleItems.first { it.id == "system_engine" }))
+        vm.accept(ShipBuilderIntent.AddItem(PartsCatalog.turretItems.first { it.id == "turret_standard" }))
+
+        val state = vm.state.value
+        assertEquals(3, state.slotAssignments.size)
+        assertEquals("REACTOR", state.slotAssignments.first { it.slotId == "keel_power" }.systemType)
+        assertEquals("MAIN_ENGINE", state.slotAssignments.first { it.slotId == "keel_propulsion" }.systemType)
+        assertEquals("turret_standard", state.slotAssignments.first { it.slotId == "keel_weapon_0" }.turretConfigId)
+        assertEquals(0, state.placedModules.size)
+        assertEquals(0, state.placedTurrets.size)
     }
 
     @Test
@@ -194,5 +237,32 @@ class ShipBuilderVMKeelPickerTest {
         // No crash; state unchanged.
         vm.accept(ShipBuilderIntent.CancelKeelPick)
         assertIs<EditorMode.EditingShip>(vm.state.value.editorMode)
+    }
+
+    @Test
+    fun confirmLoad_whenRepositoryReportsLoadError_showsLoadErrorDialogState() {
+        val expectedError = ShipDesignLoadError.DuplicateSlotId(
+            source = "designs/bad.json",
+            designName = "Bad Ship",
+            parentPlacedItemId = "keel_bad",
+            itemDefinitionId = "keel_def",
+            slotId = "keel_power",
+        )
+        val repo = object : ShipDesignRepository {
+            override fun save(design: ShipDesign) = Unit
+            override fun load(name: String): ShipDesign? = throw expectedError
+            override fun listAll(): List<String> = listOf("bad")
+            override fun delete(name: String) = Unit
+        }
+        val vm = makeVM(designRepo = repo)
+
+        vm.accept(ShipBuilderIntent.ConfirmLoad("bad"))
+
+        assertFalse(vm.state.value.showLoadDialog)
+        assertEquals(expectedError, vm.state.value.loadError)
+
+        vm.accept(ShipBuilderIntent.DismissLoadError)
+
+        assertNull(vm.state.value.loadError)
     }
 }

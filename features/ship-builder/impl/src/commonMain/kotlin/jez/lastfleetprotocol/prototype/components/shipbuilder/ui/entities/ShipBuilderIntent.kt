@@ -8,6 +8,19 @@ import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemType
 sealed interface ShipBuilderIntent {
     data object Noop : ShipBuilderIntent
     data class AddItem(val itemDefinition: ItemDefinition) : ShipBuilderIntent
+    data class SelectSlot(val parentPlacedItemId: String, val slotId: String) : ShipBuilderIntent
+    data class AssignModuleToSlot(
+        val parentPlacedItemId: String,
+        val slotId: String,
+        val itemDefinition: ItemDefinition,
+    ) : ShipBuilderIntent
+    data class AssignWeaponToSlot(
+        val parentPlacedItemId: String,
+        val slotId: String,
+        val itemDefinition: ItemDefinition,
+        val turretConfigId: String = itemDefinition.id,
+    ) : ShipBuilderIntent
+    data class ClearSlot(val parentPlacedItemId: String, val slotId: String) : ShipBuilderIntent
 
     // Canvas input — raw pointer events from DesignCanvas
     data class CanvasTap(val worldPosition: Offset) : ShipBuilderIntent
@@ -26,11 +39,17 @@ sealed interface ShipBuilderIntent {
     data object LoadDesignClicked : ShipBuilderIntent
     data class ConfirmLoad(val name: String) : ShipBuilderIntent
     data object DismissLoadDialog : ShipBuilderIntent
+    data object DismissLoadError : ShipBuilderIntent
 
     // Vertex manipulation (creation mode)
     data class PlaceVertex(val worldPosition: Offset) : ShipBuilderIntent
     data class SelectVertex(val index: Int) : ShipBuilderIntent
     data class MoveVertex(val index: Int, val worldPosition: Offset) : ShipBuilderIntent
+    data class CycleCreationSlot(val direction: Int = 1) : ShipBuilderIntent
+    data object DeleteSelectedCreationSlot : ShipBuilderIntent
+    data class CycleCreationVertex(val direction: Int = 1) : ShipBuilderIntent
+    data object DeleteSelectedCreationVertex : ShipBuilderIntent
+    data class CycleShipSlot(val direction: Int = 1) : ShipBuilderIntent
 
     // Creation mode
     data class EnterCreationMode(val itemType: ItemType) : ShipBuilderIntent

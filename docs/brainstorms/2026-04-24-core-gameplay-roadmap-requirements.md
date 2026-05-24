@@ -1,6 +1,6 @@
 ---
 date: 2026-04-24
-updated: 2026-04-25
+updated: 2026-05-09
 topic: core-gameplay-roadmap
 ---
 
@@ -44,15 +44,15 @@ If any deferred item becomes blocking for one of the items below, that item's ow
 
 Locked order (7 items):
 
-| # | Roadmap Item | User-described Topic | Role |
-|---|--------------|----------------------|------|
-| 1 | **A** | #6 Export hull parts + ships to project assets | Dev pipeline prerequisite |
-| 2 | **B** | #7 Scenario builder (dev tool) | Force multiplier for subsequent testing |
-| 3 | **C** | #4 Battle-feel pass — scale/zoom/projectile/AI retune | Validates the kilometre-scale fantasy early |
-| 4 | **D** | #2 Slot system + dev ship-builder refactor + migration | Prereq for E; the player-facing assembly screen is descoped from the roadmap |
-| 5 | **E** | #3 Combat depth (ricochet, penetration, line trace) + hit-event VFX | Depends on D's slot geometry; owns the glancing-vs-penetrating VFX |
-| 6 | **F** | #1 Terrain + structures | New actor category; structures reuse D's slot model |
-| 7 | **G** | #5 Player AI + status UI markers | Final piece; needs E's per-system state to render markers |
+| # | Roadmap Item | Status | User-described Topic | Role |
+|---|--------------|--------|----------------------|------|
+| 1 | **A** | Complete | #6 Export hull parts + ships to project assets | Dev pipeline prerequisite |
+| 2 | **B** | Complete | #7 Scenario builder (dev tool) | Force multiplier for subsequent testing |
+| 3 | **C** | Complete | #4 Battle-feel pass — scale/zoom/projectile/AI retune | Validates the kilometre-scale fantasy early |
+| 4 | **D** | In progress | #2 Slot system + dev ship-builder refactor + migration | Prereq for E; v4 slot schema and dev authoring/assignment are on the feature branch |
+| 5 | **E** | Not started | #3 Combat depth (ricochet, penetration, line trace) + hit-event VFX | Depends on D's slot geometry; owns the glancing-vs-penetrating VFX |
+| 6 | **F** | Not started | #1 Terrain + structures | New actor category; structures reuse D's slot model |
+| 7 | **G** | Not started | #5 Player AI + status UI markers | Final piece; needs E's per-system state to render markers |
 
 **Rationale for ordering:**
 - **A before B** — B has no content to compose without A.
@@ -264,16 +264,20 @@ Each item's scope, key open decisions, dependencies, and rough complexity. These
 - Output flows through A to become library content.
 
 **Scope seeds — slot model + migration.**
-- Slot geometry: polygon (for accurate E line-trace) vs. centre+size — D's brainstorm decides.
-- Slot categories are **pruned to MVP-needed in D's brainstorm**, not enumerated here. Categories for deferred systems (Heat Sink, Magazine, Damage Control, Ablative) land only when those systems ship, to avoid dead UI and schema churn.
-- Migrate existing `default_ships/*.json` + any A-committed polygon-authored content into the slot-based schema. Choice of auto-migrator vs. re-author-by-hand is a D decision.
+- Slot geometry is polygonal for accurate E line tracing. Rectangular slots are an authoring
+  convenience, serialized as polygon vertices.
+- Slot categories are pruned to the v4 MVP set: `POWER`, `PROPULSION`, `COMMAND`, and `WEAPON`.
+  Categories for deferred systems (Heat Sink, Magazine, Damage Control, Ablative) land only when
+  those systems ship, to avoid dead UI and schema churn.
+- Existing bundled `default_ships/*.json` content is directly rewritten to slot-assigned v4. No
+  production v3 migrator ships; legacy app-data/exported designs fail with a clear re-author or
+  re-export error.
 
 **Key open decisions (resolve in D's brainstorm).**
-- Slot geometry shape (polygon vs. centre+size).
-- Which slot categories are strictly MVP for E to work — minimum set is probably Propulsion, Power, Command, Weapon.
-- Migration strategy: auto-migrator, hand-reauthor, or staged deprecation.
-- Radiator handling: slot-based, external-only, or deferred until Heat ships.
-- Dev-gate for the dev authoring screen (build flag, runtime menu).
+- Resolved by D: polygon slots; MVP categories are `POWER`, `PROPULSION`, `COMMAND`, and `WEAPON`;
+  bundled defaults are hand-rewritten to v4; v3 files are rejected rather than migrated.
+- Radiator handling remains deferred until Heat ships.
+- Dev-gate for the dev authoring screen remains the existing runtime dev-tool path.
 
 **Depends on.** CCD-1 locked. Existing ship-builder code (including the Keel work shipped in atmospheric-movement Slice B — already on main).
 

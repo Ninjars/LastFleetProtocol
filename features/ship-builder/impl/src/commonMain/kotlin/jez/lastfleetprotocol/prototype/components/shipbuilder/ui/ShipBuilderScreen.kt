@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -33,7 +34,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemAttributes
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesignLoadError
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotDefinition
 import jez.lastfleetprotocol.prototype.components.shipbuilder.canvas.DesignCanvas
+import jez.lastfleetprotocol.prototype.components.shipbuilder.geometry.isConvex
+import jez.lastfleetprotocol.prototype.components.shipbuilder.geometry.pointInPolygon
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.composables.ItemAttributesPanel
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.composables.KeelPickerPanel
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.composables.PartsPanel
@@ -115,6 +120,15 @@ private fun ShipBuilderScreen(
             is EditorMode.EditingShip -> {
                 PartsPanel(
                     onAddItem = { onIntent(ShipBuilderIntent.AddItem(it)) },
+                    onAssignModuleToSlot = { parentId, slotId, item ->
+                        onIntent(ShipBuilderIntent.AssignModuleToSlot(parentId, slotId, item))
+                    },
+                    onAssignWeaponToSlot = { parentId, slotId, item ->
+                        onIntent(ShipBuilderIntent.AssignWeaponToSlot(parentId, slotId, item))
+                    },
+                    onClearSlot = { parentId, slotId ->
+                        onIntent(ShipBuilderIntent.ClearSlot(parentId, slotId))
+                    },
                     onCreateItem = { onIntent(ShipBuilderIntent.EnterCreationMode(it)) },
                     onDuplicateItem = { onIntent(ShipBuilderIntent.DuplicateLibraryItem(it)) },
                     onEditItem = { onIntent(ShipBuilderIntent.EditLibraryItem(it)) },
@@ -126,6 +140,7 @@ private fun ShipBuilderScreen(
                         { onIntent(ShipBuilderIntent.ExportLibraryItem(it)) }
                     } else null,
                     customItems = state.customItemDefinitions,
+                    state = state,
                     modifier = Modifier.width(200.dp).fillMaxHeight(),
                 )
             }
@@ -145,6 +160,7 @@ private fun ShipBuilderScreen(
                 DesignCanvas(
                     state = state,
                     onIntent = onCanvasIntent,
+                    onShortcutIntent = onIntent,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -226,6 +242,13 @@ private fun ShipBuilderScreen(
             onDismiss = { onIntent(ShipBuilderIntent.DismissLoadDialog) },
         )
     }
+
+    state.loadError?.let { error ->
+        LoadDesignErrorDialog(
+            error = error,
+            onDismiss = { onIntent(ShipBuilderIntent.DismissLoadError) },
+        )
+    }
 }
 
 @Composable
@@ -250,7 +273,7 @@ private fun ItemCreationAttributesPanel(
         LFTextButton(
             text = stringResource(LFRes.String.builder_finish),
             onClick = onFinish,
-            enabled = creatingItem.attributes.isValidForSave(),
+            enabled = creatingItem.isValidForFinish(),
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(modifier = Modifier.height(8.dp))
@@ -260,6 +283,25 @@ private fun ItemCreationAttributesPanel(
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+private fun EditorMode.CreatingItem.isValidForFinish(): Boolean =
+    vertices.size >= 3 &&
+        isConvex &&
+        attributes.isValidForSave() &&
+        slots().all { it.hasValidGeometryInside(vertices) }
+
+private fun EditorMode.CreatingItem.slots(): List<SlotDefinition> = when (attributes) {
+    is ItemAttributes.HullAttributes -> attributes.slots
+    is ItemAttributes.KeelAttributes -> attributes.slots
+    else -> emptyList()
+}
+
+private fun SlotDefinition.hasValidGeometryInside(parentVertices: List<Offset>): Boolean {
+    val slotVertices = vertices.map { Offset(it.x.raw, it.y.raw) }
+    return slotVertices.size >= 3 &&
+        isConvex(slotVertices) &&
+        slotVertices.all { pointInPolygon(it, parentVertices) }
 }
 
 @Composable
@@ -296,5 +338,51 @@ private fun LoadDesignDialog(
                 Text(stringResource(LFRes.String.button_cancel))
             }
         },
+    )
+}
+
+@Composable
+private fun LoadDesignErrorDialog(
+    error: ShipDesignLoadError,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(LFRes.String.builder_load_error_title)) },
+        text = { Text(error.localizedMessage()) },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(LFRes.String.button_ok))
+            }
+        },
+    )
+}
+
+@Composable
+private fun ShipDesignLoadError.localizedMessage(): String = when (this) {
+    is ShipDesignLoadError.DecodeFailed -> stringResource(
+        LFRes.String.builder_load_error_decode_failed,
+        source,
+    )
+    is ShipDesignLoadError.DuplicateSlotId -> stringResource(
+        LFRes.String.builder_load_error_duplicate_slot,
+        designName,
+        slotId,
+        parentPlacedItemId,
+    )
+    is ShipDesignLoadError.InvalidDesign -> stringResource(
+        LFRes.String.builder_load_error_invalid_design,
+        designName,
+        reason,
+    )
+    is ShipDesignLoadError.MissingDesign -> stringResource(
+        LFRes.String.builder_load_error_missing_design,
+        source,
+    )
+    is ShipDesignLoadError.UnsupportedFormat -> stringResource(
+        LFRes.String.builder_load_error_unsupported_format,
+        designName,
+        actualVersion,
+        supportedVersion,
     )
 }

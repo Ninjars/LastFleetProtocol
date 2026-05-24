@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,7 +32,10 @@ import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemAttributes
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemDefinition
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemType
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotCategory
 import jez.lastfleetprotocol.prototype.components.shipbuilder.data.PartsCatalog
+import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.ShipBuilderState
+import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.entities.findResolvedSlot
 import jez.lastfleetprotocol.prototype.ui.common.composables.LFIconButton
 import jez.lastfleetprotocol.prototype.ui.resources.LFRes
 import lastfleetprotocol.components.design.generated.resources.Res
@@ -49,6 +53,9 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun PartsPanel(
     onAddItem: (ItemDefinition) -> Unit,
+    onAssignModuleToSlot: (String, String, ItemDefinition) -> Unit,
+    onAssignWeaponToSlot: (String, String, ItemDefinition) -> Unit,
+    onClearSlot: (String, String) -> Unit,
     onCreateItem: (ItemType) -> Unit,
     onDuplicateItem: (ItemDefinition) -> Unit,
     onEditItem: (ItemDefinition) -> Unit,
@@ -62,6 +69,7 @@ fun PartsPanel(
      * runtime gate is closed (state.canExport == false).
      */
     onExportItem: ((ItemDefinition) -> Unit)? = null,
+    state: ShipBuilderState? = null,
 ) {
     val customHulls = customItems.filter { it.itemType == ItemType.HULL }
     val customModules = customItems.filter { it.itemType == ItemType.MODULE }
@@ -73,6 +81,17 @@ fun PartsPanel(
             .verticalScroll(rememberScrollState())
             .padding(8.dp)
     ) {
+        if (state != null) {
+            SelectedSlotSection(
+                state = state,
+                customModules = customModules,
+                customTurrets = customTurrets,
+                onAssignModuleToSlot = onAssignModuleToSlot,
+                onAssignWeaponToSlot = onAssignWeaponToSlot,
+                onClearSlot = onClearSlot,
+            )
+        }
+
         // Slice B Unit 5/7: Keel category. Placement via row-click is disabled —
         // exactly-one Keel per design, committed via the PickingKeel picker.
         // Create Keel is enabled so users can author new Keels for future designs;
@@ -216,6 +235,115 @@ fun PartsPanel(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SelectedSlotSection(
+    state: ShipBuilderState,
+    customModules: List<ItemDefinition>,
+    customTurrets: List<ItemDefinition>,
+    onAssignModuleToSlot: (String, String, ItemDefinition) -> Unit,
+    onAssignWeaponToSlot: (String, String, ItemDefinition) -> Unit,
+    onClearSlot: (String, String) -> Unit,
+) {
+    val selected = state.selectedSlot ?: return
+    val resolved = state.findResolvedSlot(selected.parentPlacedItemId, selected.slotId) ?: return
+    val assignment = resolved.assignment
+    val mountedItem = assignment?.let { state.resolveItemDefinition(it.mountedItemDefinitionId) }
+
+    Column(modifier = Modifier.padding(bottom = 8.dp)) {
+        Text(
+            text = resolved.slot.name,
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(
+            text = "${resolved.slot.category.displayName} slot",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (mountedItem != null) {
+            Text(
+                text = "Mounted: ${mountedItem.name}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(
+                onClick = { onClearSlot(resolved.parentPlacedItemId, resolved.slot.id) },
+                modifier = Modifier.align(Alignment.Start),
+            ) {
+                Text("Clear")
+            }
+        } else {
+            Text(
+                text = "Empty",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        val compatibleModules = (PartsCatalog.moduleItems + customModules)
+            .filter { resolved.slot.category.accepts(it.attributes as? ItemAttributes.ModuleAttributes) }
+        val compatibleTurrets = if (resolved.slot.category == SlotCategory.WEAPON) {
+            PartsCatalog.turretItems + customTurrets
+        } else {
+            emptyList()
+        }
+
+        if (compatibleModules.isEmpty() && compatibleTurrets.isEmpty()) {
+            Text(
+                text = "No compatible parts",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        for (item in compatibleModules) {
+            ItemRow(
+                name = item.name,
+                detail = (item.attributes as? ItemAttributes.ModuleAttributes)?.systemType,
+                mass = item.attributes.mass,
+                previewColor = Color.Yellow,
+                previewVerts = item.vertices,
+                onClick = { onAssignModuleToSlot(resolved.parentPlacedItemId, resolved.slot.id, item) },
+                onDuplicate = null,
+                onEdit = null,
+                onDelete = null,
+            )
+        }
+        for (item in compatibleTurrets) {
+            ItemRow(
+                name = item.name,
+                detail = (item.attributes as? ItemAttributes.TurretAttributes)?.sizeCategory,
+                mass = item.attributes.mass,
+                previewColor = Color.Red,
+                previewVerts = item.vertices,
+                onClick = { onAssignWeaponToSlot(resolved.parentPlacedItemId, resolved.slot.id, item) },
+                onDuplicate = null,
+                onEdit = null,
+                onDelete = null,
+            )
+        }
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+    }
+}
+
+private val SlotCategory.displayName: String
+    get() = when (this) {
+        SlotCategory.POWER -> "Power"
+        SlotCategory.PROPULSION -> "Propulsion"
+        SlotCategory.COMMAND -> "Command"
+        SlotCategory.WEAPON -> "Weapon"
+    }
+
+private fun SlotCategory.accepts(attributes: ItemAttributes.ModuleAttributes?): Boolean {
+    val systemType = attributes?.systemType ?: return false
+    return when (this) {
+        SlotCategory.POWER -> systemType == "REACTOR"
+        SlotCategory.PROPULSION -> systemType == "MAIN_ENGINE"
+        SlotCategory.COMMAND -> systemType == "BRIDGE"
+        SlotCategory.WEAPON -> false
     }
 }
 

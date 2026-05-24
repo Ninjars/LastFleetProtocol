@@ -31,6 +31,7 @@ open class DefaultShipDesignLoader {
         for (name in SHIP_FILENAMES) {
             val bytes = Res.readBytes("files/default_ships/$name.json")
             val design = json.decodeFromString(ShipDesign.serializer(), bytes.decodeToString())
+                .requireSupportedVersion("default_ships/$name.json")
             designs[name] = design
         }
 

@@ -9,6 +9,8 @@ import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedItem
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedKeel
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedModule
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedTurret
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesignLoadError
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotAssignment
 import jez.lastfleetprotocol.prototype.components.shipbuilder.data.PartsCatalog
 import jez.lastfleetprotocol.prototype.components.gamecore.stats.ShipStats
 
@@ -19,6 +21,8 @@ sealed interface EditorMode {
         val itemType: ItemType,
         val vertices: List<Offset>,
         val selectedVertexIndex: Int?,
+        val selectedSlotId: String? = null,
+        val selectedSlotVertexIndex: Int? = null,
         val attributes: ItemAttributes,
         val isConvex: Boolean,
         val name: String,
@@ -47,10 +51,13 @@ data class ShipBuilderState(
     val placedHulls: List<PlacedHullPiece> = emptyList(),
     val placedModules: List<PlacedModule> = emptyList(),
     val placedTurrets: List<PlacedTurret> = emptyList(),
+    val slotAssignments: List<SlotAssignment> = emptyList(),
     val selectedItemId: String? = null,
+    val selectedSlot: SelectedSlot? = null,
     val invalidPlacements: Set<String> = emptySet(),
     val stats: ShipStats = ShipStats(),
     val showLoadDialog: Boolean = false,
+    val loadError: ShipDesignLoadError? = null,
     val savedDesigns: List<String> = emptyList(),
     val editorMode: EditorMode = EditorMode.EditingShip,
     /**
@@ -91,8 +98,13 @@ data class ShipBuilderState(
             ?: PartsCatalog.allItems.find { it.id == id }
 
     /**
-     * All placed items in draw order: hulls first (bottom), then modules, then turrets (top).
+     * All placed items in draw order: keel/hulls first (bottom), then modules, then turrets (top).
      */
     val allPlacedItems: List<PlacedItem>
-        get() = placedHulls + placedModules + placedTurrets
+        get() = listOfNotNull(placedKeel) + placedHulls + placedModules + placedTurrets
 }
+
+data class SelectedSlot(
+    val parentPlacedItemId: String,
+    val slotId: String,
+)

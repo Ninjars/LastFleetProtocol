@@ -88,6 +88,14 @@ section.
 - A line is drawn from the point of impact in the direction of the projectile's vector within the
   bounds of the target ship, with a small random deviation to represent the projectile scattering on
   impact.
+- Ship design format v4 exposes transformed slot polygons on `InternalSystemSpec.bounds`; E should
+  consume those polygons directly when ordering systems crossed by the penetrating line.
+- Systems mounted in `POWER`, `PROPULSION`, and `COMMAND` slots provide those bounds through
+  `SlotAssignment` conversion. The Keel's built-in `KEEL` system uses the transformed Keel exterior
+  polygon as its bounds.
+- Weapon mount metadata (`WeaponMountDefinition.mountPoint`, `defaultFacing`, `minArc`, `maxArc`)
+  describes turret pivot/facing. The slot polygon remains the damageable geometry for any weapon
+  slot behaviour E chooses to model.
 - Each internal system the line crosses will receive a portion of the projectile's damage, in the
   order in which they are encountered.
 - The first non-destroyed system receives damage as a proportion of the projectile impact's damage
