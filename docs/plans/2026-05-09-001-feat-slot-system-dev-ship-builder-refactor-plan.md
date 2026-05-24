@@ -1,7 +1,7 @@
 ---
 title: "feat: Slot system + dev ship-builder refactor"
 type: feat
-status: active
+status: completed
 date: 2026-05-09
 origin: docs/brainstorms/2026-04-24-core-gameplay-roadmap-requirements.md
 ---

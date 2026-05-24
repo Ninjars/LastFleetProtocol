@@ -12,7 +12,10 @@ Use for splash/landing/settings/common UI and standard app logic.
 4. Update navigation/composition in `:composeApp` only when required.
 5. For feature plans with multiple implementation units, commit regularly after coherent units or
    validated milestones instead of leaving the whole plan uncommitted until the end.
-6. Validate compile paths and summarize impact.
+6. Capture loose manual-test findings in `docs/playtest-notes/` when they are useful but outside the
+   active unit's scope. Before closing the work-stream, review those notes and either fold accepted
+   findings into the current plan, create a follow-up plan, or explicitly defer them.
+7. Validate compile paths and summarize impact.
 
 ## Workflow 2: Bug Fix
 
@@ -61,6 +64,10 @@ When executing a plan that is split into implementation units, treat each cohere
 boundary once its targeted checks pass. If a unit is too large, commit smaller validated milestones
 inside that unit. Keep commits scoped to related files and behavior so later agents can diff,
 review, or resume work without sorting through one large uncommitted change set.
+
+Before marking the plan complete, review related manual-test notes under `docs/playtest-notes/`.
+Document which findings were addressed by the plan and which remain as follow-up work so the
+work-stream does not close over known UX or workflow gaps.
 
 ## Validation Checklist by Change Type
 
