@@ -15,6 +15,7 @@ import jez.lastfleetprotocol.prototype.components.game.managers.AudioManager
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager
 import jez.lastfleetprotocol.prototype.components.game.managers.LoadingManager
 import jez.lastfleetprotocol.prototype.components.game.managers.UiManager
+import jez.lastfleetprotocol.prototype.components.game.render.radar.DefaultBattleTheme
 import jez.lastfleetprotocol.prototype.components.game.GameScreenEntry
 import jez.lastfleetprotocol.prototype.components.game.ui.GameScreen
 import jez.lastfleetprotocol.prototype.components.gamecore.GameLoadingStatus
@@ -45,6 +46,7 @@ import jez.lastfleetprotocol.prototype.components.splashscreen.ui.SplashScreen
 import jez.lastfleetprotocol.prototype.di.DependencyName.KUBRIKO_BACKGROUND
 import jez.lastfleetprotocol.prototype.di.DependencyName.KUBRIKO_GAME
 import jez.lastfleetprotocol.prototype.ui.navigation.LFNavHost
+import jez.lastfleetprotocol.prototype.ui.theme.BattleTheme
 import jez.lastfleetprotocol.prototype.utils.Constants
 import jez.lastfleetprotocol.prototype.utils.export.BundleIndex
 import jez.lastfleetprotocol.prototype.utils.export.DevToolsGate
@@ -131,6 +133,14 @@ abstract class AppComponent(
     @Singleton
     @Provides
     protected fun turretGunLoader(): TurretGunLoader = TurretGunLoader()
+
+    /**
+     * Radar colour + stroke tokens (R3). Bound to [DefaultBattleTheme]; swapping
+     * this binding re-skins the entire radar plot with no draw-code change.
+     */
+    @Singleton
+    @Provides
+    protected fun battleTheme(): BattleTheme = DefaultBattleTheme
 
     @Provides
     protected fun gameSessionState(gameStateHolder: GameStateHolder): GameSessionState = gameStateHolder

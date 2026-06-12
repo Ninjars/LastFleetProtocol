@@ -263,7 +263,7 @@ as parked dead code behind a seam.
 **Verification:** Build green; demo scene visually unchanged; no references to the old
 mispackaged usecase paths remain.
 
-- [ ] **Unit 2: BattleTheme colour tokens (R3)**
+- [x] **Unit 2: BattleTheme colour tokens (R3)**
 
 **Goal:** Centralised, swappable colour tokens for everything the radar draws.
 
