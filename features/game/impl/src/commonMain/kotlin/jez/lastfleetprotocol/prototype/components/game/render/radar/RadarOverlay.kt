@@ -4,11 +4,13 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.pandulapeter.kubriko.Kubriko
 import com.pandulapeter.kubriko.actor.traits.Dynamic
 import com.pandulapeter.kubriko.actor.traits.Overlay
+import androidx.compose.ui.geometry.Offset
 import com.pandulapeter.kubriko.helpers.extensions.get
 import com.pandulapeter.kubriko.helpers.extensions.length
-import com.pandulapeter.kubriko.helpers.extensions.toOffset
 import com.pandulapeter.kubriko.manager.ActorManager
 import com.pandulapeter.kubriko.manager.ViewportManager
+import com.pandulapeter.kubriko.types.Scale
+import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.actors.ShipLifecycle
 import jez.lastfleetprotocol.prototype.ui.theme.BattleTheme
@@ -21,9 +23,10 @@ import jez.lastfleetprotocol.prototype.ui.theme.BattleTheme
  * what makes the tactical plot work:
  *
  *  - **Constant-screen-size symbology (R4):** icons and strokes are sized in px, so
- *    they never shrink/grow with zoom. World *positions* still come from
- *    [com.pandulapeter.kubriko.types.SceneOffset.toOffset], so ships move apart as
- *    you zoom in but each icon stays the same size — exactly the radar feel.
+ *    they never shrink/grow with zoom. World *positions* are projected via
+ *    [worldToScreen] (camera-relative, scaled, viewport-centred — mirroring the
+ *    engine's own viewport transform), so panning moves the plot and ships move
+ *    apart as you zoom in, but each icon stays the same size — exactly the radar feel.
  *  - **Literal view off (R1):** the first draw call paints an opaque
  *    [BattleTheme.fieldBackground] rect over the entire viewport, covering every
  *    world-space draw beneath it (hulls, heading indicators, turrets, debug vectors).
@@ -63,16 +66,24 @@ class RadarOverlay(
         // 1. Opaque field over the whole viewport — hides all world rendering.
         drawRect(color = theme.fieldBackground, size = size)
 
-        // 2. Ship symbology on top.
+        // 2. Ship symbology on top. Camera/scale sampled once per frame.
+        val cameraPosition = viewportManager.cameraPosition.value
+        val scaleFactor = viewportManager.scaleFactor.value
+        val viewportCenter = Offset(size.width / 2f, size.height / 2f)
         for (actor in actorManager.allActors.value) {
             if (actor !is Ship) continue
             if (actor.lifecycle is ShipLifecycle.Destroyed) continue
-            drawShip(actor)
+            drawShip(actor, cameraPosition, scaleFactor, viewportCenter)
         }
     }
 
-    private fun DrawScope.drawShip(ship: Ship) {
-        val center = ship.body.position.toOffset(viewportManager)
+    private fun DrawScope.drawShip(
+        ship: Ship,
+        cameraPosition: SceneOffset,
+        scaleFactor: Scale,
+        viewportCenter: Offset,
+    ) {
+        val center = worldToScreen(ship.body.position, cameraPosition, scaleFactor, viewportCenter)
         val factionColor = when (ship.teamId) {
             Ship.TEAM_PLAYER -> theme.friendly
             Ship.TEAM_ENEMY -> theme.hostile
@@ -80,12 +91,16 @@ class RadarOverlay(
         }
 
         // Velocity vector (R6): drawn first so the icon overlays its base. The end
-        // point is a *world* offset (position + velocity·scale) converted via
-        // toOffset, so the vector lengthens/shortens with zoom like real distances.
+        // point is a *world* position (position + velocity·scale) projected like the
+        // ship itself, so the vector lengthens/shortens with zoom like real distances.
         val speed = ship.velocity.length().raw
         if (speed > MIN_VELOCITY_FOR_VECTOR) {
-            val tip = (ship.body.position + ship.velocity * VECTOR_TIME_SCALE)
-                .toOffset(viewportManager)
+            val tip = worldToScreen(
+                worldPosition = ship.body.position + ship.velocity * VECTOR_TIME_SCALE,
+                cameraPosition = cameraPosition,
+                scaleFactor = scaleFactor,
+                viewportCenter = viewportCenter,
+            )
             drawLine(
                 color = theme.velocityVector,
                 start = center,

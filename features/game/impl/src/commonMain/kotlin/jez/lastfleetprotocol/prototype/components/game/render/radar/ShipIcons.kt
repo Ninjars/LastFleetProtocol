@@ -40,6 +40,51 @@ fun iconFor(shipClass: String): ShipIcon = when (shipClass.trim().lowercase()) {
     else -> ShipIcon.FALLBACK
 }
 
+// Icon geometry is constant per shape — pre-built once rather than allocated per
+// ship per frame inside the overlay's draw loop (hot path).
+
+// Fighter: small forward-pointing chevron/arrowhead.
+private val FIGHTER_POINTS = listOf(
+    Offset(1.0f, 0f),
+    Offset(-0.7f, 0.8f),
+    Offset(-0.3f, 0f),
+    Offset(-0.7f, -0.8f),
+)
+
+// Frigate: elongated diamond (longer along the heading axis).
+private val FRIGATE_POINTS = listOf(
+    Offset(1.3f, 0f),
+    Offset(0f, 0.6f),
+    Offset(-1.3f, 0f),
+    Offset(0f, -0.6f),
+)
+
+// Cruiser: larger hexagon, also stretched along the heading axis.
+private val CRUISER_POINTS = listOf(
+    Offset(1.4f, 0f),
+    Offset(0.7f, 0.9f),
+    Offset(-0.7f, 0.9f),
+    Offset(-1.4f, 0f),
+    Offset(-0.7f, -0.9f),
+    Offset(0.7f, -0.9f),
+)
+
+// Fallback: simple square (axis-aligned in local space, rotated with heading).
+private val FALLBACK_POINTS = listOf(
+    Offset(1.0f, 1.0f),
+    Offset(-1.0f, 1.0f),
+    Offset(-1.0f, -1.0f),
+    Offset(1.0f, -1.0f),
+)
+
+private val ShipIcon.localPoints: List<Offset>
+    get() = when (this) {
+        ShipIcon.FIGHTER -> FIGHTER_POINTS
+        ShipIcon.FRIGATE -> FRIGATE_POINTS
+        ShipIcon.CRUISER -> CRUISER_POINTS
+        ShipIcon.FALLBACK -> FALLBACK_POINTS
+    }
+
 /**
  * Draw [icon] centred at [center] (screen-space px), rotated by [rotationRadians]
  * (the ship's heading), at the given [sizePx] (the icon's nominal half-extent in
@@ -54,38 +99,7 @@ fun DrawScope.drawShipIcon(
     color: Color,
     strokeWidth: Float,
 ) {
-    val points: List<Offset> = when (icon) {
-        // Fighter: small forward-pointing chevron/arrowhead.
-        ShipIcon.FIGHTER -> listOf(
-            Offset(1.0f, 0f),
-            Offset(-0.7f, 0.8f),
-            Offset(-0.3f, 0f),
-            Offset(-0.7f, -0.8f),
-        )
-        // Frigate: elongated diamond (longer along the heading axis).
-        ShipIcon.FRIGATE -> listOf(
-            Offset(1.3f, 0f),
-            Offset(0f, 0.6f),
-            Offset(-1.3f, 0f),
-            Offset(0f, -0.6f),
-        )
-        // Cruiser: larger hexagon, also stretched along the heading axis.
-        ShipIcon.CRUISER -> listOf(
-            Offset(1.4f, 0f),
-            Offset(0.7f, 0.9f),
-            Offset(-0.7f, 0.9f),
-            Offset(-1.4f, 0f),
-            Offset(-0.7f, -0.9f),
-            Offset(0.7f, -0.9f),
-        )
-        // Fallback: simple square (axis-aligned in local space, rotated with heading).
-        ShipIcon.FALLBACK -> listOf(
-            Offset(1.0f, 1.0f),
-            Offset(-1.0f, 1.0f),
-            Offset(-1.0f, -1.0f),
-            Offset(1.0f, -1.0f),
-        )
-    }
+    val points = icon.localPoints
 
     val cosR = cos(rotationRadians)
     val sinR = sin(rotationRadians)

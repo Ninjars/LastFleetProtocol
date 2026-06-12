@@ -13,21 +13,28 @@ import androidx.compose.ui.graphics.drawscope.Stroke
  *
  * PARKED LITERAL PROTOTYPE (Radar View Phase 1, R1).
  *
- * This is the original v1 close-in-view rendering. It is retained verbatim — same
- * paths, colours, and strokes — as the *active* ship renderer behind the
- * [ShipRenderer] seam until Unit 3 swaps in the screen-space radar overlay. At that
- * point this implementation is "turned off" simply by no longer delegating
- * `Ship.draw()` to it (or binding a no-op renderer); the code stays as dead/parked
- * reference for the close-in prototype. Do not extend or re-style it — radar
- * symbology lives in `render/radar`, not here.
+ * This is the original v1 close-in-view rendering — same paths, colours, and
+ * strokes — kept as dead/parked reference code behind the [ShipRenderer] seam.
+ * `Ship` binds [NoOpShipRenderer] instead; the radar overlay is the game view.
+ * Do not extend or re-style it — radar symbology lives in `render/radar`, not here.
+ *
+ * Drift presentation: while a ship is drifting under `LiftFailed` the hull is
+ * desaturated (alpha halved on fill and stroke) — the v1 "visibly drift before
+ * despawning" treatment, now owned here rather than computed by `Ship.draw()`.
  */
 object LiteralShipRenderer : ShipRenderer {
+
+    private const val DRIFT_ALPHA_SCALE = 0.5f
 
     override fun DrawScope.drawShip(
         hullLocalVertices: List<List<Offset>>,
         fillColor: Color,
         strokeColor: Color,
+        isDrifting: Boolean,
     ) {
+        val alphaScale = if (isDrifting) DRIFT_ALPHA_SCALE else 1f
+        val fill = fillColor.copy(alpha = fillColor.alpha * alphaScale)
+        val stroke = strokeColor.copy(alpha = strokeColor.alpha * alphaScale)
         for (verts in hullLocalVertices) {
             if (verts.size < 3) continue
 
@@ -38,8 +45,8 @@ object LiteralShipRenderer : ShipRenderer {
             }
             path.close()
 
-            drawPath(path, fillColor, style = Fill)
-            drawPath(path, strokeColor, style = Stroke(width = 2f))
+            drawPath(path, fill, style = Fill)
+            drawPath(path, stroke, style = Stroke(width = 2f))
         }
         // Heading indicator (nose marker) is a separate child actor — see HeadingIndicator
     }

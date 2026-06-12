@@ -240,16 +240,16 @@ class Ship(
     private val renderer: ShipRenderer = NoOpShipRenderer
 
     override fun DrawScope.draw() {
-        // Minimum-viable drift visual: desaturate (halve alpha on both stroke and fill)
-        // while the ship is drifting under `LiftFailed`. Satisfies the brainstorm's
-        // "visibly drift before despawning" success criterion without particle effects.
-        // Richer drift visuals (smoke trail, heading fade, turret slouch) stay deferred.
-        val alphaScale = if (lifecycle is ShipLifecycle.LiftFailed) 0.5f else 1f
-        val fillColor = teamFillColor.copy(alpha = teamFillColor.alpha * alphaScale)
-        val strokeColor = teamStrokeColor.copy(alpha = teamStrokeColor.alpha * alphaScale)
-
+        // All hull presentation (including the LiftFailed drift desaturation) lives
+        // behind the renderer seam, so the bound NoOpShipRenderer costs nothing per
+        // frame. Drift visibility on the radar itself is a U5 concern (statusDisabled).
         with(renderer) {
-            drawShip(hullLocalVertices, fillColor, strokeColor)
+            drawShip(
+                hullLocalVertices = hullLocalVertices,
+                fillColor = teamFillColor,
+                strokeColor = teamStrokeColor,
+                isDrifting = lifecycle is ShipLifecycle.LiftFailed,
+            )
         }
     }
 

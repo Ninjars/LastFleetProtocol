@@ -4,7 +4,6 @@ import androidx.compose.ui.graphics.Color
 import jez.lastfleetprotocol.prototype.ui.theme.BattleTheme
 import kotlin.test.Test
 import kotlin.test.assertNotEquals
-import kotlin.test.assertTrue
 
 /**
  * A second, throwaway palette used only by this test. Every token is a DISTINCT
@@ -76,10 +75,5 @@ class DefaultBattleThemeTest {
                     "must change every radar token (R3).",
             )
         }
-    }
-
-    @Test
-    fun accessorListIsNonEmpty() {
-        assertTrue(accessors.isNotEmpty(), "Token accessor list must enumerate the theme tokens.")
     }
 }

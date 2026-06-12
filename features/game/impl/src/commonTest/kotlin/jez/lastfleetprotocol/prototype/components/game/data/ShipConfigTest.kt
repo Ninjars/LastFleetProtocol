@@ -8,6 +8,7 @@ import jez.lastfleetprotocol.prototype.components.gamecore.data.HullDefinition
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemSpec
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType
 import jez.lastfleetprotocol.prototype.components.gamecore.data.MovementConfig
+import jez.lastfleetprotocol.prototype.components.game.actors.ShipSpec
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ShipConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -83,5 +84,13 @@ class ShipConfigTest {
     fun emptySystemsList_massFromHullOnly() {
         val config = makeConfig(hullMass = 50f, armourDensity = 0f, systems = emptyList())
         assertEquals(50f, config.totalMass)
+    }
+
+    @Test
+    fun shipSpecFromConfig_propagatesShipClass() {
+        // shipClass defaults to "" at every hop, so a dropped propagation line still
+        // compiles and silently demotes every ship to the fallback radar icon (R5).
+        val config = makeConfig().copy(shipClass = "cruiser")
+        assertEquals("cruiser", ShipSpec.fromConfig(config).shipClass)
     }
 }

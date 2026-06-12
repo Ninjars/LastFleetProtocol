@@ -76,9 +76,16 @@ class AudioManager(
     fun stopMusic() = shouldStopMusic.update { true }
 
     fun setMusicTrack(track: MusicTrack) {
-        shouldStopMusic.update { true }
+        // Stop the outgoing track directly. Toggling shouldStopMusic true→false here
+        // doesn't work: the conflated StateFlow rarely surfaces the transient `true`,
+        // and by the time the combine collector ran, activeMusicTrack would already
+        // point at the NEW track — so the old one was never paused and would layer
+        // under the new one.
+        val previous = activeMusicTrack.value
+        if (previous != null && previous != track) {
+            musicManager.stop(Res.getUri(previous.uri))
+        }
         activeMusicTrack.update { track }
-        shouldStopMusic.update { false }
     }
 
     fun playSoundEffect(effect: SoundEffect) {

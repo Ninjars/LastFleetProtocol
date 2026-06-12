@@ -22,6 +22,7 @@ object NoOpShipRenderer : ShipRenderer {
         hullLocalVertices: List<List<Offset>>,
         fillColor: Color,
         strokeColor: Color,
+        isDrifting: Boolean,
     ) {
         // Intentionally empty — ships are drawn by the radar overlay in screen space.
     }
