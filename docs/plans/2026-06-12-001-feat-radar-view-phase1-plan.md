@@ -294,7 +294,7 @@ swap is a data change. A second throwaway palette (e.g. phosphor green) proves t
 **Verification:** Radar units (U3+) compile against the interface only; palette swap demo
 recorded.
 
-- [ ] **Unit 3: Radar plot foundation — overlay, ship icons, velocity vectors (R2, R4, R5, R6)**
+- [x] **Unit 3: Radar plot foundation — overlay, ship icons, velocity vectors (R2, R4, R5, R6)**
 
 **Goal:** The plot comes alive: ships render as constant-screen-size class icons with
 heading and velocity vectors on a pan/zoomable continuous plot; literal rendering off.

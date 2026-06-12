@@ -17,12 +17,14 @@ import jez.lastfleetprotocol.prototype.components.game.ai.AIModule
 import jez.lastfleetprotocol.prototype.components.game.ai.BasicAI
 import jez.lastfleetprotocol.prototype.components.game.debug.DebugVisualiser
 import jez.lastfleetprotocol.prototype.components.game.input.InputController
+import jez.lastfleetprotocol.prototype.components.game.render.radar.RadarOverlay
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ShipConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.DemoScenarioPreset
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.SpawnSlotConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.DefaultShipDesignLoader
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.TurretGunLoader
+import jez.lastfleetprotocol.prototype.ui.theme.BattleTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import me.tatarka.inject.annotations.Inject
@@ -34,6 +36,7 @@ class GameStateManager(
     private val viewportManager: ViewportManager,
     private val shipDesignLoader: DefaultShipDesignLoader,
     private val turretGunLoader: TurretGunLoader,
+    private val battleTheme: BattleTheme,
 ) : Manager(), Unique {
 
     enum class GameResult { VICTORY, DEFEAT }
@@ -169,6 +172,12 @@ class GameStateManager(
         // Add debug visualiser for all ships
         val debugVisualiser = DebugVisualiser()
         actorManager.add(debugVisualiser)
+
+        // Radar plot (Radar View Phase 1 / U3): screen-space overlay that paints the
+        // tactical field over all world rendering and draws ship icons + velocity
+        // vectors. Grabs ActorManager/ViewportManager in its own onAdded. Cleared with
+        // the scene via clearScene → actorManager.removeAll().
+        actorManager.add(RadarOverlay(battleTheme))
 
         // Post-loop fallback: if either team ended up with zero spawned ships
         // (every slot on that team failed a gate), resolve the match immediately

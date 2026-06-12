@@ -18,7 +18,7 @@ import com.pandulapeter.kubriko.types.SceneSize
 import jez.lastfleetprotocol.prototype.components.game.ai.AIModule
 import jez.lastfleetprotocol.prototype.components.game.navigation.ShipNavigator
 import jez.lastfleetprotocol.prototype.components.game.physics.ShipPhysics
-import jez.lastfleetprotocol.prototype.components.game.render.literal.LiteralShipRenderer
+import jez.lastfleetprotocol.prototype.components.game.render.literal.NoOpShipRenderer
 import jez.lastfleetprotocol.prototype.components.game.render.literal.ShipRenderer
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
 import jez.lastfleetprotocol.prototype.components.gamecore.data.TurretConfig
@@ -228,12 +228,16 @@ class Ship(
         SceneSize((maxX - minX).sceneUnit, (maxY - minY).sceneUnit)
     }
 
+    /** Hull class taxonomy (fighter/frigate/cruiser/…), surfaced for radar icon dispatch (R5). */
+    val shipClass: String get() = spec.shipClass
+
     /**
-     * Renderer seam (Radar View Phase 1 / Unit 1). Currently the parked literal
-     * hull prototype; Unit 3 swaps this for the screen-space radar overlay by
-     * changing what `draw()` delegates to (or binding a no-op renderer here).
+     * Renderer seam (Radar View Phase 1 / Unit 1). Unit 3 swapped the parked literal
+     * hull prototype ([LiteralShipRenderer]) for [NoOpShipRenderer]: ships no longer
+     * draw a literal hull; the screen-space `RadarOverlay` is the game view. The
+     * literal renderer stays as parked reference code behind this seam.
      */
-    private val renderer: ShipRenderer = LiteralShipRenderer
+    private val renderer: ShipRenderer = NoOpShipRenderer
 
     override fun DrawScope.draw() {
         // Minimum-viable drift visual: desaturate (halve alpha on both stroke and fill)

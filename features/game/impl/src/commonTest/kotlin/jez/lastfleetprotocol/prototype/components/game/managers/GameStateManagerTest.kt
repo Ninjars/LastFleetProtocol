@@ -8,6 +8,7 @@ import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.actors.ShipLifecycle
 import jez.lastfleetprotocol.prototype.components.game.actors.ShipSpec
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.GameResult
+import jez.lastfleetprotocol.prototype.components.game.render.radar.DefaultBattleTheme
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
 import jez.lastfleetprotocol.prototype.components.gamecore.data.CombatStats
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemSpec
@@ -70,6 +71,7 @@ class GameStateManagerTest {
         viewportManager = ViewportManager.newInstance(),
         shipDesignLoader = DefaultShipDesignLoader(),
         turretGunLoader = TurretGunLoader(),
+        battleTheme = DefaultBattleTheme,
     )
 
     /** Drive `systemType`'s HP to zero on `systems` by overwhelming its armour. */

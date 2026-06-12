@@ -14,6 +14,8 @@ data class ShipSpec(
     val movementConfig: MovementConfig,
     val combatStats: CombatStats,
     val hulls: List<HullDefinition>,
+    /** Hull class taxonomy used by the radar plot for icon dispatch (R5). */
+    val shipClass: String = "",
 ) {
     companion object {
         fun fromConfig(config: ShipConfig): ShipSpec = ShipSpec(
@@ -21,6 +23,7 @@ data class ShipSpec(
             movementConfig = config.movementConfig,
             combatStats = config.combatStats,
             hulls = config.hulls,
+            shipClass = config.shipClass,
         )
     }
 }

@@ -10,6 +10,13 @@ data class ShipConfig(
     val movementConfig: MovementConfig,
     val internalSystems: List<InternalSystemSpec>,
     val turretConfigs: List<TurretConfig>,
+    /**
+     * Hull class taxonomy (fighter/frigate/cruiser/…) sourced from the keel's
+     * `KeelAttributes.shipClass`. Used by the radar plot (Radar View Phase 1 / U3)
+     * to dispatch class icons. Defaults to empty so existing positional
+     * constructions stay valid; blank/unknown values fall back to a generic icon.
+     */
+    val shipClass: String = "",
 ) {
     /**
      * Total mass derived from all hulls, armour contributions, and internal systems.
