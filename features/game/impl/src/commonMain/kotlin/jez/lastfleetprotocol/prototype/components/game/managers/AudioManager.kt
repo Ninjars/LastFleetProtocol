@@ -75,7 +75,7 @@ class AudioManager(
 
     fun stopMusic() = shouldStopMusic.update { true }
 
-    fun setMusicTrack(track: MusicTrack) = {
+    fun setMusicTrack(track: MusicTrack) {
         shouldStopMusic.update { true }
         activeMusicTrack.update { track }
         shouldStopMusic.update { false }

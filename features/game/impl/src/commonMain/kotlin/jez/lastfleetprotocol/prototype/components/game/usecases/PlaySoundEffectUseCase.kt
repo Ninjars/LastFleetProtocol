@@ -1,4 +1,4 @@
-package jez.lastfleetprotocol.prototype.components.shared.usecases
+package jez.lastfleetprotocol.prototype.components.game.usecases
 
 import jez.lastfleetprotocol.prototype.components.game.audio.SoundEffect
 import jez.lastfleetprotocol.prototype.components.game.managers.AudioManager

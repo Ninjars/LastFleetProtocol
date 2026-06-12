@@ -225,7 +225,7 @@ Unit dependency order: U1 → U2 → U3 → (U4, U5) → U6, U7 (parallel-friend
 
 ## Implementation Units
 
-- [ ] **Unit 1: Bounded api/impl cleanup + park the literal renderer (R19, R1)**
+- [x] **Unit 1: Bounded api/impl cleanup + park the literal renderer (R19, R1)**
 
 **Goal:** Tidy the boundaries the radar layer will sit on; isolate the literal renderer
 as parked dead code behind a seam.

@@ -4,9 +4,9 @@ import com.pandulapeter.kubriko.Kubriko
 import com.pandulapeter.kubriko.actor.traits.Unique
 import com.pandulapeter.kubriko.manager.Manager
 import com.pandulapeter.kubriko.manager.StateManager
-import jez.lastfleetprotocol.prototype.components.shared.usecases.PlaySoundEffectUseCase
-import jez.lastfleetprotocol.prototype.components.shared.usecases.RegisterActorUseCase
-import jez.lastfleetprotocol.prototype.components.shared.usecases.SetGamePausedUseCase
+import jez.lastfleetprotocol.prototype.components.game.usecases.PlaySoundEffectUseCase
+import jez.lastfleetprotocol.prototype.components.game.usecases.RegisterActorUseCase
+import jez.lastfleetprotocol.prototype.components.game.usecases.SetGamePausedUseCase
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach

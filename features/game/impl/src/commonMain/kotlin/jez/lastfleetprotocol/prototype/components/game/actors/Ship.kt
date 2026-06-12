@@ -2,10 +2,7 @@ package jez.lastfleetprotocol.prototype.components.game.actors
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Fill
-import androidx.compose.ui.graphics.drawscope.Stroke
 import com.pandulapeter.kubriko.Kubriko
 import com.pandulapeter.kubriko.actor.Actor
 import com.pandulapeter.kubriko.actor.body.BoxBody
@@ -21,6 +18,8 @@ import com.pandulapeter.kubriko.types.SceneSize
 import jez.lastfleetprotocol.prototype.components.game.ai.AIModule
 import jez.lastfleetprotocol.prototype.components.game.navigation.ShipNavigator
 import jez.lastfleetprotocol.prototype.components.game.physics.ShipPhysics
+import jez.lastfleetprotocol.prototype.components.game.render.literal.LiteralShipRenderer
+import jez.lastfleetprotocol.prototype.components.game.render.literal.ShipRenderer
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
 import jez.lastfleetprotocol.prototype.components.gamecore.data.TurretConfig
 import kotlin.math.max
@@ -229,6 +228,13 @@ class Ship(
         SceneSize((maxX - minX).sceneUnit, (maxY - minY).sceneUnit)
     }
 
+    /**
+     * Renderer seam (Radar View Phase 1 / Unit 1). Currently the parked literal
+     * hull prototype; Unit 3 swaps this for the screen-space radar overlay by
+     * changing what `draw()` delegates to (or binding a no-op renderer here).
+     */
+    private val renderer: ShipRenderer = LiteralShipRenderer
+
     override fun DrawScope.draw() {
         // Minimum-viable drift visual: desaturate (halve alpha on both stroke and fill)
         // while the ship is drifting under `LiftFailed`. Satisfies the brainstorm's
@@ -238,20 +244,9 @@ class Ship(
         val fillColor = teamFillColor.copy(alpha = teamFillColor.alpha * alphaScale)
         val strokeColor = teamStrokeColor.copy(alpha = teamStrokeColor.alpha * alphaScale)
 
-        for (verts in hullLocalVertices) {
-            if (verts.size < 3) continue
-
-            val path = Path()
-            for (i in verts.indices) {
-                if (i == 0) path.moveTo(verts[i].x, verts[i].y)
-                else path.lineTo(verts[i].x, verts[i].y)
-            }
-            path.close()
-
-            drawPath(path, fillColor, style = Fill)
-            drawPath(path, strokeColor, style = Stroke(width = 2f))
+        with(renderer) {
+            drawShip(hullLocalVertices, fillColor, strokeColor)
         }
-        // Heading indicator (nose marker) is a separate child actor — see HeadingIndicator
     }
 
     override fun onAdded(kubriko: Kubriko) {
