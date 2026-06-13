@@ -6,6 +6,7 @@
 
     <string name="desc_toggle_music">Toggle music</string>
     <string name="desc_toggle_sound_effects">Toggle sound effects</string>
+    <string name="desc_toggle_range_rings">Toggle range rings</string>
 
     <string name="title_splash">Last Fleet Protocol</string>
 

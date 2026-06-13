@@ -334,7 +334,7 @@ heading and velocity vectors on a pan/zoomable continuous plot; literal renderin
 **Verification:** Watching the existing demo scene shows the tactical plot; zooming scales
 distances but not symbology.
 
-- [ ] **Unit 4: Motion & fire — trails, projectile blips, range rings, display-layer toggles (R7, R8, R9)**
+- [x] **Unit 4: Motion & fire — trails, projectile blips, range rings, display-layer toggles (R7, R8, R9)**
 
 **Goal:** Movement history and weapons fire become legible: fading ship trails, projectile
 blips with gradient tails, toggleable range rings.

@@ -53,6 +53,21 @@ class GameStateManager(
     var onGameResult: ((GameResult) -> Unit)? = null
 
     /**
+     * Display-layer toggle: turret-range rings on the radar plot (Radar View
+     * Phase 1 / U4, R8). Lives here — not in the VM — because [RadarOverlay] is
+     * created by this manager at scene start and reads the flow directly; the VM
+     * mirrors it into UI state and flips it via [setRangeRingsVisible] (the same
+     * shape as [gameResult]/[setPaused]). Deliberately scene-spanning: a restart
+     * keeps the dev's layer choice.
+     */
+    private val _showRangeRings = MutableStateFlow(true)
+    val showRangeRings: StateFlow<Boolean> = _showRangeRings
+
+    fun setRangeRingsVisible(visible: Boolean) {
+        _showRangeRings.value = visible
+    }
+
+    /**
      * Most recently launched slot list. Updated on every `startScene` call;
      * read by `restartScene` so the result-screen "Restart" button replays
      * whatever scene the dev launched (custom scenario or demo). Deliberately
@@ -177,7 +192,7 @@ class GameStateManager(
         // tactical field over all world rendering and draws ship icons + velocity
         // vectors. Grabs ActorManager/ViewportManager in its own onAdded. Cleared with
         // the scene via clearScene → actorManager.removeAll().
-        actorManager.add(RadarOverlay(battleTheme))
+        actorManager.add(RadarOverlay(battleTheme, showRangeRings))
 
         // Post-loop fallback: if either team ended up with zero spawned ships
         // (every slot on that team failed a gate), resolve the match immediately

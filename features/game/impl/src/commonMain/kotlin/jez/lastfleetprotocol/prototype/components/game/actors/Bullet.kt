@@ -49,8 +49,11 @@ internal class Bullet(
      * Mutable per-frame velocity. Item C unit 2: decays each frame under drag
      * when [ProjectileStats.dragK] is positive. The constructor parameter
      * [initialVelocity] is the muzzle vector; subsequent frames mutate this var.
+     * Readable (write stays private) so the radar overlay can derive blip tails
+     * from current velocity (Radar View Phase 1 / U4, R9).
      */
-    private var velocity: SceneOffset = initialVelocity
+    var velocity: SceneOffset = initialVelocity
+        private set
 
     /** Cached muzzle speed for drag math + currentPenetration scaling. */
     private val muzzleSpeed: Float = sqrt(

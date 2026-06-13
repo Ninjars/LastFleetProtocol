@@ -24,6 +24,9 @@ sealed interface GameIntent {
     data object RestartClicked : GameIntent
     data object ResumeClicked : GameIntent
     data object ExitClicked : GameIntent
+
+    /** Display-layers control (Radar View Phase 1 / U4, R8): flip the range-ring layer. */
+    data object ToggleRangeRingsClicked : GameIntent
 }
 
 data class GameState(
@@ -38,6 +41,12 @@ data class GameState(
      * false on Android and packaged Desktop builds.
      */
     val canShowDebugOverlay: Boolean = false,
+    /**
+     * Radar View Phase 1 / U4 (R8): whether the radar draws turret-range rings.
+     * Mirrors `GameStateManager.showRangeRings` — the manager owns the value
+     * because the `RadarOverlay` it spawns reads it directly.
+     */
+    val showRangeRings: Boolean = true,
 )
 
 sealed interface GameSideEffect {
@@ -75,7 +84,8 @@ class GameVM(
     override val state: StateFlow<GameState> = combine(
         gameStateManager.gameResult,
         _isPaused,
-    ) { result, paused ->
+        gameStateManager.showRangeRings,
+    ) { result, paused, showRangeRings ->
         GameState(
             kubriko = gameStateHolder.gameKubriko,
             viewportManager = viewportManager,
@@ -83,6 +93,7 @@ class GameVM(
             gameResult = result,
             isPaused = paused && result == null, // Don't show pause when game is over
             canShowDebugOverlay = canShowDebugOverlay,
+            showRangeRings = showRangeRings,
         )
     }.stateIn(
         viewModelScope,
@@ -113,6 +124,10 @@ class GameVM(
             }
 
             GameIntent.ExitClicked -> exit()
+
+            GameIntent.ToggleRangeRingsClicked -> gameStateManager.setRangeRingsVisible(
+                !gameStateManager.showRangeRings.value,
+            )
         }
     }
 

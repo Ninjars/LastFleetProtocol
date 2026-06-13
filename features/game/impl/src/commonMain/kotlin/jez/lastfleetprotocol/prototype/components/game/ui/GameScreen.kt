@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -119,6 +120,18 @@ private fun GameScreen(
                     eventHandler.accept(GameIntent.OpenMenuClicked)
                 }
             }
+        }
+
+        // HUD: display-layers control, bottom-right (Radar View Phase 1 / U4, R8).
+        if (!state.isPaused && state.gameResult == null) {
+            DisplayLayersControl(
+                rangeRingsVisible = state.showRangeRings,
+                onToggleRangeRings = { eventHandler.accept(GameIntent.ToggleRangeRingsClicked) },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(16.dp),
+            )
         }
 
         // Pause menu overlay
