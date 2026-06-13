@@ -4,9 +4,12 @@ import com.pandulapeter.kubriko.manager.ActorManager
 import com.pandulapeter.kubriko.manager.StateManager
 import com.pandulapeter.kubriko.manager.ViewportManager
 import com.pandulapeter.kubriko.types.SceneOffset
+import jez.lastfleetprotocol.prototype.components.game.actors.DestructionCause
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.actors.ShipLifecycle
 import jez.lastfleetprotocol.prototype.components.game.actors.ShipSpec
+import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
+import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.GameResult
 import jez.lastfleetprotocol.prototype.components.game.render.radar.DefaultBattleTheme
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
@@ -16,6 +19,8 @@ import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemTy
 import jez.lastfleetprotocol.prototype.components.gamecore.data.MovementConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.DefaultShipDesignLoader
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.TurretGunLoader
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -33,6 +38,14 @@ import kotlin.test.assertTrue
  * loop and post-loop fallback is intentionally deferred as P2 residual work.
  */
 class GameStateManagerTest {
+
+    // BattleEvents is a scene-scoped singleton (U5); isolate every test from
+    // subscribers a neighbouring test may have attached.
+    @BeforeTest
+    fun resetBattleEvents() = BattleEvents.reset()
+
+    @AfterTest
+    fun tearDownBattleEvents() = BattleEvents.reset()
 
     // --- Fixtures ---
 
@@ -278,6 +291,100 @@ class GameStateManagerTest {
         // doing anything further.
         enemy.updateLifecycle(Ship.DRIFT_WINDOW_MS + 100)
         assertTrue(enemy.lifecycle is ShipLifecycle.Destroyed)
+    }
+
+    // --- U5: ShipLost battle event from inside the lifecycle hook ---
+
+    @Test
+    fun reactorKill_emitsShipLost_andVictoryBookkeepingStillFires() {
+        val manager = newManager()
+        val resultsReceived = mutableListOf<GameResult>()
+        manager.onGameResult = { resultsReceived += it }
+        val events = mutableListOf<ImpactEvent>()
+        BattleEvents.subscribe { events += it }
+
+        val enemySystems = makeSystems()
+        val player = makeShip(Ship.TEAM_PLAYER)
+        val enemy = makeShip(Ship.TEAM_ENEMY, enemySystems)
+        manager.registerShipForTest(player)
+        manager.registerShipForTest(enemy)
+
+        destroy(enemySystems, InternalSystemType.REACTOR)
+        enemy.updateLifecycle(16) // → Destroyed(HULL)
+
+        // Existing victory bookkeeping is intact...
+        assertEquals(GameResult.VICTORY, manager.gameResult.value)
+        assertEquals(listOf(GameResult.VICTORY), resultsReceived)
+        assertFalse(enemy in manager.activeEnemyShips)
+
+        // ...and exactly one ShipLost was emitted from inside the same hook.
+        assertEquals(
+            listOf<ImpactEvent>(
+                ImpactEvent.ShipLost(
+                    position = enemy.body.position,
+                    teamId = Ship.TEAM_ENEMY,
+                    shipClass = enemy.shipClass,
+                    cause = DestructionCause.HULL,
+                ),
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun liftFailedEntry_emitsNoShipLost_untilTerminalDestroyed() {
+        // The loss marker marks the moment the icon leaves the plot — terminal
+        // Destroyed — not the start of the drift window (that's R11 statusDisabled
+        // decoration territory).
+        val manager = newManager()
+        val events = mutableListOf<ImpactEvent>()
+        BattleEvents.subscribe { events += it }
+
+        val enemySystems = makeSystems()
+        val player = makeShip(Ship.TEAM_PLAYER)
+        val enemy = makeShip(Ship.TEAM_ENEMY, enemySystems)
+        manager.registerShipForTest(player)
+        manager.registerShipForTest(enemy)
+
+        destroy(enemySystems, InternalSystemType.KEEL)
+        enemy.updateLifecycle(16) // → LiftFailed; VICTORY fires, no loss event yet
+        assertEquals(GameResult.VICTORY, manager.gameResult.value)
+        assertTrue(events.isEmpty(), "drift entry must not emit ShipLost")
+
+        enemy.updateLifecycle(Ship.DRIFT_WINDOW_MS + 100) // → Destroyed(LIFT_FAILURE)
+        assertEquals(
+            listOf<ImpactEvent>(
+                ImpactEvent.ShipLost(
+                    position = enemy.body.position,
+                    teamId = Ship.TEAM_ENEMY,
+                    shipClass = enemy.shipClass,
+                    cause = DestructionCause.LIFT_FAILURE,
+                ),
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun clearScene_resetsBattleEventSubscribers() {
+        // Restart integration: clearScene is the emission-point backstop, so a
+        // result → restart cycle cannot accumulate stale subscribers.
+        val manager = newManager()
+        BattleEvents.subscribe { }
+        BattleEvents.subscribe { }
+        assertEquals(2, BattleEvents.subscriberCount)
+
+        // ActorManager.removeAll() needs a live Kubriko harness (same limitation
+        // as the startScene spawn loop — see the class KDoc). clearScene resets
+        // the emission point FIRST, so the wiring under test has already run by
+        // the time the harness-less ActorManager throws.
+        try {
+            manager.clearScene()
+        } catch (expected: IllegalStateException) {
+            // ActorManager not attached to a Kubriko instance in unit tests.
+        }
+
+        assertEquals(0, BattleEvents.subscriberCount)
     }
 
     // --- Survival of multi-ship team compositions ---

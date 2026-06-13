@@ -15,6 +15,8 @@ import jez.lastfleetprotocol.prototype.components.game.actors.ShipLifecycle
 import jez.lastfleetprotocol.prototype.components.game.actors.ShipSpec
 import jez.lastfleetprotocol.prototype.components.game.ai.AIModule
 import jez.lastfleetprotocol.prototype.components.game.ai.BasicAI
+import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
+import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.debug.DebugVisualiser
 import jez.lastfleetprotocol.prototype.components.game.input.InputController
 import jez.lastfleetprotocol.prototype.components.game.render.radar.RadarOverlay
@@ -287,6 +289,22 @@ class GameStateManager(
                 Ship.TEAM_PLAYER -> playerShips.remove(ship)
                 Ship.TEAM_ENEMY -> enemyShips.remove(ship)
             }
+
+            // ShipLost battle event (Radar View Phase 1 / U5, R10) — emitted from
+            // INSIDE this existing single-subscriber hook (the plan's anti-clobber
+            // decision), after the victory bookkeeping above so a throwing event
+            // consumer (already isolated inside BattleEvents.emit) can never starve
+            // the match tally. Fires at terminal Destroyed — the moment the icon
+            // leaves the plot — not at LiftFailed entry, which is a status change
+            // the radar shows via statusDisabled decoration (R11).
+            BattleEvents.emit(
+                ImpactEvent.ShipLost(
+                    position = ship.body.position,
+                    teamId = ship.teamId,
+                    shipClass = ship.shipClass,
+                    cause = newState.cause,
+                ),
+            )
         }
     }
 
@@ -323,6 +341,13 @@ class GameStateManager(
      * so a result → clear → restart cycle still replays the right slots.
      */
     fun clearScene() {
+        // Scene-scoped event lifecycle backstop (U5): subscribers normally detach
+        // in their actor's onRemoved (triggered by removeAll below), but resetting
+        // the emission point guarantees a result → restart cycle can never
+        // accumulate stale subscribers even if a consumer's cleanup misses.
+        // Reset FIRST so nothing dispatched during actor teardown can reach a
+        // consumer that is itself being torn down.
+        BattleEvents.reset()
         actorManager.removeAll()
         playerShips.clear()
         enemyShips.clear()

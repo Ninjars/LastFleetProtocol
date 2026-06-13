@@ -14,9 +14,12 @@ import com.pandulapeter.kubriko.manager.StateManager
 import com.pandulapeter.kubriko.manager.ViewportManager
 import com.pandulapeter.kubriko.types.Scale
 import com.pandulapeter.kubriko.types.SceneOffset
+import androidx.compose.ui.graphics.Color
 import jez.lastfleetprotocol.prototype.components.game.actors.Bullet
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.actors.ShipLifecycle
+import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
+import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.ui.theme.BattleTheme
 import kotlinx.coroutines.flow.StateFlow
 
@@ -47,7 +50,14 @@ import kotlinx.coroutines.flow.StateFlow
  * sampling happens in [update] on the *simulation* delta, gated on
  * `StateManager.isRunning` (mirroring `Bullet`'s self-gate) so pausing appends no
  * samples. Reads all colours and stroke weights from the injected [theme] (R3).
- * Impact markers and status decoration are U5.
+ *
+ * U5 adds combat legibility: TTL'd world-anchored impact/loss markers fed by
+ * [BattleEvents] into a scene-scoped [ImpactMarkerTracker] (R10) — subscription
+ * attaches in [onAdded], detaches in [onRemoved], and `clearScene` resets the
+ * emission point as a backstop — plus ship-status decoration from lifecycle and
+ * damage state (R11): a drifting `LiftFailed` ship draws in `statusDisabled`, an
+ * Active-but-hurt ship gains a `statusDamaged` core dot. Markers age in [update]
+ * on the same gated sim delta as trails, so pause freezes TTLs.
  */
 class RadarOverlay(
     private val theme: BattleTheme,
@@ -74,16 +84,37 @@ class RadarOverlay(
         isRunning = { stateManager.isRunning.value },
     )
 
+    /**
+     * Scene-scoped impact/loss markers (R10): same ownership story as
+     * [trailTracker] — recreated with the overlay each scene, gone with
+     * `clearScene`, TTLs frozen while paused.
+     */
+    private val markerTracker = ImpactMarkerTracker(
+        isRunning = { stateManager.isRunning.value },
+    )
+
+    /**
+     * Stable subscriber reference so [onRemoved] detaches exactly what [onAdded]
+     * attached (a method reference would allocate a fresh lambda per use site).
+     */
+    private val eventSubscriber: (ImpactEvent) -> Unit = markerTracker::record
+
     override fun onAdded(kubriko: Kubriko) {
         actorManager = kubriko.get()
         viewportManager = kubriko.get()
         stateManager = kubriko.get()
+        BattleEvents.subscribe(eventSubscriber)
     }
 
-    // Simulation-coupled work only: trail sampling advances on the sim delta so
-    // sim-rate multipliers age trails in sim time. U5 will also age markers here.
+    override fun onRemoved() {
+        BattleEvents.unsubscribe(eventSubscriber)
+    }
+
+    // Simulation-coupled work only: trail sampling and marker aging advance on the
+    // sim delta so sim-rate multipliers age them in sim time (pause freezes both).
     override fun update(deltaTimeInMilliseconds: Int) {
         trailTracker.advance(deltaTimeInMilliseconds, livePositionsByShip())
+        markerTracker.advance(deltaTimeInMilliseconds)
     }
 
     /** Live (non-destroyed) ship positions keyed by ship identity, for [TrailTracker]. */
@@ -125,9 +156,15 @@ class RadarOverlay(
             drawProjectile(actor, cameraPosition, scaleFactor, viewportCenter)
         }
 
-        // 5. Ship symbology on top.
+        // 5. Ship symbology.
         for (ship in ships) {
             drawShip(ship, cameraPosition, scaleFactor, viewportCenter)
+        }
+
+        // 6. Impact / loss markers (R10) — topmost: discrete combat moments must
+        // never be buried under the continuous symbology they punctuate.
+        for (marker in markerTracker.markers) {
+            drawMarker(marker, cameraPosition, scaleFactor, viewportCenter)
         }
     }
 
@@ -232,6 +269,17 @@ class RadarOverlay(
         )
     }
 
+    /**
+     * Ship icon + velocity vector + status decoration (R11). The status read is a
+     * lifecycle inventory ([ShipLifecycle]: Active / LiftFailed / Destroyed —
+     * Destroyed never reaches here, ships are pre-filtered):
+     *
+     *  - `LiftFailed` (drifting, controls dead): the whole icon strokes in
+     *    `statusDisabled` instead of its faction colour — the ship literally reads
+     *    as switched off.
+     *  - `Active` but any internal system below max HP: faction icon plus a
+     *    `statusDamaged` core dot — hurt, still fighting.
+     */
     private fun DrawScope.drawShip(
         ship: Ship,
         cameraPosition: SceneOffset,
@@ -239,9 +287,11 @@ class RadarOverlay(
         viewportCenter: Offset,
     ) {
         val center = worldToScreen(ship.body.position, cameraPosition, scaleFactor, viewportCenter)
-        val factionColor = when (ship.teamId) {
-            Ship.TEAM_PLAYER -> theme.friendly
-            Ship.TEAM_ENEMY -> theme.hostile
+        val isDrifting = ship.lifecycle is ShipLifecycle.LiftFailed
+        val factionColor = when {
+            isDrifting -> theme.statusDisabled
+            ship.teamId == Ship.TEAM_PLAYER -> theme.friendly
+            ship.teamId == Ship.TEAM_ENEMY -> theme.hostile
             else -> theme.neutral
         }
 
@@ -273,7 +323,116 @@ class RadarOverlay(
             color = factionColor,
             strokeWidth = theme.iconStrokeWidth,
         )
+
+        // Damaged decoration (R11): a core dot inside the icon. Skipped while
+        // drifting — statusDisabled already owns the whole icon there, and a
+        // second colour would muddy the stronger signal.
+        if (!isDrifting && ship.shipSystems.hasTakenDamage()) {
+            drawCircle(
+                color = theme.statusDamaged,
+                radius = DAMAGE_DOT_RADIUS_PX,
+                center = center,
+            )
+        }
     }
+
+    /**
+     * One TTL'd impact/loss marker (R10), world-anchored (the event position is
+     * projected like any other world point) with a distinct constant-px symbol per
+     * event type — purely graphical, colours from the theme tokens, alpha fading
+     * with remaining TTL:
+     *
+     *  - Ricochet: a single shallow slash — "glanced off".
+     *  - Deflect: a small open ring — "stopped square at the armour".
+     *  - Penetrate: an × cross — "went in".
+     *  - ShipLost: a large 8-arm starburst that expands slightly as it fades —
+     *    unmistakable, and it lingers (longer TTL set by [ImpactMarkerTracker]).
+     */
+    private fun DrawScope.drawMarker(
+        marker: ImpactMarkerTracker.Marker,
+        cameraPosition: SceneOffset,
+        scaleFactor: Scale,
+        viewportCenter: Offset,
+    ) {
+        val center = worldToScreen(marker.event.position, cameraPosition, scaleFactor, viewportCenter)
+        val fade = marker.fade
+        when (marker.event) {
+            is ImpactEvent.Ricochet -> drawCross(
+                center = center,
+                armPx = IMPACT_MARKER_SIZE_PX,
+                color = theme.eventRicochet.fadedBy(fade),
+                diagonal = true,
+                singleSlash = true,
+            )
+
+            is ImpactEvent.Deflect -> drawCircle(
+                color = theme.eventDeflect.fadedBy(fade),
+                radius = IMPACT_MARKER_SIZE_PX,
+                center = center,
+                style = Stroke(width = theme.iconStrokeWidth),
+            )
+
+            is ImpactEvent.Penetrate -> drawCross(
+                center = center,
+                armPx = IMPACT_MARKER_SIZE_PX,
+                color = theme.eventPenetrate.fadedBy(fade),
+                diagonal = true,
+            )
+
+            is ImpactEvent.ShipLost -> {
+                val arm = SHIP_LOSS_MARKER_SIZE_PX * (1f + SHIP_LOSS_EXPANSION * (1f - fade))
+                val color = theme.eventShipLoss.fadedBy(fade)
+                drawCross(center = center, armPx = arm, color = color, diagonal = false)
+                drawCross(center = center, armPx = arm * 0.7f, color = color, diagonal = true)
+            }
+        }
+    }
+
+    /**
+     * Axis-aligned plus ([diagonal] false), ×-rotated cross ([diagonal] true), or
+     * a lone 45° slash ([singleSlash]) of half-extent [armPx], stroked at the
+     * icon weight.
+     */
+    private fun DrawScope.drawCross(
+        center: Offset,
+        armPx: Float,
+        color: Color,
+        diagonal: Boolean,
+        singleSlash: Boolean = false,
+    ) {
+        val a = if (diagonal) armPx * DIAGONAL_COMPONENT else armPx
+        if (diagonal) {
+            drawLine(
+                color = color,
+                start = Offset(center.x - a, center.y + a),
+                end = Offset(center.x + a, center.y - a),
+                strokeWidth = theme.iconStrokeWidth,
+            )
+            if (singleSlash) return
+            drawLine(
+                color = color,
+                start = Offset(center.x - a, center.y - a),
+                end = Offset(center.x + a, center.y + a),
+                strokeWidth = theme.iconStrokeWidth,
+            )
+        } else {
+            drawLine(
+                color = color,
+                start = Offset(center.x - a, center.y),
+                end = Offset(center.x + a, center.y),
+                strokeWidth = theme.iconStrokeWidth,
+            )
+            drawLine(
+                color = color,
+                start = Offset(center.x, center.y - a),
+                end = Offset(center.x, center.y + a),
+                strokeWidth = theme.iconStrokeWidth,
+            )
+        }
+    }
+
+    /** Marker fade: scale the token's own alpha by remaining-TTL fraction. */
+    private fun Color.fadedBy(fade: Float): Color = copy(alpha = alpha * fade)
 
     private companion object {
         /** Icon nominal half-extent in screen px (constant regardless of zoom, R4). */
@@ -301,5 +460,20 @@ class RadarOverlay(
 
         /** Trail fade floor: oldest trail segment alpha as a fraction of [BattleTheme.shipTrail]. */
         const val TRAIL_MIN_ALPHA = 0.1f
+
+        /** Half-extent of ricochet/deflect/penetrate marker symbols in screen px (R4/R10). */
+        const val IMPACT_MARKER_SIZE_PX = 6f
+
+        /** Half-extent of the ship-loss starburst in screen px — bigger than any icon. */
+        const val SHIP_LOSS_MARKER_SIZE_PX = 14f
+
+        /** How much the ship-loss starburst grows over its fade (fraction of its size). */
+        const val SHIP_LOSS_EXPANSION = 0.5f
+
+        /** Per-axis component of a unit diagonal (1/√2) so × arms match + arm length. */
+        const val DIAGONAL_COMPONENT = 0.70710678f
+
+        /** Radius of the statusDamaged core dot inside a hurt ship's icon (R11). */
+        const val DAMAGE_DOT_RADIUS_PX = 2.5f
     }
 }

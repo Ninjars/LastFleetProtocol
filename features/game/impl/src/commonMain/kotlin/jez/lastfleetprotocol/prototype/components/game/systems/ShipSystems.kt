@@ -94,4 +94,12 @@ class ShipSystems(
         val bridge = getSystem(InternalSystemType.BRIDGE)
         return !bridge.isDisabled && !bridge.isDestroyed
     }
+
+    /**
+     * True once any internal system has lost HP. Radar View Phase 1 / U5 (R11):
+     * the radar decorates an Active-but-hurt ship's icon with the `statusDamaged`
+     * token; an undamaged ship draws clean.
+     */
+    fun hasTakenDamage(): Boolean =
+        systems.values.any { it.currentHp < it.spec.maxHp }
 }

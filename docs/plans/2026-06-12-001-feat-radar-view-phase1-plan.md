@@ -377,7 +377,7 @@ blips with gradient tails, toggleable range rings.
 **Verification:** A watched battle reads as moving formations trading visible fire;
 toggles work; no frame-rate collapse on desktop with the demo fleet sizes.
 
-- [ ] **Unit 5: Impact events, markers, ship status (R10, R11)**
+- [x] **Unit 5: Impact events, markers, ship status (R10, R11)**
 
 **Goal:** Hits, deflections, and losses register as distinct world-anchored moments;
 damaged ships read as damaged.

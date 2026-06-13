@@ -20,8 +20,10 @@ import com.pandulapeter.kubriko.types.AngleRadians
 import com.pandulapeter.kubriko.types.SceneOffset
 import com.pandulapeter.kubriko.types.SceneSize
 import jez.lastfleetprotocol.prototype.components.game.combat.ArcDamageRouter
+import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactOutcome
 import jez.lastfleetprotocol.prototype.components.game.combat.KineticImpactResolver
+import jez.lastfleetprotocol.prototype.components.game.combat.impactEventFor
 import jez.lastfleetprotocol.prototype.components.game.data.DrawOrder
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ProjectileStats
 import jez.lastfleetprotocol.prototype.components.game.managers.AudioManager
@@ -183,13 +185,29 @@ internal class Bullet(
                 combatStats = ship.spec.combatStats,
             )
 
+            // Battle event emission (Radar View Phase 1 / U5, R10): one call at the
+            // resolution site, mapped via the pure `impactEventFor` (Miss → null,
+            // nothing emitted — origin decision). `BattleEvents.emit` isolates each
+            // subscriber in its own try/catch, so a bad presentation consumer can
+            // never throw back into this combat path.
+            impactEventFor(
+                outcome = outcome,
+                contactPoint = contactPoint,
+                shooterTeamId = teamId,
+                struckTeamId = ship.teamId,
+            )?.let(BattleEvents::emit)
+
             when (outcome) {
                 is ImpactOutcome.Miss -> {
                     // Bullet continues — check remaining targets
                     continue
                 }
 
-                is ImpactOutcome.Ricochet,
+                is ImpactOutcome.Ricochet -> {
+                    actorManager.remove(this)
+                    return
+                }
+
                 is ImpactOutcome.Deflect -> {
                     actorManager.remove(this)
                     return
