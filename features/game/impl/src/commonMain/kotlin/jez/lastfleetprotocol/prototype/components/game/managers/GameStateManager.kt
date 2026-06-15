@@ -15,6 +15,7 @@ import jez.lastfleetprotocol.prototype.components.game.actors.ShipLifecycle
 import jez.lastfleetprotocol.prototype.components.game.actors.ShipSpec
 import jez.lastfleetprotocol.prototype.components.game.ai.AIModule
 import jez.lastfleetprotocol.prototype.components.game.ai.BasicAI
+import jez.lastfleetprotocol.prototype.components.game.audio.BattleSoundPlayer
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.debug.DebugVisualiser
@@ -249,6 +250,11 @@ class GameStateManager(
         // vectors. Grabs ActorManager/ViewportManager in its own onAdded. Cleared with
         // the scene via clearScene → actorManager.removeAll().
         actorManager.add(RadarOverlay(battleTheme, showRangeRings))
+
+        // Sound-event bridge (Radar View Phase 1 / U7, R18): scene-scoped actor
+        // that subscribes BattleEvents → AudioManager, so combat code stays free of
+        // sound call sites. Cleared with the scene like RadarOverlay.
+        actorManager.add(BattleSoundPlayer())
 
         // Post-loop fallback: if either team ended up with zero spawned ships
         // (every slot on that team failed a gate), resolve the match immediately

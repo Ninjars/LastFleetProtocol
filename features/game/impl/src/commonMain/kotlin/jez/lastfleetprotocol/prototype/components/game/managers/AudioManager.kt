@@ -5,8 +5,12 @@ import com.pandulapeter.kubriko.audioPlayback.MusicManager
 import com.pandulapeter.kubriko.audioPlayback.SoundManager
 import com.pandulapeter.kubriko.manager.Manager
 import com.pandulapeter.kubriko.manager.StateManager
+import jez.lastfleetprotocol.prototype.components.game.audio.BattleSoundAction
+import jez.lastfleetprotocol.prototype.components.game.audio.BattleSoundEvent
+import jez.lastfleetprotocol.prototype.components.game.audio.BattleSoundInventory
 import jez.lastfleetprotocol.prototype.components.game.audio.MusicTrack
 import jez.lastfleetprotocol.prototype.components.game.audio.SoundEffect
+import jez.lastfleetprotocol.prototype.components.game.audio.battleSoundAction
 import jez.lastfleetprotocol.prototype.components.preferences.UserPreferences
 import jez.lastfleetprotocol.prototype.di.Singleton
 import kotlinx.coroutines.FlowPreview
@@ -91,6 +95,21 @@ class AudioManager(
     fun playSoundEffect(effect: SoundEffect) {
         if (userPreferences.areSoundEffectsEnabled.value) {
             soundsToPlay.add(effect)
+        }
+    }
+
+    /**
+     * Route a battle sound event (Radar View Phase 1 / U7, R18) through the same
+     * prefs-gated, buffered SFX path. Assigned assets are queued in [soundsToPlay]
+     * (a Set — a burst of the same event in one frame collapses to one play);
+     * unassigned events are silent and recorded in [BattleSoundInventory] so gaps
+     * are inventoriable. SFX-disabled stays silent and records nothing.
+     */
+    fun playBattleSound(event: BattleSoundEvent) {
+        when (val action = battleSoundAction(event.asset, userPreferences.areSoundEffectsEnabled.value)) {
+            is BattleSoundAction.Play -> soundsToPlay.add(action.asset)
+            BattleSoundAction.NoOpUnassigned -> BattleSoundInventory.record(event)
+            BattleSoundAction.Muted -> Unit
         }
     }
 

@@ -487,7 +487,7 @@ units).
 **Verification:** Dev can watch, pause, slow, and fast-forward a spectator battle;
 panning/zooming never selects ships or issues orders.
 
-- [ ] **Unit 7: Sound-event framework (R18)**
+- [x] **Unit 7: Sound-event framework (R18)**
 
 **Goal:** Named battle sound events that no-op without assets and make gaps inventoriable.
 
