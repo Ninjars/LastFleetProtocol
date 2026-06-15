@@ -1,7 +1,7 @@
 ---
 title: "feat: Radar View — Phase 1 (The Plot Comes Alive)"
 type: feat
-status: active
+status: complete
 date: 2026-06-12
 origin: docs/brainstorms/2026-06-12-radar-view-phase1-requirements.md
 ---
@@ -515,7 +515,7 @@ panning/zooming never selects ships or issues orders.
 **Verification:** Inventory lists every fired-but-unassigned event after a battle; adding
 a WAV for one event is a data-only change.
 
-- [ ] **Unit 8: Timescale retune + checkpoint evaluation (R12, R13, R16, R17)**
+- [x] **Unit 8: Timescale retune + checkpoint evaluation (R12, R13, R16, R17)**
 
 **Goal:** Battles hit the experiential anchors; the checkpoint is judged and recorded.
 

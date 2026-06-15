@@ -244,7 +244,9 @@ and movement is glacial.
 
 **Therefore: ship motion and projectile flight are tuned independently as *fictional* speeds,
 anchored to experiential targets, and we stop pretending there's a single real-world clock.**
-Working anchor numbers (all provisional, to be tuned in Phase 1, §9):
+Anchor numbers, first tuned and validated in Phase 1 (outcome:
+`docs/playtest-notes/2026-06-15-radar-phase1-checkpoint.md` — salvo flight times
+land in the 2–6 s band, ship motion within the 30–60 s reposition window):
 
 | Experiential target | Anchor |
 |---|---|
@@ -264,6 +266,14 @@ The existing physical-plausibility tuning work (`docs/playtest-notes/2026-05-01-
 projectile drag closed-forms in `docs/weapons.md`) remains valid machinery — what changes is
 that the target numbers now come from the experiential anchors above, not from real-world
 plausibility (the old "R4 plausibility target" is retired as a goal in itself).
+
+> **Phase 1 outcome (2026-06-16):** the radar presentation carries legibility and
+> the engagement shows promise — Phase 1 passes (proceed). Battle *duration* is not
+> yet reliably ~5 min: heavy-vs-heavy duels stalemate (shells orbit out of range /
+> fail to penetrate), and the realistic class collision sizes lower hit rates. That
+> tempo work is structural — projectile penetration, an AI disengage/commit
+> behaviour, and a possible ship-evasion stat — and carries into Phase 2–3 rather
+> than blocking the radar bet. See the checkpoint note for the full verdict.
 
 ---
 
