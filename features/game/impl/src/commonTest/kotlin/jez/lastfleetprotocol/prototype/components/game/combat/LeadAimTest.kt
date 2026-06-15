@@ -24,6 +24,7 @@ class LeadAimTest {
         targetAcc: Pair<Float, Float> = 0f to 0f,
         muzzleSpeed: Float = 100f,
         dragK: Float = 0f,
+        maxReachM: Float = Float.MAX_VALUE,
     ): SceneOffset = LeadAim.computeAimPoint(
         turretPos = SceneOffset(turret.first.sceneUnit, turret.second.sceneUnit),
         shooterVelocity = SceneOffset(shooterVel.first.sceneUnit, shooterVel.second.sceneUnit),
@@ -32,6 +33,7 @@ class LeadAimTest {
         targetAcceleration = SceneOffset(targetAcc.first.sceneUnit, targetAcc.second.sceneUnit),
         muzzleSpeed = muzzleSpeed,
         dragK = dragK,
+        maxReachM = maxReachM,
     )
 
     @Test
@@ -122,6 +124,40 @@ class LeadAimTest {
             dragK = 0.12f,
             aim = result,
         )
+    }
+
+    @Test
+    fun outOfRangeAcceleratingTarget_doesNotCollapseAimBehindTurret() {
+        // Regression: battle start — target 5 km away (well outside the
+        // turret_heavy effective range of 3321 m), both ships near rest, target
+        // under sustained thrust toward the shooter. With the old fixed 0.999
+        // drag-ratio clamp the inverted time-of-flight saturated to ~50 s, and
+        // the 0.5·acc·t² lead term swung the aim point onto/behind the turret —
+        // pointing the gun away from the enemy AND spoofing the aim-point range
+        // gate into firing. Clamping the solved distance at the gun's reach
+        // (maxReachM) bounds t so the aim point stays out near the target.
+        val effectiveRange = (650f / 0.137f) * (1f - 0.3f) // ≈ 3321 m
+        for (accX in listOf(-2f, -4f, -6f, -8f, -12f)) {
+            val aimPoint = aim(
+                target = 5000f to 0f,
+                targetAcc = accX to 0f,
+                muzzleSpeed = 650f,
+                dragK = 0.137f,
+                maxReachM = effectiveRange,
+            )
+            // Aim stays on the target's side (positive X), never behind the turret.
+            assertTrue(
+                aimPoint.x.raw > 0f,
+                "accX=$accX: aim collapsed to/behind the turret (x=${aimPoint.x.raw}) — would fire away from the enemy",
+            )
+            // And its distance exceeds the effective range, so the per-turret
+            // range gate suppresses fire on this unreachable target.
+            val aimDistance = sqrt(aimPoint.x.raw * aimPoint.x.raw + aimPoint.y.raw * aimPoint.y.raw)
+            assertTrue(
+                aimDistance > effectiveRange,
+                "accX=$accX: aim distance $aimDistance ≤ effective range $effectiveRange — range gate would erroneously open",
+            )
+        }
     }
 
     @Test

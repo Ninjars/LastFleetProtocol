@@ -173,6 +173,10 @@ class Turret(
                 targetAcceleration = it.smoothedAcceleration,
                 muzzleSpeed = gunData.projectileStats.speed,
                 dragK = gunData.projectileStats.dragK,
+                // Same reach the range gate below uses — the solver must not lead
+                // beyond where this gun can actually hit, or out-of-range targets
+                // blow up the time-of-flight. See [LeadAim] "Reachability cap".
+                maxReachM = effectiveRangeM,
             )
             currentAimPoint = aimPoint
             val angleToTarget = body.position.angleTowards(aimPoint)
