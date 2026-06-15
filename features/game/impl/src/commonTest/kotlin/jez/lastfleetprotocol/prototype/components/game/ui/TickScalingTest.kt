@@ -59,6 +59,51 @@ class TickScalingTest {
         assertEquals(0, scaledTickDelta(1f, 0.25f))
     }
 
+    // --- Sub-tick splitting (keeps each engine tick near a normal frame) ---
+
+    @Test
+    fun normalFrame_isASingleSubTick() {
+        // 60fps 1× stays one tick — unchanged from the pre-split behaviour.
+        assertEquals(listOf(16), simTickDeltas(16f, 1f))
+    }
+
+    @Test
+    fun slowRate_isASingleSubTick() {
+        assertEquals(listOf(8), simTickDeltas(16f, 0.5f))
+    }
+
+    @Test
+    fun fastRate_splitsIntoBoundedSubTicks() {
+        // 16ms × 4 = 64ms total → four ~16ms sub-ticks, none near the 64ms step
+        // that desynced lead-aim/turret/bullet integration.
+        val steps = simTickDeltas(16f, 4f)
+        assertEquals(listOf(16, 16, 16, 16), steps)
+    }
+
+    @Test
+    fun subTicks_neverExceedMaxStep_andSumToScaledTotal() {
+        // Cover a range of frame sizes and multipliers, including a low frame rate
+        // (which enlarges the delta the same way a multiplier does).
+        val cases = listOf(16f to 4f, 16f to 0.5f, 50f to 1f, 16f to 8f, 33f to 2f, 21f to 1f)
+        for ((frame, mult) in cases) {
+            val steps = simTickDeltas(frame, mult)
+            assertTrue(
+                steps.all { it in 1..MAX_TICK_STEP_MILLIS },
+                "every sub-tick must be 1..$MAX_TICK_STEP_MILLIS ms, got $steps for frame=$frame mult=$mult",
+            )
+            assertEquals(
+                scaledTickDelta(frame, mult), steps.sum(),
+                "sub-ticks must sum to the scaled total (no sim-time lost) for frame=$frame mult=$mult",
+            )
+        }
+    }
+
+    @Test
+    fun zeroScaledDelta_yieldsNoSubTicks() {
+        // 1ms at 0.25× rounds to 0 → nothing to emit.
+        assertEquals(emptyList(), simTickDeltas(1f, 0.25f))
+    }
+
     // --- Spectator selection gating (Phase 1 is watch-only) ---
 
     private fun slot(teamId: String, withAI: Boolean) = SpawnSlotConfig(

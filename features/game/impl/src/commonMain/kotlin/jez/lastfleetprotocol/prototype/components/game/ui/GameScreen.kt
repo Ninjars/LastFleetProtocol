@@ -84,8 +84,11 @@ fun GameScreen(
     // composition's viewport mounts — see GameVM); this loop only drives tick().
     // Pause is the StateManager.isRunning gate inside the engine, NOT the absence
     // of ticks — ticking through pause keeps the plot rendering (frozen) rather
-    // than going black. The per-frame delta is scaled by the sim-rate multiplier;
-    // sub-millisecond scaled deltas are dropped (tick(0) is a no-op).
+    // than going black. The per-frame delta is scaled by the sim-rate multiplier,
+    // then split into sub-ticks no larger than a normal frame (see [simTickDeltas])
+    // so fast-forward stays a faithful speed-up — handing actors one big 4× delta
+    // desyncs lead-aim/turret/bullet integration and makes turrets misfire.
+    // Sub-millisecond scaled deltas yield no sub-ticks (tick(0) is a no-op).
     val manualTickSource = viewModel.manualTickSource
     val simSpeed = rememberUpdatedState(state.simSpeedMultiplier)
     LaunchedEffect(manualTickSource) {
@@ -94,8 +97,7 @@ fun GameScreen(
             withFrameNanos { now ->
                 if (lastFrameNanos >= 0L) {
                     val deltaMs = (now - lastFrameNanos) / NANOS_PER_MILLI
-                    val scaled = scaledTickDelta(deltaMs, simSpeed.value)
-                    if (scaled > 0) manualTickSource.tick(scaled)
+                    simTickDeltas(deltaMs, simSpeed.value).forEach { manualTickSource.tick(it) }
                 }
                 lastFrameNanos = now
             }
