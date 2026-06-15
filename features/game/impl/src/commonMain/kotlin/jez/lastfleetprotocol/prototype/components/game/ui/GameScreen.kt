@@ -78,16 +78,17 @@ fun GameScreen(
     val state = viewModel.state.collectAsStateWithLifecycle().value
 
     // Manual-tick frame loop (Radar View Phase 1 / U6, R15). The game Kubriko uses
-    // a ManualTickSource the engine does NOT auto-drive, so we start it and pump a
-    // tick every frame for the WHOLE screen lifecycle (loading → battle → result →
-    // pause). Pause is the StateManager.isRunning gate inside the engine, NOT the
-    // absence of ticks — ticking through pause keeps the plot rendering (frozen)
-    // rather than going black. The per-frame delta is scaled by the sim-rate
-    // multiplier; sub-millisecond scaled deltas are dropped (tick(0) is a no-op).
+    // a ManualTickSource the engine does NOT auto-drive, so we pump a tick every
+    // frame for the WHOLE screen lifecycle (loading → battle → result → pause).
+    // The source is already started in GameVM.init (synchronously, before this
+    // composition's viewport mounts — see GameVM); this loop only drives tick().
+    // Pause is the StateManager.isRunning gate inside the engine, NOT the absence
+    // of ticks — ticking through pause keeps the plot rendering (frozen) rather
+    // than going black. The per-frame delta is scaled by the sim-rate multiplier;
+    // sub-millisecond scaled deltas are dropped (tick(0) is a no-op).
     val manualTickSource = viewModel.manualTickSource
     val simSpeed = rememberUpdatedState(state.simSpeedMultiplier)
     LaunchedEffect(manualTickSource) {
-        manualTickSource.start()
         var lastFrameNanos = -1L
         while (isActive) {
             withFrameNanos { now ->

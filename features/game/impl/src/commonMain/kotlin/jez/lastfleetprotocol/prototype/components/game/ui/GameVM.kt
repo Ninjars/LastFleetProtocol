@@ -179,6 +179,17 @@ class GameVM(
     }
 
     init {
+        // Start the manual tick source synchronously here, during composition,
+        // BEFORE KubrikoViewport composes and before startScene runs (U6 fix).
+        // The engine's viewport loop auto-starts only a ViewportFrameTickSource, so
+        // a ManualTickSource is otherwise initialized only by the GameScreen frame
+        // loop — which runs *after* composition, too late: the viewport wires
+        // manager modifiers (e.g. PointerInputManager) during composition and they
+        // touch their Kubriko scope, which start() → initializeInternal() sets up.
+        // `state` is declared above this block, so its eager initial value has
+        // already constructed gameKubriko (wiring this tick source to the engine)
+        // by now; start() is idempotent and the frame loop then just pumps tick().
+        manualTickSource.start()
         viewModelScope.launch {
             initialSlots
                 ?.let { gameStateManager.startScene(it) }
