@@ -2,8 +2,10 @@ package jez.lastfleetprotocol.prototype.components.game.render.radar
 
 import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
 import com.pandulapeter.kubriko.types.SceneOffset
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class TrailTrackerTest {
@@ -57,19 +59,48 @@ class TrailTrackerTest {
         assertEquals(listOf(scene(3f), scene(4f), scene(5f)), tracker.trail(ship))
     }
 
-    // --- Ship removed mid-scene ---
+    // --- Ship removed mid-scene: trail lingers, fades, then evicts ---
 
     @Test
-    fun shipRemovedMidSceneHasItsBufferEvicted() {
-        val tracker = TrailTracker(sampleIntervalMs = 10, maxSamples = 10)
+    fun destroyedShipTrailLingersFrozenThenEvicts() {
+        val tracker = TrailTracker(sampleIntervalMs = 10, maxSamples = 10, lingerMs = 100)
         tracker.advance(10, positions(ship to scene(1f), otherShip to scene(9f)))
         assertEquals(setOf<Any>(ship, otherShip), tracker.trackedKeys)
 
-        // otherShip no longer reported (destroyed/removed): evicted, no stale trail.
+        // otherShip gone (destroyed): its trail lingers (frozen, fading), not evicted.
         tracker.advance(10, positions(ship to scene(2f)))
-        assertEquals(setOf<Any>(ship), tracker.trackedKeys)
+        assertTrue(otherShip in tracker.trackedKeys, "dead ship's trail should linger, not vanish")
+        assertEquals(listOf(scene(9f)), tracker.trail(otherShip), "lingering trail is frozen at its last samples")
+        assertTrue(tracker.fadeFor(otherShip) < 1f, "a lingering trail fades")
+        assertEquals(1f, tracker.fadeFor(ship), "a live ship's trail is full strength")
+        assertEquals(listOf(scene(1f), scene(2f)), tracker.trail(ship)) // live ship keeps sampling
+
+        // Once the linger window elapses (10 + 90 = 100ms), the dead trail evicts — no leak.
+        tracker.advance(90, positions(ship to scene(3f)))
+        assertFalse(otherShip in tracker.trackedKeys, "trail must evict after the linger window")
         assertEquals(emptyList(), tracker.trail(otherShip))
-        assertEquals(listOf(scene(1f), scene(2f)), tracker.trail(ship))
+    }
+
+    @Test
+    fun lingeringTrailFadeDecaysLinearlyToZero() {
+        val tracker = TrailTracker(sampleIntervalMs = 10, maxSamples = 10, lingerMs = 100)
+        tracker.advance(10, positions(ship to scene(1f), otherShip to scene(9f)))
+        tracker.advance(50, positions(ship to scene(2f))) // otherShip gone, 50/100 elapsed
+        assertTrue(abs(tracker.fadeFor(otherShip) - 0.5f) < 1e-4f, "fade should be ~0.5 halfway through linger")
+    }
+
+    @Test
+    fun pauseFreezesLingeringTrailFade() {
+        var running = true
+        val tracker = TrailTracker(sampleIntervalMs = 10, maxSamples = 10, lingerMs = 100, isRunning = { running })
+        tracker.advance(10, positions(ship to scene(1f), otherShip to scene(9f)))
+        tracker.advance(10, positions(ship to scene(2f))) // otherShip gone, 10ms lingered
+
+        val fadeBeforePause = tracker.fadeFor(otherShip)
+        running = false
+        repeat(20) { tracker.advance(100, positions(ship to scene(2f))) }
+        assertEquals(fadeBeforePause, tracker.fadeFor(otherShip), "pause must freeze the lingering fade")
+        assertTrue(otherShip in tracker.trackedKeys, "paused linger must not expire")
     }
 
     // --- Zero-velocity ship ---

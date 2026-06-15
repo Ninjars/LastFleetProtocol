@@ -15,9 +15,14 @@ import com.pandulapeter.kubriko.manager.ViewportManager
 import com.pandulapeter.kubriko.types.Scale
 import com.pandulapeter.kubriko.types.SceneOffset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
 import jez.lastfleetprotocol.prototype.components.game.actors.Bullet
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.actors.ShipLifecycle
+import jez.lastfleetprotocol.prototype.components.game.actors.hullBoundsForClass
+import kotlin.math.cos
+import kotlin.math.sin
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.ui.theme.BattleTheme
@@ -145,9 +150,22 @@ class RadarOverlay(
             }
         }
 
-        // 3. Ship trails (R7) — movement history under the live symbology.
-        for (ship in ships) {
-            drawTrail(ship, cameraPosition, scaleFactor, viewportCenter)
+        // 3. Ship trails (R7) — movement history under the live symbology. Iterates
+        // *tracked* keys, not just live ships, so a destroyed ship's trail lingers
+        // and fades out with its loss marker (TrailTracker.fadeFor); live ships get
+        // a full-strength trail closing to their current position.
+        val liveByKey: Map<Any, Ship> = ships.associateBy { it as Any }
+        for (key in trailTracker.trackedKeys) {
+            val samples = trailTracker.trail(key)
+            if (samples.isEmpty()) continue
+            drawTrail(
+                samples = samples,
+                liveTail = liveByKey[key]?.body?.position,
+                globalFade = trailTracker.fadeFor(key),
+                cameraPosition = cameraPosition,
+                scaleFactor = scaleFactor,
+                viewportCenter = viewportCenter,
+            )
         }
 
         // 4. Projectile blips + tails (R9).
@@ -190,33 +208,37 @@ class RadarOverlay(
     }
 
     /**
-     * Fading movement trail (R7): segments between consecutive samples plus a
-     * closing segment to the live position, alpha-faded from [TRAIL_MIN_ALPHA] at
-     * the oldest sample to fully opaque at the ship. Zero-length segments (e.g. a
-     * stationary ship sampling the same point) are skipped — no artefacts.
+     * Fading movement trail (R7): line segments between consecutive [samples],
+     * alpha-faded from [TRAIL_MIN_ALPHA] at the oldest sample toward full at the
+     * newest. A live ship passes its current position as [liveTail] so the trail
+     * closes to where it is now; a destroyed ship's lingering trail passes `null`
+     * (no live tail — just the frozen samples). [globalFade] (1 for live, decaying
+     * for a lingering dead trail) scales the whole trail's alpha. Zero-length
+     * segments (e.g. a stationary ship) are skipped — no artefacts.
      */
     private fun DrawScope.drawTrail(
-        ship: Ship,
+        samples: List<SceneOffset>,
+        liveTail: SceneOffset?,
+        globalFade: Float,
         cameraPosition: SceneOffset,
         scaleFactor: Scale,
         viewportCenter: Offset,
     ) {
-        val samples = trailTracker.trail(ship)
-        if (samples.isEmpty()) return
+        if (samples.isEmpty() || globalFade <= 0f) return
 
-        val segmentCount = samples.size // samples.size - 1 between samples + 1 to the live position
+        // +1 segment to the live position when there is one; otherwise just the
+        // segments between stored samples.
+        val segmentCount = if (liveTail != null) samples.size else samples.size - 1
+        if (segmentCount < 1) return
+
         var previous = worldToScreen(samples[0], cameraPosition, scaleFactor, viewportCenter)
         for (index in 1..segmentCount) {
-            val current = worldToScreen(
-                worldPosition = if (index < samples.size) samples[index] else ship.body.position,
-                cameraPosition = cameraPosition,
-                scaleFactor = scaleFactor,
-                viewportCenter = viewportCenter,
-            )
+            val worldPos = if (index < samples.size) samples[index] else liveTail!!
+            val current = worldToScreen(worldPos, cameraPosition, scaleFactor, viewportCenter)
             if (current != previous) {
-                val fade = TRAIL_MIN_ALPHA + (1f - TRAIL_MIN_ALPHA) * index / segmentCount
+                val segFade = TRAIL_MIN_ALPHA + (1f - TRAIL_MIN_ALPHA) * index / segmentCount
                 drawLine(
-                    color = theme.shipTrail.copy(alpha = theme.shipTrail.alpha * fade),
+                    color = theme.shipTrail.copy(alpha = theme.shipTrail.alpha * segFade * globalFade),
                     start = previous,
                     end = current,
                     strokeWidth = theme.trailStrokeWidth,
@@ -232,6 +254,12 @@ class RadarOverlay(
      * velocity, so tail length ∝ speed and shrinks as drag bleeds the round —
      * no per-bullet history needed (plan decision; stored history is the fallback
      * if this reads poorly). Tail gradient runs projectileTrailStart→End.
+     *
+     * Blips are weighted by the round's [ProjectileStats.damage] (a proxy for
+     * shell class): heavy rounds draw larger, opaque, and white; light rounds —
+     * the ones fired in overwhelming numbers — draw smaller, dimmer, and greyer,
+     * with a fainter tail, so a swarm of low-value fire stops drowning the plot
+     * (Phase 1 checkpoint legibility).
      */
     private fun DrawScope.drawProjectile(
         bullet: Bullet,
@@ -241,6 +269,9 @@ class RadarOverlay(
     ) {
         val center = worldToScreen(bullet.body.position, cameraPosition, scaleFactor, viewportCenter)
 
+        // 0 (lightest) → 1 (heaviest), from damage relative to a heavy-shell reference.
+        val weight = (bullet.projectileStats.damage / PROJECTILE_DAMAGE_REF).coerceIn(0f, 1f)
+
         if (bullet.velocity.length().raw > MIN_VELOCITY_FOR_VECTOR) {
             val tail = worldToScreen(
                 worldPosition = bullet.body.position - bullet.velocity * PROJECTILE_TAIL_TIME_SCALE,
@@ -249,9 +280,14 @@ class RadarOverlay(
                 viewportCenter = viewportCenter,
             )
             if (tail != center) {
+                // Fainter tail for lighter rounds (scales the gradient start alpha).
+                val trailStart = theme.projectileTrailStart
+                val dimmedStart = trailStart.copy(
+                    alpha = trailStart.alpha * (TRAIL_WEIGHT_MIN + (1f - TRAIL_WEIGHT_MIN) * weight),
+                )
                 drawLine(
                     brush = Brush.linearGradient(
-                        colors = listOf(theme.projectileTrailStart, theme.projectileTrailEnd),
+                        colors = listOf(dimmedStart, theme.projectileTrailEnd),
                         start = center,
                         end = tail,
                     ),
@@ -262,9 +298,12 @@ class RadarOverlay(
             }
         }
 
+        // Lighter rounds: smaller, greyer (lerp toward neutral), and more transparent.
+        val blipColor = lerp(theme.neutral, theme.projectileBlip, weight)
+            .copy(alpha = BLIP_ALPHA_MIN + (1f - BLIP_ALPHA_MIN) * weight)
         drawCircle(
-            color = theme.projectileBlip,
-            radius = BLIP_RADIUS_PX,
+            color = blipColor,
+            radius = BLIP_RADIUS_MIN_PX + (BLIP_RADIUS_MAX_PX - BLIP_RADIUS_MIN_PX) * weight,
             center = center,
         )
     }
@@ -287,6 +326,12 @@ class RadarOverlay(
         viewportCenter: Offset,
     ) {
         val center = worldToScreen(ship.body.position, cameraPosition, scaleFactor, viewportCenter)
+
+        // Debug: faint world-scaled collision rectangle (Phase 1). Unlike the icon
+        // this is a real world size, so it shrinks/grows with zoom — that's the
+        // point: it shows the actual hit box against the constant-size symbol.
+        drawHullBounds(ship, cameraPosition, scaleFactor, viewportCenter)
+
         val isDrifting = ship.lifecycle is ShipLifecycle.LiftFailed
         val factionColor = when {
             isDrifting -> theme.statusDisabled
@@ -343,10 +388,14 @@ class RadarOverlay(
      * with remaining TTL:
      *
      *  - Ricochet: a single shallow slash — "glanced off".
-     *  - Deflect: a small open ring — "stopped square at the armour".
-     *  - Penetrate: an × cross — "went in".
+     *  - Deflect: a small open grey ring — "stopped square at the armour"; muted,
+     *    because a deflection is a non-event the eye should be able to dismiss.
+     *  - Penetrate: an expanding orange burst — "went in"; the loud hit read.
      *  - ShipLost: a large 8-arm starburst that expands slightly as it fades —
      *    unmistakable, and it lingers (longer TTL set by [ImpactMarkerTracker]).
+     *
+     * (The old white × — formerly the penetration symbol — is freed for a future
+     * internal-system-hit marker once the Phase 3 damage model can signal it.)
      */
     private fun DrawScope.drawMarker(
         marker: ImpactMarkerTracker.Marker,
@@ -372,11 +421,12 @@ class RadarOverlay(
                 style = Stroke(width = theme.iconStrokeWidth),
             )
 
-            is ImpactEvent.Penetrate -> drawCross(
-                center = center,
-                armPx = IMPACT_MARKER_SIZE_PX,
+            is ImpactEvent.Penetrate -> drawCircle(
+                // Filled burst that expands as it fades — an "explosion" read for a
+                // successful hit, distinct from the muted grey deflect ring.
                 color = theme.eventPenetrate.fadedBy(fade),
-                diagonal = true,
+                radius = IMPACT_MARKER_SIZE_PX * (1f + PENETRATE_EXPANSION * (1f - fade)),
+                center = center,
             )
 
             is ImpactEvent.ShipLost -> {
@@ -385,6 +435,45 @@ class RadarOverlay(
                 drawCross(center = center, armPx = arm, color = color, diagonal = false)
                 drawCross(center = center, armPx = arm * 0.7f, color = color, diagonal = true)
             }
+        }
+    }
+
+    /**
+     * Faint debug outline of a ship's class collision rectangle ([hullBoundsForClass]),
+     * world-anchored and rotated to heading — drawn in *world* scale (so it tracks
+     * the real hit box as you zoom), unlike the constant-size icon. Phase 1 dev aid.
+     */
+    private fun DrawScope.drawHullBounds(
+        ship: Ship,
+        cameraPosition: SceneOffset,
+        scaleFactor: Scale,
+        viewportCenter: Offset,
+    ) {
+        val rot = ship.body.rotation.normalized
+        val cosR = cos(rot)
+        val sinR = sin(rot)
+        val shipPos = ship.body.position
+        val corners = hullBoundsForClass(ship.shipClass).rectangleVertices().map { local ->
+            val lx = local.x.raw
+            val ly = local.y.raw
+            worldToScreen(
+                worldPosition = SceneOffset(
+                    (shipPos.x.raw + lx * cosR - ly * sinR).sceneUnit,
+                    (shipPos.y.raw + lx * sinR + ly * cosR).sceneUnit,
+                ),
+                cameraPosition = cameraPosition,
+                scaleFactor = scaleFactor,
+                viewportCenter = viewportCenter,
+            )
+        }
+        val color = theme.neutral.copy(alpha = HULL_BOUNDS_ALPHA)
+        for (i in corners.indices) {
+            drawLine(
+                color = color,
+                start = corners[i],
+                end = corners[(i + 1) % corners.size],
+                strokeWidth = HULL_BOUNDS_STROKE_PX,
+            )
         }
     }
 
@@ -449,8 +538,21 @@ class RadarOverlay(
         /** Below this speed (scene-units/s) the vector is skipped to avoid a zero-length artefact. */
         const val MIN_VELOCITY_FOR_VECTOR = 0.5f
 
-        /** Projectile blip radius in screen px (constant regardless of zoom, R4). */
-        const val BLIP_RADIUS_PX = 2.5f
+        /** Projectile blip radius range in screen px: lightest → heaviest round (R4). */
+        const val BLIP_RADIUS_MIN_PX = 1.6f
+        const val BLIP_RADIUS_MAX_PX = 3.6f
+
+        /** Blip alpha for the lightest round (heaviest is fully opaque). */
+        const val BLIP_ALPHA_MIN = 0.4f
+
+        /** Tail-alpha floor for the lightest round (fraction of the heavy tail alpha). */
+        const val TRAIL_WEIGHT_MIN = 0.35f
+
+        /**
+         * Damage of a heavy shell — the reference that maps [ProjectileStats.damage]
+         * to a 0..1 blip weight. Rounds at or above this draw at full size/opacity.
+         */
+        const val PROJECTILE_DAMAGE_REF = 40f
 
         /**
          * Seconds of travel the projectile tail represents (tail = position −
@@ -470,10 +572,17 @@ class RadarOverlay(
         /** How much the ship-loss starburst grows over its fade (fraction of its size). */
         const val SHIP_LOSS_EXPANSION = 0.5f
 
+        /** How much the penetration burst grows over its fade (fraction of its size). */
+        const val PENETRATE_EXPANSION = 0.9f
+
         /** Per-axis component of a unit diagonal (1/√2) so × arms match + arm length. */
         const val DIAGONAL_COMPONENT = 0.70710678f
 
         /** Radius of the statusDamaged core dot inside a hurt ship's icon (R11). */
         const val DAMAGE_DOT_RADIUS_PX = 2.5f
+
+        /** Faint debug collision-bounds outline: alpha (fraction of neutral) and stroke px. */
+        const val HULL_BOUNDS_ALPHA = 0.18f
+        const val HULL_BOUNDS_STROKE_PX = 1f
     }
 }

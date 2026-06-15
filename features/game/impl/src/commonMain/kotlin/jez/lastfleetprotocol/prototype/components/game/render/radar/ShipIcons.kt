@@ -42,47 +42,79 @@ fun iconFor(shipClass: String): ShipIcon = when (shipClass.trim().lowercase()) {
 
 // Icon geometry is constant per shape — pre-built once rather than allocated per
 // ship per frame inside the overlay's draw loop (hot path).
+//
+// Each icon is a set of open polylines (strips). All classes share the same
+// forward-pointing OPEN-BACKED ARROW so heading is unambiguous at a glance
+// (the checkpoint flagged the larger closed icons as reading direction poorly);
+// the geometry *behind* the arrow grows with hull class so role stays legible.
+// Local space: +X is the nose (heading), unit ≈ icon half-extent.
 
-// Fighter: small forward-pointing chevron/arrowhead.
-private val FIGHTER_POINTS = listOf(
-    Offset(1.0f, 0f),
-    Offset(-0.7f, 0.8f),
-    Offset(-0.3f, 0f),
-    Offset(-0.7f, -0.8f),
+/** Shared prow: an open chevron pointing +X — the unambiguous heading cue. */
+private val FORWARD_ARROW = listOf(
+    Offset(-0.5f, 0.7f),
+    Offset(1.1f, 0f),
+    Offset(-0.5f, -0.7f),
 )
 
-// Frigate: elongated diamond (longer along the heading axis).
-private val FRIGATE_POINTS = listOf(
-    Offset(1.3f, 0f),
-    Offset(0f, 0.6f),
-    Offset(-1.3f, 0f),
-    Offset(0f, -0.6f),
+// Fighter: just the arrow — smallest, fastest, nothing behind it.
+private val FIGHTER_STRIPS = listOf(FORWARD_ARROW)
+
+// Frigate: arrow + a short hull body trailing behind the prow.
+private val FRIGATE_STRIPS = listOf(
+    FORWARD_ARROW,
+    listOf(
+        Offset(-0.4f, 0.5f),
+        Offset(-1.3f, 0.35f),
+        Offset(-1.3f, -0.35f),
+        Offset(-0.4f, -0.5f),
+    ),
 )
 
-// Cruiser: larger hexagon, also stretched along the heading axis.
-private val CRUISER_POINTS = listOf(
-    Offset(1.4f, 0f),
-    Offset(0.7f, 0.9f),
-    Offset(-0.7f, 0.9f),
-    Offset(-1.4f, 0f),
-    Offset(-0.7f, -0.9f),
-    Offset(0.7f, -0.9f),
+// Cruiser: arrow + a long hull body + a beam line — clearly the largest.
+private val CRUISER_STRIPS = listOf(
+    FORWARD_ARROW,
+    listOf(
+        Offset(-0.4f, 0.6f),
+        Offset(-1.9f, 0.45f),
+        Offset(-1.9f, -0.45f),
+        Offset(-0.4f, -0.6f),
+    ),
+    listOf(
+        Offset(-1.0f, 0.6f),
+        Offset(-1.0f, -0.6f),
+    ),
 )
 
-// Fallback: simple square (axis-aligned in local space, rotated with heading).
-private val FALLBACK_POINTS = listOf(
-    Offset(1.0f, 1.0f),
-    Offset(-1.0f, 1.0f),
-    Offset(-1.0f, -1.0f),
-    Offset(1.0f, -1.0f),
+// Fallback: arrow + a closed square (first point repeated to close the polyline).
+private val FALLBACK_STRIPS = listOf(
+    FORWARD_ARROW,
+    listOf(
+        Offset(-0.4f, 0.8f),
+        Offset(-1.6f, 0.8f),
+        Offset(-1.6f, -0.8f),
+        Offset(-0.4f, -0.8f),
+        Offset(-0.4f, 0.8f),
+    ),
 )
 
-private val ShipIcon.localPoints: List<Offset>
+private val ShipIcon.localStrips: List<List<Offset>>
     get() = when (this) {
-        ShipIcon.FIGHTER -> FIGHTER_POINTS
-        ShipIcon.FRIGATE -> FRIGATE_POINTS
-        ShipIcon.CRUISER -> CRUISER_POINTS
-        ShipIcon.FALLBACK -> FALLBACK_POINTS
+        ShipIcon.FIGHTER -> FIGHTER_STRIPS
+        ShipIcon.FRIGATE -> FRIGATE_STRIPS
+        ShipIcon.CRUISER -> CRUISER_STRIPS
+        ShipIcon.FALLBACK -> FALLBACK_STRIPS
+    }
+
+/**
+ * Per-class size multiplier applied to the nominal icon size, so bigger hulls draw
+ * bigger symbols (heading clarity + class legibility). Fighter is the baseline.
+ */
+private val ShipIcon.sizeScale: Float
+    get() = when (this) {
+        ShipIcon.FIGHTER -> 1.0f
+        ShipIcon.FRIGATE -> 1.3f
+        ShipIcon.CRUISER -> 1.5f
+        ShipIcon.FALLBACK -> 1.0f
     }
 
 /**
@@ -90,6 +122,10 @@ private val ShipIcon.localPoints: List<Offset>
  * (the ship's heading), at the given [sizePx] (the icon's nominal half-extent in
  * px), stroked with [color] at [strokeWidth]. The +X axis at rotation 0 points in
  * the ship's forward/nose direction, matching the world heading convention.
+ *
+ * Each icon is one or more open polylines (strips) — the shared forward arrow plus
+ * class-specific body geometry — drawn open (not auto-closed); shapes that should
+ * read as closed repeat their first point.
  */
 fun DrawScope.drawShipIcon(
     icon: ShipIcon,
@@ -99,18 +135,18 @@ fun DrawScope.drawShipIcon(
     color: Color,
     strokeWidth: Float,
 ) {
-    val points = icon.localPoints
-
     val cosR = cos(rotationRadians)
     val sinR = sin(rotationRadians)
+    val scaledSize = sizePx * icon.sizeScale
     val path = Path()
-    points.forEachIndexed { i, p ->
-        val sx = p.x * sizePx
-        val sy = p.y * sizePx
-        val x = center.x + sx * cosR - sy * sinR
-        val y = center.y + sx * sinR + sy * cosR
-        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    for (strip in icon.localStrips) {
+        strip.forEachIndexed { i, p ->
+            val sx = p.x * scaledSize
+            val sy = p.y * scaledSize
+            val x = center.x + sx * cosR - sy * sinR
+            val y = center.y + sx * sinR + sy * cosR
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
     }
-    path.close()
     drawPath(path, color, style = Stroke(width = strokeWidth))
 }

@@ -27,16 +27,22 @@ object DefaultBattleTheme : BattleTheme {
 
     // --- Projectiles ---
     override val projectileBlip: Color = Color(0xFFFFFFFF)
-    override val projectileTrailStart: Color = Color(0xCCFFE8A3)
+    // Dimmer tail start (was 0xCC alpha): a battle full of light-turret fire read
+    // as overwhelming at the checkpoint, so trails are softer now. The overlay
+    // dims/greys light projectiles further per-blip.
+    override val projectileTrailStart: Color = Color(0x80FFE8A3)
     override val projectileTrailEnd: Color = Color(0x00FFE8A3)
 
     // --- Range rings ---
     override val rangeRing: Color = Color(0x4D4FA9B8)
 
     // --- Impact / loss event markers ---
+    // Deflect now reads muted grey ("stopped at the armour" — a non-event), while
+    // a penetration is the loud orange burst it used to wrongly give a deflection
+    // (checkpoint legibility: a glance shouldn't look like a successful hit).
     override val eventRicochet: Color = Color(0xFFFFF1A8)
-    override val eventDeflect: Color = Color(0xFFFFA740)
-    override val eventPenetrate: Color = Color(0xFFFFF4E0)
+    override val eventDeflect: Color = Color(0xFF8E97A1)
+    override val eventPenetrate: Color = Color(0xFFFF7A1F)
     override val eventShipLoss: Color = Color(0xFFFF2D2D)
 
     // --- Ship status decoration ---
