@@ -430,7 +430,7 @@ damaged ships read as damaged.
 **Verification:** Watching a battle, the dev can narrate "that glanced, that hit, that one
 is gone" from symbols alone.
 
-- [ ] **Unit 6: Dev harness — manual tick, time controls, spectator launch (R14, R15)**
+- [x] **Unit 6: Dev harness — manual tick, time controls, spectator launch (R14, R15)**
 
 **Goal:** AI-vs-AI battles watchable with zero player input, with pause + 0.5×/1×/4×
 sim-rate controls and a settle window before the result overlay.

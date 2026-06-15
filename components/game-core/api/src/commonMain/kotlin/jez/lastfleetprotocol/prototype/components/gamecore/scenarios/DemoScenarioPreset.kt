@@ -19,6 +19,11 @@ import com.pandulapeter.kubriko.types.SceneOffset
  * orbit. The ±200 SU intra-team offset on Y produces a 400 m spacing
  * between the two cruisers per side.
  *
+ * Radar View Phase 1 / U6: BOTH teams now run `withAI = true`. Phase 1 is
+ * spectator-only (no player commands or ship selection — that is Phase 2), so the
+ * demo is an AI-vs-AI battle the player only watches; the selection half of the
+ * input controller registers nothing for an all-AI scene.
+ *
  * `teamId` values are inlined string literals because `Ship.TEAM_PLAYER` /
  * `TEAM_ENEMY` constants live in `:features:game:impl` (downstream of this
  * module). The parity test validates the literals match.
@@ -33,14 +38,14 @@ object DemoScenarioPreset {
             designName = "enemy_heavy",
             position = SceneOffset((-2500f).sceneUnit, (-200f).sceneUnit),
             teamId = "player",
-            withAI = false,
+            withAI = true,
             drawOrder = 10f,
         ),
         SpawnSlotConfig(
             designName = "enemy_heavy",
             position = SceneOffset((-2500f).sceneUnit, 200f.sceneUnit),
             teamId = "player",
-            withAI = false,
+            withAI = true,
             drawOrder = 10f,
         ),
         SpawnSlotConfig(

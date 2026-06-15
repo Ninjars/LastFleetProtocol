@@ -2,6 +2,7 @@ package jez.lastfleetprotocol.prototype.components.game.ui
 
 import androidx.lifecycle.viewModelScope
 import com.pandulapeter.kubriko.Kubriko
+import com.pandulapeter.kubriko.helpers.ManualTickSource
 import com.pandulapeter.kubriko.manager.ViewportManager
 import com.pandulapeter.kubriko.pointerInput.PointerInputManager
 import jez.lastfleetprotocol.prototype.components.game.GameStateHolder
@@ -27,6 +28,9 @@ sealed interface GameIntent {
 
     /** Display-layers control (Radar View Phase 1 / U4, R8): flip the range-ring layer. */
     data object ToggleRangeRingsClicked : GameIntent
+
+    /** Time controls (Radar View Phase 1 / U6, R15): set the sim-rate multiplier. */
+    data class SetSimSpeed(val multiplier: Float) : GameIntent
 }
 
 data class GameState(
@@ -47,6 +51,12 @@ data class GameState(
      * because the `RadarOverlay` it spawns reads it directly.
      */
     val showRangeRings: Boolean = true,
+    /**
+     * Radar View Phase 1 / U6 (R15): current sim-rate multiplier. Read by the
+     * GameScreen frame loop to scale the per-frame delta fed to the manual tick
+     * source; the time-control chips highlight the active value.
+     */
+    val simSpeedMultiplier: Float = 1f,
 )
 
 sealed interface GameSideEffect {
@@ -61,6 +71,13 @@ class GameVM(
     private val viewportManager: ViewportManager,
     private val pointerInputManager: PointerInputManager,
     devToolsGate: DevToolsGate,
+    /**
+     * Manual tick source for the game Kubriko (U6, R15). Exposed so [GameScreen]
+     * can `start()` it and pump `tick(delta × multiplier)` from its frame loop —
+     * nothing else drives it (the engine viewport loop only auto-ticks a
+     * `ViewportFrameTickSource`).
+     */
+    val manualTickSource: ManualTickSource,
 ) : ViewModelContract<GameIntent, GameState, GameSideEffect>() {
 
     /**
@@ -80,12 +97,14 @@ class GameVM(
     private val canShowDebugOverlay: Boolean = devToolsGate.isAvailable
 
     private val _isPaused = MutableStateFlow(false)
+    private val _simSpeed = MutableStateFlow(1f)
 
     override val state: StateFlow<GameState> = combine(
-        gameStateManager.gameResult,
+        gameStateManager.displayedResult,
         _isPaused,
         gameStateManager.showRangeRings,
-    ) { result, paused, showRangeRings ->
+        _simSpeed,
+    ) { result, paused, showRangeRings, simSpeed ->
         GameState(
             kubriko = gameStateHolder.gameKubriko,
             viewportManager = viewportManager,
@@ -94,6 +113,7 @@ class GameVM(
             isPaused = paused && result == null, // Don't show pause when game is over
             canShowDebugOverlay = canShowDebugOverlay,
             showRangeRings = showRangeRings,
+            simSpeedMultiplier = simSpeed,
         )
     }.stateIn(
         viewModelScope,
@@ -128,6 +148,8 @@ class GameVM(
             GameIntent.ToggleRangeRingsClicked -> gameStateManager.setRangeRingsVisible(
                 !gameStateManager.showRangeRings.value,
             )
+
+            is GameIntent.SetSimSpeed -> _simSpeed.value = intent.multiplier
         }
     }
 

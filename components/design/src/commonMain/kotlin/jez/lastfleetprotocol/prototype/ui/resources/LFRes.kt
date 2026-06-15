@@ -92,7 +92,11 @@ import lastfleetprotocol.components.design.generated.resources.desc_toggle_music
 import lastfleetprotocol.components.design.generated.resources.desc_toggle_range_rings
 import lastfleetprotocol.components.design.generated.resources.desc_toggle_sound_effects
 import lastfleetprotocol.components.design.generated.resources.game_defeat
+import lastfleetprotocol.components.design.generated.resources.game_no_decision
 import lastfleetprotocol.components.design.generated.resources.game_paused
+import lastfleetprotocol.components.design.generated.resources.game_speed_fast
+import lastfleetprotocol.components.design.generated.resources.game_speed_half
+import lastfleetprotocol.components.design.generated.resources.game_speed_normal
 import lastfleetprotocol.components.design.generated.resources.game_victory
 import lastfleetprotocol.components.design.generated.resources.ic_add_2
 import lastfleetprotocol.components.design.generated.resources.ic_back
@@ -182,6 +186,10 @@ object LFRes {
         val game_paused: StringResource = Res.string.game_paused
         val game_victory: StringResource = Res.string.game_victory
         val game_defeat: StringResource = Res.string.game_defeat
+        val game_no_decision: StringResource = Res.string.game_no_decision
+        val game_speed_half: StringResource = Res.string.game_speed_half
+        val game_speed_normal: StringResource = Res.string.game_speed_normal
+        val game_speed_fast: StringResource = Res.string.game_speed_fast
         val button_resume: StringResource = Res.string.button_resume
         val button_restart: StringResource = Res.string.button_restart
         val button_exit: StringResource = Res.string.button_exit

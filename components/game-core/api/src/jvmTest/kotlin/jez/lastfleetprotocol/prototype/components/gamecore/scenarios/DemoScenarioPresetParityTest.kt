@@ -59,10 +59,9 @@ class DemoScenarioPresetParityTest {
 
     @Test
     fun slotAiFlags_matchCanonical() {
-        // Player ships: no AI (player-controlled).
-        assertTrue(DemoScenarioPreset.SLOTS.filter { it.teamId == "player" }.none { it.withAI })
-        // Enemy ships: AI on.
-        assertTrue(DemoScenarioPreset.SLOTS.filter { it.teamId == "enemy" }.all { it.withAI })
+        // Radar View Phase 1 / U6: spectator-only — every slot is AI-driven so the
+        // demo is a watch-only AI-vs-AI battle (player team also withAI = true).
+        assertTrue(DemoScenarioPreset.SLOTS.all { it.withAI })
     }
 
     @Test
