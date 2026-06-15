@@ -86,12 +86,22 @@ class Ship(
     private lateinit var viewportManager: ViewportManager
     private lateinit var actorManager: ActorManager
 
-    /** Hull colliders — one per hull piece. Created at construction, added as child actors. */
+    /**
+     * Hull colliders — one per hull piece. Created at construction, added as child
+     * actors. The collision shape is the simple class rectangle ([hullBoundsForClass]),
+     * not the literal keel polygon, which read far too large on the radar plot
+     * (Phase 1 checkpoint). The bundled fleet is keel-only, so each ship has one
+     * collider; per-hull bounds for multi-hull ships are a Phase 3 concern.
+     */
+    private val classCollisionVertices: List<SceneOffset> =
+        hullBoundsForClass(spec.shipClass).rectangleVertices()
+
     internal val hullColliders: List<HullCollider> = spec.hulls.map { hull ->
         HullCollider(
             parentShip = this,
             hullDefinition = hull,
             initialPosition = initialPosition,
+            collisionVertices = classCollisionVertices,
         )
     }
 

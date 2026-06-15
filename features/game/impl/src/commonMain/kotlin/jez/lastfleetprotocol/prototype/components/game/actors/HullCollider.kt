@@ -20,6 +20,13 @@ class HullCollider(
     val parentShip: Ship,
     val hullDefinition: HullDefinition,
     initialPosition: SceneOffset,
+    /**
+     * Collision polygon in hull-local space. Defaults to the design's hull
+     * vertices; the radar build overrides it with a simple class rectangle
+     * ([hullBoundsForClass]) because the literal keel polygons read as far too
+     * large on the plot. [hullDefinition] remains the source of truth for armour.
+     */
+    collisionVertices: List<SceneOffset> = hullDefinition.vertices,
 ) : Collidable, Dynamic {
 
     override val body = BoxBody(
@@ -27,7 +34,7 @@ class HullCollider(
     )
 
     override val collisionMask = PolygonCollisionMask(
-        vertices = hullDefinition.vertices,
+        vertices = collisionVertices,
     )
 
     override val isAlwaysActive: Boolean = true

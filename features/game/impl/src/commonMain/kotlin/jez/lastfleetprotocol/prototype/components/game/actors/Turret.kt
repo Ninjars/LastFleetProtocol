@@ -101,8 +101,13 @@ class Turret(
 
     private val gun: Gun by lazy {
         Gun(
+            // Spawn from the turret's mount point itself — the old forward
+            // TURRET_HALF_LENGTH nudge aligned the muzzle with the literal turret
+            // triangle, which no longer renders. Trajectory separation between a
+            // ship's guns now comes from their (fore/aft) mount positions, which
+            // sit inside the class collision rectangle (see hullBoundsForClass).
             turretBody = body,
-            muzzleOffset = SceneOffset(TURRET_HALF_LENGTH.sceneUnit, 0f.sceneUnit),
+            muzzleOffset = SceneOffset.Zero,
             gunData = gunData,
             teamId = teamId,
             shooterVelocity = { shooter.velocity },

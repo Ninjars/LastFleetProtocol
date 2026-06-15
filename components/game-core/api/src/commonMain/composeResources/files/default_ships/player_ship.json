@@ -135,8 +135,8 @@
                         ],
                         "weaponMount": {
                             "mountPoint": {
-                                "x": 0.0,
-                                "y": -45.0
+                                "x": 8.0,
+                                "y": 0.0
                             },
                             "defaultFacing": 0.0
                         }
@@ -165,8 +165,8 @@
                         ],
                         "weaponMount": {
                             "mountPoint": {
-                                "x": 0.0,
-                                "y": 45.0
+                                "x": -8.0,
+                                "y": 0.0
                             },
                             "defaultFacing": 0.0
                         }
