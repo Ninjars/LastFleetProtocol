@@ -8,11 +8,15 @@ import jez.lastfleetprotocol.prototype.components.gamecore.data.GunData
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ProjectileStats
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemAttributes
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ItemDefinition
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.MountedSlotKind
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedHullPiece
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedKeel
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.PlacedModule
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SerializableArmourStats
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.ShipDesign
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotAssignment
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotCategory
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.SlotDefinition
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -49,10 +53,29 @@ class SpawnGateTest {
 
     private val turretGuns = mapOf("standard" to gunData)
 
+    private fun rectSlot(
+        id: String,
+        category: SlotCategory,
+        centerX: Float,
+        centerY: Float,
+        halfSize: Float = 5f,
+    ) = SlotDefinition(
+        id = id,
+        name = id,
+        category = category,
+        vertices = listOf(
+            SceneOffset((centerX - halfSize).sceneUnit, (centerY - halfSize).sceneUnit),
+            SceneOffset((centerX + halfSize).sceneUnit, (centerY - halfSize).sceneUnit),
+            SceneOffset((centerX + halfSize).sceneUnit, (centerY + halfSize).sceneUnit),
+            SceneOffset((centerX - halfSize).sceneUnit, (centerY + halfSize).sceneUnit),
+        ),
+    )
+
     private fun makeKeelDef(
         id: String = "keel_def",
         mass: Float = 40f,
         lift: Float = 500f,
+        slots: List<SlotDefinition> = listOf(rectSlot("keel_power", SlotCategory.POWER, 0f, 0f)),
     ) = ItemDefinition(
         id = id,
         name = "Test Keel",
@@ -64,7 +87,27 @@ class SpawnGateTest {
             maxHp = 150f,
             lift = lift,
             shipClass = "fighter",
+            slots = slots,
         ),
+    )
+
+    private fun makeReactorDef(id: String = "reactor_def") = ItemDefinition(
+        id = id,
+        name = "Reactor",
+        vertices = emptyList(),
+        attributes = ItemAttributes.ModuleAttributes(
+            systemType = "REACTOR",
+            maxHp = 100f, density = 8f, mass = 20f,
+        ),
+    )
+
+    private fun reactorAssignment(parentKeelId: String = "pk") = SlotAssignment(
+        id = "assign_reactor",
+        parentPlacedItemId = parentKeelId,
+        slotId = "keel_power",
+        mountedItemDefinitionId = "reactor_def",
+        mountedKind = MountedSlotKind.MODULE,
+        systemType = "REACTOR",
     )
 
     private fun makeEngineDef(id: String = "engine_def", mass: Float = 15f) = ItemDefinition(
@@ -82,7 +125,8 @@ class SpawnGateTest {
     private fun makeDesign(
         placedKeel: PlacedKeel? = PlacedKeel("pk", "keel_def", SceneOffset.Zero, 0f.rad),
         modules: List<PlacedModule> = emptyList(),
-        itemDefs: List<ItemDefinition> = listOf(makeKeelDef()),
+        itemDefs: List<ItemDefinition> = listOf(makeKeelDef(), makeReactorDef()),
+        slotAssignments: List<SlotAssignment>? = null,
     ) = ShipDesign(
         name = "Test Ship",
         itemDefinitions = itemDefs,
@@ -90,6 +134,10 @@ class SpawnGateTest {
         placedHulls = emptyList(),
         placedModules = modules,
         placedTurrets = emptyList(),
+        // v4 invariant: every convertible design needs exactly one POWER slot
+        // assigned to a REACTOR on the Keel (see ShipDesignConverter).
+        slotAssignments = slotAssignments
+            ?: listOfNotNull(placedKeel?.let { reactorAssignment(it.id) }),
     )
 
     // --- Happy path ---
@@ -107,7 +155,7 @@ class SpawnGateTest {
             modules = listOf(
                 PlacedModule("pm", "engine_def", "MAIN_ENGINE", SceneOffset.Zero, 0f.rad, parentHullId = "pk"),
             ),
-            itemDefs = listOf(makeKeelDef(), makeEngineDef()),
+            itemDefs = listOf(makeKeelDef(), makeReactorDef(), makeEngineDef()),
         )
         val result = evaluateSpawnGate(design, turretGuns)
         assertIs<SpawnGateResult.Ready>(result)
@@ -144,11 +192,33 @@ class SpawnGateTest {
                 systemType = "PLASMA_CORE", maxHp = 100f, density = 8f, mass = 20f,
             ),
         )
+        // The unknown system type must be slot-assigned for the converter to see it —
+        // v4 conversion resolves modules through slotAssignments, not placedModules.
         val design = makeDesign(
             modules = listOf(
                 PlacedModule("pm", "plasma_def", "PLASMA_CORE", SceneOffset.Zero, 0f.rad, parentHullId = "pk"),
             ),
-            itemDefs = listOf(makeKeelDef(), unknownDef),
+            itemDefs = listOf(
+                makeKeelDef(
+                    slots = listOf(
+                        rectSlot("keel_power", SlotCategory.POWER, 0f, 0f),
+                        rectSlot("keel_prop", SlotCategory.PROPULSION, 10f, 0f),
+                    ),
+                ),
+                makeReactorDef(),
+                unknownDef,
+            ),
+            slotAssignments = listOf(
+                reactorAssignment(),
+                SlotAssignment(
+                    id = "assign_plasma",
+                    parentPlacedItemId = "pk",
+                    slotId = "keel_prop",
+                    mountedItemDefinitionId = "plasma_def",
+                    mountedKind = MountedSlotKind.MODULE,
+                    systemType = "PLASMA_CORE",
+                ),
+            ),
         )
         val result = evaluateSpawnGate(design, turretGuns)
         val failed = assertIs<SpawnGateResult.ConversionFailed>(result)
@@ -163,7 +233,7 @@ class SpawnGateTest {
         val heavyKeel = makeKeelDef(id = "heavy_keel", mass = 200f, lift = 100f)
         val design = makeDesign(
             placedKeel = PlacedKeel("pk", "heavy_keel", SceneOffset.Zero, 0f.rad),
-            itemDefs = listOf(heavyKeel),
+            itemDefs = listOf(heavyKeel, makeReactorDef()),
         )
         val result = evaluateSpawnGate(design, turretGuns)
         val unflight = assertIs<SpawnGateResult.Unflightworthy>(result)
@@ -176,7 +246,7 @@ class SpawnGateTest {
         val zeroLiftKeel = makeKeelDef(id = "zero_lift", mass = 10f, lift = 0f)
         val design = makeDesign(
             placedKeel = PlacedKeel("pk", "zero_lift", SceneOffset.Zero, 0f.rad),
-            itemDefs = listOf(zeroLiftKeel),
+            itemDefs = listOf(zeroLiftKeel, makeReactorDef()),
         )
         val result = evaluateSpawnGate(design, turretGuns)
         val unflight = assertIs<SpawnGateResult.Unflightworthy>(result)

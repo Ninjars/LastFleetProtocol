@@ -48,6 +48,19 @@ import kotlin.math.sqrt
  * `distance < muzzleSpeed / k` (the asymptotic shooter-frame reach). Beyond
  * that we saturate; the per-turret range gate handles actual fire suppression.
  *
+ * **Reachability cap.** The solved shooter-frame distance is clamped at
+ * [maxReachM] — the projectile's effective range, the same number the per-turret
+ * range gate uses — before the time-of-flight inversion. A projectile cannot
+ * intercept anything beyond its own reach, so without the cap an out-of-range
+ * target produces a huge saturated `t`, and the `0.5·acc·t²` lead term explodes:
+ * for a target accelerating toward the shooter it can swing the aim point back
+ * onto or behind the turret, which both points the gun the wrong way and spoofs
+ * the aim-point-distance range gate into firing. Clamping the distance keeps `t`
+ * (and the aim point) bounded near the unreachable target so the range gate
+ * correctly suppresses fire. Sharing [maxReachM] with the gate means the solver
+ * and the gate can't disagree about a gun's reach. Defaults to no cap (legacy
+ * behaviour, bounded only by the [MAX_DRAG_RATIO] NaN guard).
+ *
  * **Aim point.** `targetPos + targetVel·t + 0.5·targetAcc·t² - shooterVel·f(t)`
  * is the world-space point the turret should aim at; the absolute bullet
  * velocity from that aim direction (plus inherited shooter velocity)
@@ -65,6 +78,7 @@ object LeadAim {
         targetAcceleration: SceneOffset = SceneOffset.Zero,
         muzzleSpeed: Float,
         dragK: Float,
+        maxReachM: Float = Float.MAX_VALUE,
     ): SceneOffset {
         if (muzzleSpeed <= 0f) return targetPos
 
@@ -86,7 +100,11 @@ object LeadAim {
             val ay = relPosY + relVelY * t + accY * halfTSquared + shootY * gT
             val distNeeded = sqrt(ax * ax + ay * ay)
             t = if (dragK > 0f) {
-                val ratio = (distNeeded * dragK / muzzleSpeed).coerceAtMost(MAX_DRAG_RATIO)
+                // Clamp at the projectile's reach before inverting: it can't
+                // intercept beyond [maxReachM], and an uncapped distance saturates
+                // t and blows up the 0.5·acc·t² lead term. MAX_DRAG_RATIO stays as
+                // the NaN guard for the uncapped (legacy) case.
+                val ratio = (distNeeded.coerceAtMost(maxReachM) * dragK / muzzleSpeed).coerceAtMost(MAX_DRAG_RATIO)
                 -ln(1f - ratio) / dragK
             } else {
                 distNeeded / muzzleSpeed

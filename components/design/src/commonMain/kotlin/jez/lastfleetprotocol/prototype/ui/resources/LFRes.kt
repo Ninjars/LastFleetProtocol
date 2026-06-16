@@ -89,9 +89,14 @@ import lastfleetprotocol.components.design.generated.resources.button_resume
 import lastfleetprotocol.components.design.generated.resources.button_settings
 import lastfleetprotocol.components.design.generated.resources.button_ship_builder
 import lastfleetprotocol.components.design.generated.resources.desc_toggle_music
+import lastfleetprotocol.components.design.generated.resources.desc_toggle_range_rings
 import lastfleetprotocol.components.design.generated.resources.desc_toggle_sound_effects
 import lastfleetprotocol.components.design.generated.resources.game_defeat
+import lastfleetprotocol.components.design.generated.resources.game_no_decision
 import lastfleetprotocol.components.design.generated.resources.game_paused
+import lastfleetprotocol.components.design.generated.resources.game_speed_fast
+import lastfleetprotocol.components.design.generated.resources.game_speed_half
+import lastfleetprotocol.components.design.generated.resources.game_speed_normal
 import lastfleetprotocol.components.design.generated.resources.game_victory
 import lastfleetprotocol.components.design.generated.resources.ic_add_2
 import lastfleetprotocol.components.design.generated.resources.ic_back
@@ -100,6 +105,7 @@ import lastfleetprotocol.components.design.generated.resources.ic_exit
 import lastfleetprotocol.components.design.generated.resources.ic_menu
 import lastfleetprotocol.components.design.generated.resources.ic_music_off
 import lastfleetprotocol.components.design.generated.resources.ic_music_on
+import lastfleetprotocol.components.design.generated.resources.ic_range_rings
 import lastfleetprotocol.components.design.generated.resources.ic_sound_effects_off
 import lastfleetprotocol.components.design.generated.resources.ic_sound_effects_on
 import lastfleetprotocol.components.design.generated.resources.ic_warning
@@ -155,6 +161,7 @@ object LFRes {
         val ic_sound_effects_off: DrawableResource = Res.drawable.ic_sound_effects_off
         val ic_sound_effects_on: DrawableResource = Res.drawable.ic_sound_effects_on
         val ic_add: DrawableResource = Res.drawable.ic_add_2
+        val ic_range_rings: DrawableResource = Res.drawable.ic_range_rings
         val ic_warning: DrawableResource = Res.drawable.ic_warning
         val sprite_ship: DrawableResource = Res.drawable.sprite_ship
         val sprite_alien_ship: DrawableResource = Res.drawable.sprite_alien_ship
@@ -174,10 +181,15 @@ object LFRes {
         val button_ship_builder: StringResource = Res.string.button_ship_builder
         val desc_toggle_music: StringResource = Res.string.desc_toggle_music
         val desc_toggle_sound_effects: StringResource = Res.string.desc_toggle_sound_effects
+        val desc_toggle_range_rings: StringResource = Res.string.desc_toggle_range_rings
 
         val game_paused: StringResource = Res.string.game_paused
         val game_victory: StringResource = Res.string.game_victory
         val game_defeat: StringResource = Res.string.game_defeat
+        val game_no_decision: StringResource = Res.string.game_no_decision
+        val game_speed_half: StringResource = Res.string.game_speed_half
+        val game_speed_normal: StringResource = Res.string.game_speed_normal
+        val game_speed_fast: StringResource = Res.string.game_speed_fast
         val button_resume: StringResource = Res.string.button_resume
         val button_restart: StringResource = Res.string.button_restart
         val button_exit: StringResource = Res.string.button_exit

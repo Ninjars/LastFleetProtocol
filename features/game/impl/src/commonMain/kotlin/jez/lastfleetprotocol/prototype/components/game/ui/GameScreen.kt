@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -22,12 +23,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.isActive
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
@@ -71,11 +75,42 @@ fun GameScreen(
         }
     }
 
+    val state = viewModel.state.collectAsStateWithLifecycle().value
+
+    // Manual-tick frame loop (Radar View Phase 1 / U6, R15). The game Kubriko uses
+    // a ManualTickSource the engine does NOT auto-drive, so we pump a tick every
+    // frame for the WHOLE screen lifecycle (loading → battle → result → pause).
+    // The source is already started in GameVM.init (synchronously, before this
+    // composition's viewport mounts — see GameVM); this loop only drives tick().
+    // Pause is the StateManager.isRunning gate inside the engine, NOT the absence
+    // of ticks — ticking through pause keeps the plot rendering (frozen) rather
+    // than going black. The per-frame delta is scaled by the sim-rate multiplier,
+    // then split into sub-ticks no larger than a normal frame (see [simTickDeltas])
+    // so fast-forward stays a faithful speed-up — handing actors one big 4× delta
+    // desyncs lead-aim/turret/bullet integration and makes turrets misfire.
+    // Sub-millisecond scaled deltas yield no sub-ticks (tick(0) is a no-op).
+    val manualTickSource = viewModel.manualTickSource
+    val simSpeed = rememberUpdatedState(state.simSpeedMultiplier)
+    LaunchedEffect(manualTickSource) {
+        var lastFrameNanos = -1L
+        while (isActive) {
+            withFrameNanos { now ->
+                if (lastFrameNanos >= 0L) {
+                    val deltaMs = (now - lastFrameNanos) / NANOS_PER_MILLI
+                    simTickDeltas(deltaMs, simSpeed.value).forEach { manualTickSource.tick(it) }
+                }
+                lastFrameNanos = now
+            }
+        }
+    }
+
     GameScreen(
-        state = viewModel.state.collectAsStateWithLifecycle().value,
+        state = state,
         eventHandler = viewModel,
     )
 }
+
+private const val NANOS_PER_MILLI = 1_000_000f
 
 @Composable
 private fun GameScreen(
@@ -103,15 +138,21 @@ private fun GameScreen(
             )
         }
 
-        // HUD: menu button (only when not paused and no result)
+        // HUD: time controls + menu button (only when not paused and no result).
+        // Time controls (Radar View Phase 1 / U6, R15) sit beside the menu icon.
         if (!state.isPaused && state.gameResult == null) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
                     .align(Alignment.TopStart)
                     .windowInsetsPadding(WindowInsets.statusBars)
                     .padding(16.dp)
             ) {
+                TimeControls(
+                    currentSpeed = state.simSpeedMultiplier,
+                    onSelectSpeed = { eventHandler.accept(GameIntent.SetSimSpeed(it)) },
+                )
                 LFIconButton(
                     drawable = LFRes.Drawable.ic_menu,
                     tint = MaterialTheme.colorScheme.inverseOnSurface
@@ -119,6 +160,18 @@ private fun GameScreen(
                     eventHandler.accept(GameIntent.OpenMenuClicked)
                 }
             }
+        }
+
+        // HUD: display-layers control, bottom-right (Radar View Phase 1 / U4, R8).
+        if (!state.isPaused && state.gameResult == null) {
+            DisplayLayersControl(
+                rangeRingsVisible = state.showRangeRings,
+                onToggleRangeRings = { eventHandler.accept(GameIntent.ToggleRangeRingsClicked) },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(16.dp),
+            )
         }
 
         // Pause menu overlay
@@ -155,6 +208,7 @@ private fun GameScreen(
                 title = when (state.gameResult) {
                     GameResult.VICTORY -> stringResource(LFRes.String.game_victory)
                     GameResult.DEFEAT -> stringResource(LFRes.String.game_defeat)
+                    GameResult.NO_DECISION -> stringResource(LFRes.String.game_no_decision)
                 },
             ) {
                 Button(

@@ -2,10 +2,7 @@ package jez.lastfleetprotocol.prototype.components.game.actors
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Fill
-import androidx.compose.ui.graphics.drawscope.Stroke
 import com.pandulapeter.kubriko.Kubriko
 import com.pandulapeter.kubriko.actor.Actor
 import com.pandulapeter.kubriko.actor.body.BoxBody
@@ -21,6 +18,8 @@ import com.pandulapeter.kubriko.types.SceneSize
 import jez.lastfleetprotocol.prototype.components.game.ai.AIModule
 import jez.lastfleetprotocol.prototype.components.game.navigation.ShipNavigator
 import jez.lastfleetprotocol.prototype.components.game.physics.ShipPhysics
+import jez.lastfleetprotocol.prototype.components.game.render.literal.NoOpShipRenderer
+import jez.lastfleetprotocol.prototype.components.game.render.literal.ShipRenderer
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
 import jez.lastfleetprotocol.prototype.components.gamecore.data.TurretConfig
 import kotlin.math.max
@@ -87,12 +86,22 @@ class Ship(
     private lateinit var viewportManager: ViewportManager
     private lateinit var actorManager: ActorManager
 
-    /** Hull colliders — one per hull piece. Created at construction, added as child actors. */
+    /**
+     * Hull colliders — one per hull piece. Created at construction, added as child
+     * actors. The collision shape is the simple class rectangle ([hullBoundsForClass]),
+     * not the literal keel polygon, which read far too large on the radar plot
+     * (Phase 1 checkpoint). The bundled fleet is keel-only, so each ship has one
+     * collider; per-hull bounds for multi-hull ships are a Phase 3 concern.
+     */
+    private val classCollisionVertices: List<SceneOffset> =
+        hullBoundsForClass(spec.shipClass).rectangleVertices()
+
     internal val hullColliders: List<HullCollider> = spec.hulls.map { hull ->
         HullCollider(
             parentShip = this,
             hullDefinition = hull,
             initialPosition = initialPosition,
+            collisionVertices = classCollisionVertices,
         )
     }
 
@@ -229,29 +238,29 @@ class Ship(
         SceneSize((maxX - minX).sceneUnit, (maxY - minY).sceneUnit)
     }
 
+    /** Hull class taxonomy (fighter/frigate/cruiser/…), surfaced for radar icon dispatch (R5). */
+    val shipClass: String get() = spec.shipClass
+
+    /**
+     * Renderer seam (Radar View Phase 1 / Unit 1). Unit 3 swapped the parked literal
+     * hull prototype ([LiteralShipRenderer]) for [NoOpShipRenderer]: ships no longer
+     * draw a literal hull; the screen-space `RadarOverlay` is the game view. The
+     * literal renderer stays as parked reference code behind this seam.
+     */
+    private val renderer: ShipRenderer = NoOpShipRenderer
+
     override fun DrawScope.draw() {
-        // Minimum-viable drift visual: desaturate (halve alpha on both stroke and fill)
-        // while the ship is drifting under `LiftFailed`. Satisfies the brainstorm's
-        // "visibly drift before despawning" success criterion without particle effects.
-        // Richer drift visuals (smoke trail, heading fade, turret slouch) stay deferred.
-        val alphaScale = if (lifecycle is ShipLifecycle.LiftFailed) 0.5f else 1f
-        val fillColor = teamFillColor.copy(alpha = teamFillColor.alpha * alphaScale)
-        val strokeColor = teamStrokeColor.copy(alpha = teamStrokeColor.alpha * alphaScale)
-
-        for (verts in hullLocalVertices) {
-            if (verts.size < 3) continue
-
-            val path = Path()
-            for (i in verts.indices) {
-                if (i == 0) path.moveTo(verts[i].x, verts[i].y)
-                else path.lineTo(verts[i].x, verts[i].y)
-            }
-            path.close()
-
-            drawPath(path, fillColor, style = Fill)
-            drawPath(path, strokeColor, style = Stroke(width = 2f))
+        // All hull presentation (including the LiftFailed drift desaturation) lives
+        // behind the renderer seam, so the bound NoOpShipRenderer costs nothing per
+        // frame. Drift visibility on the radar itself is a U5 concern (statusDisabled).
+        with(renderer) {
+            drawShip(
+                hullLocalVertices = hullLocalVertices,
+                fillColor = teamFillColor,
+                strokeColor = teamStrokeColor,
+                isDrifting = lifecycle is ShipLifecycle.LiftFailed,
+            )
         }
-        // Heading indicator (nose marker) is a separate child actor — see HeadingIndicator
     }
 
     override fun onAdded(kubriko: Kubriko) {

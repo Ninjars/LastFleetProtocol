@@ -1,4 +1,4 @@
-package jez.lastfleetprotocol.prototype.components.shared.usecases
+package jez.lastfleetprotocol.prototype.components.game.usecases
 
 import com.pandulapeter.kubriko.actor.Actor
 import com.pandulapeter.kubriko.manager.ActorManager

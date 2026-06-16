@@ -6,12 +6,17 @@
 
     <string name="desc_toggle_music">Toggle music</string>
     <string name="desc_toggle_sound_effects">Toggle sound effects</string>
+    <string name="desc_toggle_range_rings">Toggle range rings</string>
 
     <string name="title_splash">Last Fleet Protocol</string>
 
     <string name="game_paused">Paused</string>
     <string name="game_victory">Victory!</string>
     <string name="game_defeat">Defeat</string>
+    <string name="game_no_decision">No Decision</string>
+    <string name="game_speed_half">0.5×</string>
+    <string name="game_speed_normal">1×</string>
+    <string name="game_speed_fast">4×</string>
     <string name="button_resume">Resume</string>
     <string name="button_restart">Restart</string>
     <string name="button_exit">Exit</string>

@@ -14,6 +14,8 @@ Defined in `settings.gradle.kts`:
 - `:features:splash:api`, `:features:splash:impl`
 - `:features:landing:api`, `:features:landing:impl`
 - `:features:game:api`, `:features:game:impl`
+- `:features:ship-builder:api`, `:features:ship-builder:impl`
+- `:features:scenario-builder:api`, `:features:scenario-builder:impl`
 
 ## Dependency Direction Rules
 
@@ -35,6 +37,12 @@ Defined in `settings.gradle.kts`:
 - Some dependency edges are pragmatic rather than ideal (for example, there are places where `api`/
   `impl` layering is not strict).
 - `:feature:game` currently contains logic that should be in `:components:game-core`.
+- **Known game-core api/impl boundary smell (documented, not fixed):** the
+  `:components:game-core:api` module contains executable code and a mutable
+  `PendingScenario` singleton — an `api` module holding mutable state plus logic,
+  which inverts the contract-only intent of an `api` module. This is a recognised
+  boundary smell. No action is scheduled now; it is recorded here so future work
+  does not mistake it for an accident.
 
 When working on ordinary feature tasks, preserve existing behavior and module wiring unless the task
 explicitly requests architecture refactoring.

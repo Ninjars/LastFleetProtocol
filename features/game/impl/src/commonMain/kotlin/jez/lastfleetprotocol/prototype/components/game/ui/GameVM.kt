@@ -2,6 +2,7 @@ package jez.lastfleetprotocol.prototype.components.game.ui
 
 import androidx.lifecycle.viewModelScope
 import com.pandulapeter.kubriko.Kubriko
+import com.pandulapeter.kubriko.helpers.ManualTickSource
 import com.pandulapeter.kubriko.manager.ViewportManager
 import com.pandulapeter.kubriko.pointerInput.PointerInputManager
 import jez.lastfleetprotocol.prototype.components.game.GameStateHolder
@@ -24,6 +25,12 @@ sealed interface GameIntent {
     data object RestartClicked : GameIntent
     data object ResumeClicked : GameIntent
     data object ExitClicked : GameIntent
+
+    /** Display-layers control (Radar View Phase 1 / U4, R8): flip the range-ring layer. */
+    data object ToggleRangeRingsClicked : GameIntent
+
+    /** Time controls (Radar View Phase 1 / U6, R15): set the sim-rate multiplier. */
+    data class SetSimSpeed(val multiplier: Float) : GameIntent
 }
 
 data class GameState(
@@ -38,6 +45,18 @@ data class GameState(
      * false on Android and packaged Desktop builds.
      */
     val canShowDebugOverlay: Boolean = false,
+    /**
+     * Radar View Phase 1 / U4 (R8): whether the radar draws turret-range rings.
+     * Mirrors `GameStateManager.showRangeRings` — the manager owns the value
+     * because the `RadarOverlay` it spawns reads it directly.
+     */
+    val showRangeRings: Boolean = true,
+    /**
+     * Radar View Phase 1 / U6 (R15): current sim-rate multiplier. Read by the
+     * GameScreen frame loop to scale the per-frame delta fed to the manual tick
+     * source; the time-control chips highlight the active value.
+     */
+    val simSpeedMultiplier: Float = 1f,
 )
 
 sealed interface GameSideEffect {
@@ -52,6 +71,13 @@ class GameVM(
     private val viewportManager: ViewportManager,
     private val pointerInputManager: PointerInputManager,
     devToolsGate: DevToolsGate,
+    /**
+     * Manual tick source for the game Kubriko (U6, R15). Exposed so [GameScreen]
+     * can `start()` it and pump `tick(delta × multiplier)` from its frame loop —
+     * nothing else drives it (the engine viewport loop only auto-ticks a
+     * `ViewportFrameTickSource`).
+     */
+    val manualTickSource: ManualTickSource,
 ) : ViewModelContract<GameIntent, GameState, GameSideEffect>() {
 
     /**
@@ -71,11 +97,14 @@ class GameVM(
     private val canShowDebugOverlay: Boolean = devToolsGate.isAvailable
 
     private val _isPaused = MutableStateFlow(false)
+    private val _simSpeed = MutableStateFlow(1f)
 
     override val state: StateFlow<GameState> = combine(
-        gameStateManager.gameResult,
+        gameStateManager.displayedResult,
         _isPaused,
-    ) { result, paused ->
+        gameStateManager.showRangeRings,
+        _simSpeed,
+    ) { result, paused, showRangeRings, simSpeed ->
         GameState(
             kubriko = gameStateHolder.gameKubriko,
             viewportManager = viewportManager,
@@ -83,6 +112,8 @@ class GameVM(
             gameResult = result,
             isPaused = paused && result == null, // Don't show pause when game is over
             canShowDebugOverlay = canShowDebugOverlay,
+            showRangeRings = showRangeRings,
+            simSpeedMultiplier = simSpeed,
         )
     }.stateIn(
         viewModelScope,
@@ -113,6 +144,12 @@ class GameVM(
             }
 
             GameIntent.ExitClicked -> exit()
+
+            GameIntent.ToggleRangeRingsClicked -> gameStateManager.setRangeRingsVisible(
+                !gameStateManager.showRangeRings.value,
+            )
+
+            is GameIntent.SetSimSpeed -> _simSpeed.value = intent.multiplier
         }
     }
 
@@ -142,6 +179,17 @@ class GameVM(
     }
 
     init {
+        // Start the manual tick source synchronously here, during composition,
+        // BEFORE KubrikoViewport composes and before startScene runs (U6 fix).
+        // The engine's viewport loop auto-starts only a ViewportFrameTickSource, so
+        // a ManualTickSource is otherwise initialized only by the GameScreen frame
+        // loop — which runs *after* composition, too late: the viewport wires
+        // manager modifiers (e.g. PointerInputManager) during composition and they
+        // touch their Kubriko scope, which start() → initializeInternal() sets up.
+        // `state` is declared above this block, so its eager initial value has
+        // already constructed gameKubriko (wiring this tick source to the engine)
+        // by now; start() is idempotent and the frame loop then just pumps tick().
+        manualTickSource.start()
         viewModelScope.launch {
             initialSlots
                 ?.let { gameStateManager.startScene(it) }

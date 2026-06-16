@@ -15,17 +15,35 @@ import jez.lastfleetprotocol.prototype.components.game.actors.ShipLifecycle
 import jez.lastfleetprotocol.prototype.components.game.actors.ShipSpec
 import jez.lastfleetprotocol.prototype.components.game.ai.AIModule
 import jez.lastfleetprotocol.prototype.components.game.ai.BasicAI
+import jez.lastfleetprotocol.prototype.components.game.audio.BattleSoundPlayer
+import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
+import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.debug.DebugVisualiser
 import jez.lastfleetprotocol.prototype.components.game.input.InputController
+import jez.lastfleetprotocol.prototype.components.game.render.radar.RadarOverlay
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ShipConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.DemoScenarioPreset
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.SpawnSlotConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.DefaultShipDesignLoader
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.TurretGunLoader
+import jez.lastfleetprotocol.prototype.ui.theme.BattleTheme
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import me.tatarka.inject.annotations.Inject
+
+/**
+ * Spectator selection gate (Radar View Phase 1 / U6): a spawn slot is
+ * tap-selectable only when it is a human-controlled player ship. Every slot in a
+ * Phase 1 spectator battle is AI-driven, so none register for selection — taps
+ * issue no orders while the always-installed `InputController` still drives
+ * pan/zoom. Pure and top-level so it is unit-testable without a Kubriko harness.
+ */
+internal fun isSelectableSlot(slot: SpawnSlotConfig): Boolean =
+    slot.teamId == Ship.TEAM_PLAYER && !slot.withAI
 
 @Inject
 class GameStateManager(
@@ -34,9 +52,10 @@ class GameStateManager(
     private val viewportManager: ViewportManager,
     private val shipDesignLoader: DefaultShipDesignLoader,
     private val turretGunLoader: TurretGunLoader,
+    private val battleTheme: BattleTheme,
 ) : Manager(), Unique {
 
-    enum class GameResult { VICTORY, DEFEAT }
+    enum class GameResult { VICTORY, DEFEAT, NO_DECISION }
 
     private val playerShips = mutableListOf<Ship>()
     private val enemyShips = mutableListOf<Ship>()
@@ -44,10 +63,51 @@ class GameStateManager(
     val activePlayerShips: List<Ship> get() = playerShips
     val activeEnemyShips: List<Ship> get() = enemyShips
 
+    /**
+     * Detected result — set the instant a side is wiped out (or the stalemate
+     * timeout fires). Used internally for re-fire gating and the [onGameResult]
+     * callback; NOT what the UI shows. The viewer-facing overlay reads
+     * [displayedResult], which lags this by the settle window (U6).
+     */
     private val _gameResult = MutableStateFlow<GameResult?>(null)
     val gameResult: StateFlow<GameResult?> = _gameResult
 
+    /**
+     * Result surfaced to the UI (Radar View Phase 1 / U6, R14). Published only
+     * after [RESULT_SETTLE_MS] of wall-clock time has elapsed past detection, so
+     * the viewer sees the final salvo / last-ship drift before the overlay covers
+     * the plot. The sim keeps rendering during the window.
+     */
+    private val _displayedResult = MutableStateFlow<GameResult?>(null)
+    val displayedResult: StateFlow<GameResult?> = _displayedResult
+
+    private var settleJob: Job? = null
+
+    /**
+     * Accumulated *simulation* time since the current battle began, gated on
+     * `isRunning` so pause/settle frames don't count. Drives the no-decision
+     * timeout (U6). Because delta is accumulated post-multiplier, fast-forward
+     * reaches the verdict sooner in wall-clock while the sim-time threshold
+     * ([MAX_BATTLE_DURATION_MS]) stays fixed.
+     */
+    private var elapsedBattleMs: Long = 0L
+
     var onGameResult: ((GameResult) -> Unit)? = null
+
+    /**
+     * Display-layer toggle: turret-range rings on the radar plot (Radar View
+     * Phase 1 / U4, R8). Lives here — not in the VM — because [RadarOverlay] is
+     * created by this manager at scene start and reads the flow directly; the VM
+     * mirrors it into UI state and flips it via [setRangeRingsVisible] (the same
+     * shape as [gameResult]/[setPaused]). Deliberately scene-spanning: a restart
+     * keeps the dev's layer choice.
+     */
+    private val _showRangeRings = MutableStateFlow(true)
+    val showRangeRings: StateFlow<Boolean> = _showRangeRings
+
+    fun setRangeRingsVisible(visible: Boolean) {
+        _showRangeRings.value = visible
+    }
 
     /**
      * Most recently launched slot list. Updated on every `startScene` call;
@@ -84,6 +144,14 @@ class GameStateManager(
     suspend fun startScene(slots: List<SpawnSlotConfig>) {
         stateManager.updateIsRunning(true)
 
+        // Fresh result / stalemate-timeout state for the new scene (U6). Also
+        // clears any stale result left on this singleton manager from a previous
+        // match, so re-entering the game screen always starts clean.
+        settleJob?.cancel()
+        _gameResult.value = null
+        _displayedResult.value = null
+        elapsedBattleMs = 0L
+
         // Load designs and turret guns (cached after first load). Do NOT cache
         // [slots] in [lastLaunched] until the loader work succeeds — a throw
         // here would otherwise leave restartScene replaying a scene that
@@ -105,8 +173,12 @@ class GameStateManager(
                 evaluateSpawnGate(design, turretGuns)
             }
 
-        // Create input controller for player ships (pre-spawn so it's ready to
-        // register each new player ship as they land).
+        // Input controller is ALWAYS installed: it is the only pan/zoom
+        // implementation (addToCameraPosition / multiplyScaleFactor), so removing
+        // it would freeze the camera in exactly the spectator mode this phase
+        // evaluates. Spectator gating (U6) lives on the *selection* half instead —
+        // only human-controlled player ships are registered below, so an all-AI
+        // scene has nothing selectable and taps issue no orders.
         val inputController = InputController(selectableTeamId = Ship.TEAM_PLAYER)
         actorManager.add(inputController)
 
@@ -115,19 +187,27 @@ class GameStateManager(
         // scene setup.
         for (slot in slots) {
             when (val gate = gateResults.getValue(slot.designName)) {
-                is SpawnGateResult.Ready -> createShip(
-                    config = gate.config,
-                    position = slot.position,
-                    rotation = slot.rotationDegrees.deg.rad,
-                    teamId = slot.teamId,
-                    targetProvider = if (slot.teamId == Ship.TEAM_PLAYER) {
-                        { enemyShips }
-                    } else {
-                        { playerShips }
-                    },
-                    aiModules = if (slot.withAI) listOf(BasicAI()) else emptyList(),
-                    drawOrder = slot.drawOrder,
-                )
+                is SpawnGateResult.Ready -> {
+                    val ship = createShip(
+                        config = gate.config,
+                        position = slot.position,
+                        rotation = slot.rotationDegrees.deg.rad,
+                        teamId = slot.teamId,
+                        targetProvider = if (slot.teamId == Ship.TEAM_PLAYER) {
+                            { enemyShips }
+                        } else {
+                            { playerShips }
+                        },
+                        aiModules = if (slot.withAI) listOf(BasicAI()) else emptyList(),
+                        drawOrder = slot.drawOrder,
+                    )
+                    // Selection gating: register only human-controlled player ships.
+                    // AI-driven slots (all of them in a Phase 1 spectator battle)
+                    // are never selectable; pan/zoom is unaffected.
+                    if (isSelectableSlot(slot)) {
+                        inputController.registerShip(ship)
+                    }
+                }
 
                 is SpawnGateResult.ConversionFailed -> println(
                     "[combat] skipped slot '${slot.designName}': conversion failed — ${gate.reason}",
@@ -138,11 +218,6 @@ class GameStateManager(
                         "mass=${gate.totalMass}, lift=${gate.totalLift}",
                 )
             }
-        }
-
-        // Wire input controller with whatever player ships successfully spawned.
-        for (ship in playerShips) {
-            inputController.registerShip(ship)
         }
 
         // Cache lastLaunched as soon as the spawn loop is done (item B unit 2a
@@ -170,6 +245,17 @@ class GameStateManager(
         val debugVisualiser = DebugVisualiser()
         actorManager.add(debugVisualiser)
 
+        // Radar plot (Radar View Phase 1 / U3): screen-space overlay that paints the
+        // tactical field over all world rendering and draws ship icons + velocity
+        // vectors. Grabs ActorManager/ViewportManager in its own onAdded. Cleared with
+        // the scene via clearScene → actorManager.removeAll().
+        actorManager.add(RadarOverlay(battleTheme, showRangeRings))
+
+        // Sound-event bridge (Radar View Phase 1 / U7, R18): scene-scoped actor
+        // that subscribes BattleEvents → AudioManager, so combat code stays free of
+        // sound call sites. Cleared with the scene like RadarOverlay.
+        actorManager.add(BattleSoundPlayer())
+
         // Post-loop fallback: if either team ended up with zero spawned ships
         // (every slot on that team failed a gate), resolve the match immediately
         // so the game doesn't hang waiting for destruction events that can't fire.
@@ -181,9 +267,53 @@ class GameStateManager(
         }
         if (startupResult != null) {
             println("[combat] match resolved at startup: $startupResult (no opponents left to spawn)")
-            _gameResult.value = startupResult
             stateManager.updateIsRunning(false)
-            onGameResult?.invoke(startupResult)
+            // Degenerate (empty-field) result — show it immediately; there is no
+            // final exchange to settle on.
+            resolveResult(startupResult, settleBeforeDisplay = false)
+        }
+    }
+
+    /**
+     * No-decision detector (Radar View Phase 1 / U6, R14): if no side is wiped out
+     * within [MAX_BATTLE_DURATION_MS] of *sim* time, surface
+     * [GameResult.NO_DECISION] instead of letting a spectator battle hang silently.
+     * This is also the stalemate signal U8's retune candidates need. Gated on an
+     * unresolved result and `isRunning`, so pause and the settle window don't age
+     * the clock.
+     */
+    override fun onUpdate(deltaTimeInMilliseconds: Int) {
+        if (_gameResult.value != null) return
+        if (!stateManager.isRunning.value) return
+        elapsedBattleMs += deltaTimeInMilliseconds
+        if (elapsedBattleMs >= MAX_BATTLE_DURATION_MS) {
+            println("[combat] no decision within ${MAX_BATTLE_DURATION_MS}ms of sim time — declaring stalemate")
+            resolveResult(GameResult.NO_DECISION, settleBeforeDisplay = true)
+        }
+    }
+
+    /**
+     * Publish [result]. Detection ([_gameResult]) and the [onGameResult] callback
+     * fire immediately so re-fire gating and victory bookkeeping are unaffected;
+     * the viewer-facing [_displayedResult] is held back by [RESULT_SETTLE_MS] when
+     * [settleBeforeDisplay] is set (U6 settle window). First result wins — repeat
+     * calls are ignored.
+     */
+    private fun resolveResult(result: GameResult, settleBeforeDisplay: Boolean) {
+        if (_gameResult.value != null) return
+        _gameResult.value = result
+        onGameResult?.invoke(result)
+        settleJob?.cancel()
+        // `scope` is only available once the manager is attached to a live Kubriko
+        // instance; without it (unit tests) there is no running sim to watch during
+        // a settle window, so publish immediately.
+        if (settleBeforeDisplay && isInitialized.value) {
+            settleJob = scope.launch {
+                delay(RESULT_SETTLE_MS)
+                _displayedResult.value = result
+            }
+        } else {
+            _displayedResult.value = result
         }
     }
 
@@ -251,8 +381,10 @@ class GameStateManager(
                 else -> null
             }
             if (result != null) {
-                _gameResult.value = result
-                onGameResult?.invoke(result)
+                // Settle before showing the overlay so the viewer sees the final
+                // exchange / last-ship drift (U6). The sim is intentionally NOT
+                // paused here (see KDoc above), so drift continues during the window.
+                resolveResult(result, settleBeforeDisplay = true)
             }
         }
 
@@ -263,6 +395,22 @@ class GameStateManager(
                 Ship.TEAM_PLAYER -> playerShips.remove(ship)
                 Ship.TEAM_ENEMY -> enemyShips.remove(ship)
             }
+
+            // ShipLost battle event (Radar View Phase 1 / U5, R10) — emitted from
+            // INSIDE this existing single-subscriber hook (the plan's anti-clobber
+            // decision), after the victory bookkeeping above so a throwing event
+            // consumer (already isolated inside BattleEvents.emit) can never starve
+            // the match tally. Fires at terminal Destroyed — the moment the icon
+            // leaves the plot — not at LiftFailed entry, which is a status change
+            // the radar shows via statusDisabled decoration (R11).
+            BattleEvents.emit(
+                ImpactEvent.ShipLost(
+                    position = ship.body.position,
+                    teamId = ship.teamId,
+                    shipClass = ship.shipClass,
+                    cause = newState.cause,
+                ),
+            )
         }
     }
 
@@ -299,9 +447,20 @@ class GameStateManager(
      * so a result → clear → restart cycle still replays the right slots.
      */
     fun clearScene() {
+        // Scene-scoped event lifecycle backstop (U5): subscribers normally detach
+        // in their actor's onRemoved (triggered by removeAll below), but resetting
+        // the emission point guarantees a result → restart cycle can never
+        // accumulate stale subscribers even if a consumer's cleanup misses.
+        // Reset FIRST so nothing dispatched during actor teardown can reach a
+        // consumer that is itself being torn down.
+        BattleEvents.reset()
         actorManager.removeAll()
         playerShips.clear()
         enemyShips.clear()
+        // Cancel any pending settle so a result→exit cycle can't surface a stale
+        // overlay after the scene is gone (U6). startScene re-zeroes the rest.
+        settleJob?.cancel()
+        _displayedResult.value = null
     }
 
     /**
@@ -329,5 +488,19 @@ class GameStateManager(
          * `ViewportManager` level (see `AppComponent.ViewportManager`).
          */
         const val INITIAL_SCALE_FACTOR = 0.5f
+
+        /**
+         * Wall-clock delay between result detection and surfacing the result
+         * overlay (U6 settle window). Long enough to register the final explosion
+         * / last-ship drift; short enough not to feel like a hang.
+         */
+        const val RESULT_SETTLE_MS = 2500L
+
+        /**
+         * Sim-time cutoff after which an undecided battle is declared a stalemate
+         * (U6 no-decision detector). Sits beyond the ~3–8 min decisive-battle band
+         * U8 tunes toward, so progressing battles don't false-trip; configurable.
+         */
+        const val MAX_BATTLE_DURATION_MS = 10 * 60 * 1000L
     }
 }

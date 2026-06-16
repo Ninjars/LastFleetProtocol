@@ -214,6 +214,10 @@ class ShipDesignConverterTest {
         assertEquals(1, config.turretConfigs.size)
         assertTrue(config.movementConfig.forwardThrust > 0f)
         assertTrue(config.totalMass > 0f)
+        // Keel shipClass must reach ShipConfig — it defaults to "" on the config, so
+        // a dropped propagation line still compiles and silently falls back to the
+        // generic radar icon (R5).
+        assertEquals("fighter", config.shipClass)
     }
 
     @Test

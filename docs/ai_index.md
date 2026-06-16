@@ -26,8 +26,10 @@ Start here for AI-assisted development in this repository.
 
 ## Domain Design Docs
 
-- `docs/game_design.md` for game-level design constraints and interaction model.
-- `docs/ship.md` for ship mechanics and behavior details.
+- `docs/game_design.md` — the core design document (skirmish reframe, v2): vision, pillars,
+  design tensions, and the phased validation path. Authoritative over the docs below.
+- `docs/ship.md` for ship mechanics and behavior details (contains some v1-era material;
+  see `docs/game_design.md` §7 for what is kept/parked).
 - `docs/weapons.md` for weapon systems and balancing context.
 
 ## Suggested Agent Read Order

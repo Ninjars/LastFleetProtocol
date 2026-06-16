@@ -2,6 +2,8 @@ package jez.lastfleetprotocol.prototype.di
 
 import com.pandulapeter.kubriko.Kubriko
 import com.pandulapeter.kubriko.collision.CollisionManager
+import com.pandulapeter.kubriko.helpers.ManualTickSource
+import com.pandulapeter.kubriko.helpers.TickSource
 import com.pandulapeter.kubriko.audioPlayback.MusicManager
 import com.pandulapeter.kubriko.audioPlayback.SoundManager
 import com.pandulapeter.kubriko.manager.ActorManager
@@ -15,6 +17,7 @@ import jez.lastfleetprotocol.prototype.components.game.managers.AudioManager
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager
 import jez.lastfleetprotocol.prototype.components.game.managers.LoadingManager
 import jez.lastfleetprotocol.prototype.components.game.managers.UiManager
+import jez.lastfleetprotocol.prototype.components.game.render.radar.DefaultBattleTheme
 import jez.lastfleetprotocol.prototype.components.game.GameScreenEntry
 import jez.lastfleetprotocol.prototype.components.game.ui.GameScreen
 import jez.lastfleetprotocol.prototype.components.gamecore.GameLoadingStatus
@@ -45,6 +48,7 @@ import jez.lastfleetprotocol.prototype.components.splashscreen.ui.SplashScreen
 import jez.lastfleetprotocol.prototype.di.DependencyName.KUBRIKO_BACKGROUND
 import jez.lastfleetprotocol.prototype.di.DependencyName.KUBRIKO_GAME
 import jez.lastfleetprotocol.prototype.ui.navigation.LFNavHost
+import jez.lastfleetprotocol.prototype.ui.theme.BattleTheme
 import jez.lastfleetprotocol.prototype.utils.Constants
 import jez.lastfleetprotocol.prototype.utils.export.BundleIndex
 import jez.lastfleetprotocol.prototype.utils.export.DevToolsGate
@@ -131,6 +135,14 @@ abstract class AppComponent(
     @Singleton
     @Provides
     protected fun turretGunLoader(): TurretGunLoader = TurretGunLoader()
+
+    /**
+     * Radar colour + stroke tokens (R3). Bound to [DefaultBattleTheme]; swapping
+     * this binding re-skins the entire radar plot with no draw-code change.
+     */
+    @Singleton
+    @Provides
+    protected fun battleTheme(): BattleTheme = DefaultBattleTheme
 
     @Provides
     protected fun gameSessionState(gameStateHolder: GameStateHolder): GameSessionState = gameStateHolder
@@ -241,6 +253,30 @@ abstract class AppComponent(
         instanceNameForLogging = Constants.GAME_LOG_TAG,
     )
 
+    /**
+     * Manual tick source for [KUBRIKO_GAME] (Radar View Phase 1 / U6, R15).
+     *
+     * The game instance is deliberately NOT driven by Kubriko's viewport frame
+     * loop — `InternalViewport` only auto-ticks a `ViewportFrameTickSource`, so a
+     * [ManualTickSource] is inert until something pumps it. `GameScreen` calls
+     * [ManualTickSource.tick] every frame with a delta scaled by the time-control
+     * multiplier, making sim-rate (0.5×/1×/4×) a per-frame delta scale with zero
+     * per-actor changes. Pause stays orthogonal — it gates actor updates via
+     * `StateManager.isRunning`, so ticking continues through pause and the plot
+     * keeps rendering (frozen) instead of going black.
+     *
+     * Singleton so the provider, the game [Kubriko], and the `GameVM` that drives
+     * it all share one instance. The shared `@Singleton` managers below are safe
+     * across both Kubriko instances under different tick regimes: `Manager`
+     * initialization is idempotent (binds its scope once, to whichever instance
+     * inits first — the always-mounted background), and the background instance
+     * already double-ticks them today, so swapping the game side to a manual tick
+     * changes only the game-side cadence, not the sharing contract.
+     */
+    @Singleton
+    @Provides
+    protected fun manualTickSource(): ManualTickSource = TickSource.manual()
+
     @Singleton
     @Provides
     protected fun gameKubriko(
@@ -257,6 +293,7 @@ abstract class AppComponent(
         gameStateManager: GameStateManager,
         viewportManager: ViewportManager,
         pointerInputManager: PointerInputManager,
+        manualTickSource: ManualTickSource,
     ): @Named(KUBRIKO_GAME) Kubriko = Kubriko.newInstance(
         stateManager,
         persistenceManager,
@@ -271,6 +308,7 @@ abstract class AppComponent(
         gameStateManager,
         viewportManager,
         pointerInputManager,
+        tickSource = manualTickSource,
         isLoggingEnabled = enableLogging,
         instanceNameForLogging = Constants.GAME_LOG_TAG,
     )

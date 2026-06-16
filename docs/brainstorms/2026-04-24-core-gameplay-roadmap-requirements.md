@@ -6,6 +6,12 @@ topic: core-gameplay-roadmap
 
 # Core Gameplay Roadmap — Toward a Game-Feel Focus
 
+> **SUPERSEDED (2026-06-12).** This roadmap is historical context only. Items A–D shipped;
+> items E/F/G as specified here were superseded by the skirmish reframe in
+> `docs/game_design.md` (v2), which re-derives the remaining work as feel-first validation
+> phases. Do not inherit sequencing or CCDs from this document without checking
+> `docs/game_design.md` first.
+
 ## Problem Frame
 
 The prototype has shipped the combat vertical slice, ship builder (Phases 0–3), and atmospheric movement (Slice A + B). What's in the repo today is playable — two teams spawn, shoot, drift, and resolve — but it's still an early slugging match: uniform battlefields, shallow projectile interaction, ad-hoc ship authoring, and no dev harness for iterating on scenarios.

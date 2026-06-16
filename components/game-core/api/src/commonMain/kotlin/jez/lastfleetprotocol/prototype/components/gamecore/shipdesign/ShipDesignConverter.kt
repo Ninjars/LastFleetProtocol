@@ -335,6 +335,7 @@ fun convertShipDesign(
             movementConfig = movementConfig,
             internalSystems = internalSystems,
             turretConfigs = turretConfigs,
+            shipClass = keelAttrs.shipClass,
         )
     )
 }
