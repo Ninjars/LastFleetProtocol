@@ -823,7 +823,7 @@ desktop; re-ordering mid-manoeuvre works with no commit-lock; the grammar is tou
 
 ---
 
-- [ ] **Unit 8: Radar command layer — squadron/order legibility**
+- [x] **Unit 8: Radar command layer — squadron/order legibility**
 
 **Goal:** Render the command layer into the Phase 1 radar view: squadron selection, current order +
 posture, movement intents, and the **idle-vs-hold** distinction — readable without selecting (R17).

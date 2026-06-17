@@ -31,6 +31,7 @@ import jez.lastfleetprotocol.prototype.components.game.squadron.asSquadronMember
 import jez.lastfleetprotocol.prototype.components.game.ai.toCommand
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ShipConfig
+import jez.lastfleetprotocol.prototype.components.gamecore.data.effectiveRangeM
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.DemoScenarioPreset
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.SpawnSlotConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.DefaultShipDesignLoader
@@ -280,6 +281,231 @@ private fun jez.lastfleetprotocol.prototype.components.game.squadron.SquadronMem
     }
 }
 
+/**
+ * The per-ship spawn-time stats the battle-start computation (Unit 9, R18) reads off a fleet's
+ * [ShipConfig]s — derived purely so the separation + cruising-velocity maths is unit-testable
+ * without a Kubriko harness or live [Ship]s.
+ *
+ * @param teamId the admiral side ([Ship.TEAM_PLAYER] / [Ship.TEAM_ENEMY]).
+ * @param maxTurretRangeM the ship's longest turret effective range in metres (0f if unarmed).
+ * @param maxForwardSpeedM the ship's terminal forward speed in m/s under the quadratic-drag model
+ *   (`sqrt(forwardThrust / forwardDragCoeff)`; `Float.MAX_VALUE` when drag is unconfigured —
+ *   frictionless designs have no terminal cap).
+ */
+internal data class FleetShipStats(
+    val teamId: String,
+    val maxTurretRangeM: Float,
+    val maxForwardSpeedM: Float,
+)
+
+/**
+ * The computed opening geometry for a battle (Unit 9, R18). [separationM] is the centroid-to-centroid
+ * gap the two fleets are translated to along their facing axis; [cruisingSpeedM] is the uniform
+ * closing speed every ship is launched at (each ship still clamps this to its own terminal speed at
+ * spawn — see [clampedCruisingVelocity]).
+ */
+internal data class BattleStartPlan(
+    val separationM: Float,
+    val cruisingSpeedM: Float,
+)
+
+/**
+ * Terminal forward speed (m/s) under the quadratic-drag model — the single source of truth shared
+ * with `ShipStatsCore`/`ShipMotionModel` (`v_t = sqrt(thrust / dragCoeff)`). A velocity above this
+ * just decays (institutional learnings: don't launch a ship faster than drag can sustain), so it is
+ * the clamp ceiling for the opening cruise. Frictionless designs (drag ≤ 0) have no cap.
+ */
+internal fun terminalForwardSpeedM(forwardThrust: Float, forwardDragCoeff: Float): Float =
+    if (forwardDragCoeff <= 0f) Float.MAX_VALUE
+    else if (forwardThrust <= 0f) 0f
+    else kotlin.math.sqrt(forwardThrust / forwardDragCoeff)
+
+/**
+ * Derive the spawn-time [FleetShipStats] for one slot's [ShipConfig] — purely, from authored config,
+ * so the battle-start plan can be computed *before* any [Ship] is constructed. Max turret range comes
+ * from the longest-range gun's `effectiveRangeM()`; max forward speed is the terminal forward speed.
+ */
+internal fun fleetShipStatsFor(teamId: String, config: ShipConfig): FleetShipStats {
+    val maxRange = config.turretConfigs
+        .maxOfOrNull { it.gunData.projectileStats.effectiveRangeM() } ?: 0f
+    return FleetShipStats(
+        teamId = teamId,
+        maxTurretRangeM = maxRange,
+        maxForwardSpeedM = terminalForwardSpeedM(
+            config.movementConfig.forwardThrust,
+            config.movementConfig.forwardDragCoeff,
+        ),
+    )
+}
+
+/**
+ * Compute the opening battle geometry (Unit 9, R18) purely from the assembled fleet's per-ship stats:
+ *
+ * - **Separation** scales with the *longest* turret effective range across the whole fleet plus a
+ *   padding margin ([SEPARATION_PADDING_M]) — a longer-range fleet opens at a wider gap, leaving a
+ *   pre-contact window to issue opening orders. Floored at [MIN_SEPARATION_M] so an all-unarmed (or
+ *   empty) fleet still spawns at a sane, non-degenerate distance.
+ * - **Cruising speed** is [CRUISING_SPEED_FRACTION] of the *slowest* ship's terminal forward speed,
+ *   so the whole fleet can hold formation closing at a believable cruise rather than starting from a
+ *   dead stop (and the slowest hull is not asked for a speed it can never reach). A frictionless
+ *   slowest ship (no terminal cap) falls back to [FALLBACK_CRUISING_SPEED_M] so the result is finite.
+ *
+ * Pure / deterministic (no random, no wall-clock) and harness-free so all four Unit 9 scenarios are
+ * plain unit tests. An empty fleet yields the floor separation and zero cruise.
+ */
+internal fun computeBattleStartPlan(fleet: List<FleetShipStats>): BattleStartPlan {
+    if (fleet.isEmpty()) return BattleStartPlan(MIN_SEPARATION_M, 0f)
+
+    val longestRange = fleet.maxOf { it.maxTurretRangeM }
+    val separation = (longestRange + SEPARATION_PADDING_M).coerceAtLeast(MIN_SEPARATION_M)
+
+    // Slowest *finite* terminal speed binds the fleet cruise; ignore frictionless (MAX_VALUE) hulls
+    // so one drag-free design can't make the fleet "infinitely slow" by being excluded — but if EVERY
+    // ship is frictionless, fall back to a fixed cruise rather than a runaway MAX_VALUE.
+    val finiteSpeeds = fleet.map { it.maxForwardSpeedM }.filter { it != Float.MAX_VALUE }
+    val slowestMaxSpeed = finiteSpeeds.minOrNull() ?: FALLBACK_CRUISING_SPEED_M
+    val cruisingSpeed = (slowestMaxSpeed * CRUISING_SPEED_FRACTION).coerceAtLeast(0f)
+
+    return BattleStartPlan(separationM = separation, cruisingSpeedM = cruisingSpeed)
+}
+
+/**
+ * The opening cruising velocity for a single ship (Unit 9, R18): the fleet's planned [cruisingSpeedM]
+ * directed along [closingDirection] (a unit vector toward the enemy centroid), **clamped to this
+ * ship's own [terminalForwardSpeedM]** so a plan above terminal can never produce a runaway start —
+ * a velocity above terminal would only decay under drag anyway (learnings). [closingDirection] is
+ * already normalised by the caller; a zero direction (coincident centroids — degenerate) yields a
+ * zero velocity.
+ */
+internal fun clampedCruisingVelocity(
+    cruisingSpeedM: Float,
+    shipTerminalSpeedM: Float,
+    closingDirX: Float,
+    closingDirY: Float,
+): SceneOffset {
+    val speed = cruisingSpeedM.coerceAtMost(shipTerminalSpeedM).coerceAtLeast(0f)
+    if (speed <= 0f) return SceneOffset.Zero
+    return SceneOffset((closingDirX * speed).sceneUnit, (closingDirY * speed).sceneUnit)
+}
+
+/**
+ * How each side is repositioned + launched for the opening cruise (Unit 9, R18). The authored slot
+ * positions define each fleet's *formation shape* and its centroid; this carries the per-team rigid
+ * translation that slides that whole formation along the closing axis to the planned separation
+ * (shape preserved — only the team centroid moves), plus the unit closing direction the team's ships
+ * cruise along.
+ *
+ * @param shiftX/@param shiftY rigid per-ship translation (m) added to every authored position on the team.
+ * @param closingDirX/@param closingDirY unit vector from this team toward the enemy centroid.
+ */
+internal data class TeamSpawnTransform(
+    val shiftX: Float,
+    val shiftY: Float,
+    val closingDirX: Float,
+    val closingDirY: Float,
+)
+
+/**
+ * Compute the per-team rigid translation + closing direction that realises [separationM] between the
+ * two fleets (Unit 9, R18) **without touching the authored formation shape** — the least-invasive fit
+ * to the existing absolute-position model (slots carry authored positions; we only translate each
+ * team along the axis between the two authored centroids).
+ *
+ * Both centroids are pulled onto the line through them, symmetric about their shared midpoint, exactly
+ * [separationM] apart. If the two authored centroids coincide (degenerate — no axis to separate
+ * along) we fall back to the world +X axis so the fleets still face off along a stable direction.
+ *
+ * @return `(playerTransform, enemyTransform)`.
+ */
+internal fun computeTeamSpawnTransforms(
+    playerCentroidX: Float,
+    playerCentroidY: Float,
+    enemyCentroidX: Float,
+    enemyCentroidY: Float,
+    separationM: Float,
+): Pair<TeamSpawnTransform, TeamSpawnTransform> {
+    val midX = (playerCentroidX + enemyCentroidX) * 0.5f
+    val midY = (playerCentroidY + enemyCentroidY) * 0.5f
+
+    val axisX = enemyCentroidX - playerCentroidX
+    val axisY = enemyCentroidY - playerCentroidY
+    val axisLen = kotlin.math.sqrt(axisX * axisX + axisY * axisY)
+
+    // Unit axis pointing player→enemy; fall back to +X when the centroids coincide.
+    val (ux, uy) = if (axisLen > 1e-3f) (axisX / axisLen) to (axisY / axisLen) else 1f to 0f
+
+    val half = separationM * 0.5f
+    // Target centroids: player at mid - half·u, enemy at mid + half·u.
+    val playerTargetX = midX - ux * half
+    val playerTargetY = midY - uy * half
+    val enemyTargetX = midX + ux * half
+    val enemyTargetY = midY + uy * half
+
+    val player = TeamSpawnTransform(
+        shiftX = playerTargetX - playerCentroidX,
+        shiftY = playerTargetY - playerCentroidY,
+        closingDirX = ux,
+        closingDirY = uy,
+    )
+    val enemy = TeamSpawnTransform(
+        shiftX = enemyTargetX - enemyCentroidX,
+        shiftY = enemyTargetY - enemyCentroidY,
+        closingDirX = -ux,
+        closingDirY = -uy,
+    )
+    return player to enemy
+}
+
+/** Mean of the X/Y of every offset in the list, or `(0,0)` for an empty list. */
+internal fun List<SceneOffset>.meanXY(): Pair<Float, Float> {
+    if (isEmpty()) return 0f to 0f
+    var sx = 0f
+    var sy = 0f
+    for (o in this) {
+        sx += o.x.raw
+        sy += o.y.raw
+    }
+    val n = size.toFloat()
+    return (sx / n) to (sy / n)
+}
+
+/**
+ * Tunable battle-start constants (Unit 9, R18). Deferred-to-implementation by the plan; these are
+ * sensible placeholders and the final values are a U10/playtest tuning concern.
+ */
+internal object BattleStart {
+    /**
+     * tunable — padding (m) added to the fleet's longest weapon range to set the opening
+     * centroid-to-centroid separation. Chosen so the fleets open meaningfully *beyond* every weapon's
+     * reach (an opening window with no fire exchanged) yet close to contact promptly once a squadron
+     * advances/commits. NOTE (U10): this interacts with held-squadron fire — a held squadron beyond
+     * all weapon ranges has nothing to fire at, so the opening "hold and fire" is empty until the
+     * fleets close; tune so at least the longest-range squadron can return fire near contact.
+     */
+    const val SEPARATION_PADDING_M = 800f
+
+    /** Floor separation (m) so an unarmed/empty fleet never spawns on top of itself. tunable. */
+    const val MIN_SEPARATION_M = 1500f
+
+    /**
+     * tunable — fraction of the *slowest* ship's terminal forward speed used as the fleet's opening
+     * cruise. Below 1.0 so even the slowest hull is closing comfortably under its own terminal, with
+     * thrust headroom to manoeuvre on the opening order.
+     */
+    const val CRUISING_SPEED_FRACTION = 0.5f
+
+    /**
+     * Fallback cruise speed (m/s) when no ship has a finite terminal speed (all frictionless designs).
+     * tunable; only reached by degenerate drag-free content.
+     */
+    const val FALLBACK_CRUISING_SPEED_M = 50f
+}
+
+private const val SEPARATION_PADDING_M = BattleStart.SEPARATION_PADDING_M
+private const val MIN_SEPARATION_M = BattleStart.MIN_SEPARATION_M
+private const val CRUISING_SPEED_FRACTION = BattleStart.CRUISING_SPEED_FRACTION
+private const val FALLBACK_CRUISING_SPEED_M = BattleStart.FALLBACK_CRUISING_SPEED_M
+
 @Inject
 class GameStateManager(
     private val stateManager: StateManager,
@@ -526,15 +752,58 @@ class GameStateManager(
         // stays pure/harness-free.
         val spawnedMembers = mutableListOf<SpawnedMember>()
 
+        // --- Smoother battle starts (Unit 9, R18) ---------------------------------------------
+        // Compute the opening geometry PURELY from the spawnable fleet (only slots whose gate is
+        // Ready contribute — an unflightworthy/missing design is not on the field). Separation scales
+        // with the fleet's longest weapon range + padding; the fleet launches at a fraction of its
+        // slowest ship's terminal forward speed, closing toward the enemy. This is a spawn-path SEAM,
+        // not a data-model change: nothing is serialized, and the slot positions stay authored — we
+        // only translate each side rigidly along the closing axis and hand createShip a velocity.
+        val spawnableSlots = slots.filter { gateResults.getValue(it.designName) is SpawnGateResult.Ready }
+        val fleetStats = spawnableSlots.map { slot ->
+            fleetShipStatsFor(slot.teamId, (gateResults.getValue(slot.designName) as SpawnGateResult.Ready).config)
+        }
+        val battlePlan = computeBattleStartPlan(fleetStats)
+        val (playerCx, playerCy) = spawnableSlots
+            .filter { it.teamId == Ship.TEAM_PLAYER }.map { it.position }.meanXY()
+        val (enemyCx, enemyCy) = spawnableSlots
+            .filter { it.teamId == Ship.TEAM_ENEMY }.map { it.position }.meanXY()
+        val (playerTransform, enemyTransform) = computeTeamSpawnTransforms(
+            playerCentroidX = playerCx,
+            playerCentroidY = playerCy,
+            enemyCentroidX = enemyCx,
+            enemyCentroidY = enemyCy,
+            separationM = battlePlan.separationM,
+        )
+
         // Spawn loop — one slot at a time. Unready gates log and skip, letting
         // every other slot proceed independently. No single failure aborts the
         // scene setup.
         for (slot in slots) {
             when (val gate = gateResults.getValue(slot.designName)) {
                 is SpawnGateResult.Ready -> {
+                    // Battle-start seam (Unit 9, R18): translate this slot rigidly along the closing
+                    // axis to the dynamic separation, and launch it at the clamped cruising velocity
+                    // toward the enemy. Per-ship terminal-speed clamp means a plan above this hull's
+                    // terminal never produces a runaway start (it would only decay under drag anyway).
+                    val transform = if (slot.teamId == Ship.TEAM_PLAYER) playerTransform else enemyTransform
+                    val spawnPosition = SceneOffset(
+                        (slot.position.x.raw + transform.shiftX).sceneUnit,
+                        (slot.position.y.raw + transform.shiftY).sceneUnit,
+                    )
+                    val shipTerminalSpeed = terminalForwardSpeedM(
+                        gate.config.movementConfig.forwardThrust,
+                        gate.config.movementConfig.forwardDragCoeff,
+                    )
+                    val initialVelocity = clampedCruisingVelocity(
+                        cruisingSpeedM = battlePlan.cruisingSpeedM,
+                        shipTerminalSpeedM = shipTerminalSpeed,
+                        closingDirX = transform.closingDirX,
+                        closingDirY = transform.closingDirY,
+                    )
                     val ship = createShip(
                         config = gate.config,
-                        position = slot.position,
+                        position = spawnPosition,
                         rotation = slot.rotationDegrees.deg.rad,
                         teamId = slot.teamId,
                         targetProvider = if (slot.teamId == Ship.TEAM_PLAYER) {
@@ -544,6 +813,7 @@ class GameStateManager(
                         },
                         aiModules = if (slot.withAI) listOf(BasicAI()) else emptyList(),
                         drawOrder = slot.drawOrder,
+                        initialVelocity = initialVelocity,
                     )
                     // Command registration (Unit 7): register every *grouped* ship with its
                     // squadron id so the InputController can resolve a tap → squadron. Player
@@ -750,6 +1020,7 @@ class GameStateManager(
         targetProvider: () -> List<Ship>,
         aiModules: List<AIModule>,
         drawOrder: Float,
+        initialVelocity: SceneOffset = SceneOffset.Zero,
     ): Ship {
         val spec = ShipSpec.fromConfig(config)
         val systems = ShipSystems(config.internalSystems)
@@ -757,6 +1028,7 @@ class GameStateManager(
         val ship = Ship(
             spec = spec,
             initialPosition = position,
+            initialVelocity = initialVelocity,
             initialRotation = rotation,
             teamId = teamId,
             targetProvider = targetProvider,
