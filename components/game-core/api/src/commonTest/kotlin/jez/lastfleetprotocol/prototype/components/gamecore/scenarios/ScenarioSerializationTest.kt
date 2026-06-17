@@ -45,7 +45,8 @@ class ScenarioSerializationTest {
     }
 
     @Test
-    fun currentVersionIsOne() {
-        assertEquals(1, Scenario.CURRENT_VERSION)
+    fun currentVersionIsTwo() {
+        // Bumped 1 → 2 in Phase 2: SpawnSlotConfig gained squadron grouping fields.
+        assertEquals(2, Scenario.CURRENT_VERSION)
     }
 }

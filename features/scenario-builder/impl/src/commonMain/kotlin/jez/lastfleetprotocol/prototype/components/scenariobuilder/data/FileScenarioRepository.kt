@@ -2,6 +2,7 @@ package jez.lastfleetprotocol.prototype.components.scenariobuilder.data
 
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Scenario
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.ScenarioRepository
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.requireSupportedVersion
 import jez.lastfleetprotocol.prototype.utils.deleteFile
 import jez.lastfleetprotocol.prototype.utils.listFiles
 import jez.lastfleetprotocol.prototype.utils.loadFile
@@ -44,11 +45,17 @@ class FileScenarioRepository : ScenarioRepository {
     override fun load(name: String): Scenario? {
         val fileName = sanitizeFilenameStem(name)
         val content = loadFile(SCENARIOS_DIRECTORY, "$fileName.json") ?: return null
-        return try {
+        val scenario = try {
             json.decodeFromString<Scenario>(content)
         } catch (e: Exception) {
-            null
+            // Malformed / undecodable JSON degrades to "not found" (precedent:
+            // FileShipDesignRepository null-on-decode-error).
+            return null
         }
+        // Version is rejected at the load boundary: a legacy formatVersion is a clear,
+        // loud failure (re-author required), NOT a silent null that would let the
+        // builder mis-parse a stale schema. Mirrors ShipDesign.requireSupportedVersion.
+        return scenario.requireSupportedVersion(source = "$fileName.json")
     }
 
     override fun listAll(): List<String> {

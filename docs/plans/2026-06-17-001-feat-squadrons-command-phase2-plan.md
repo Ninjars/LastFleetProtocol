@@ -442,7 +442,7 @@ flowchart LR
 
 ### Phase A — Foundation: model & data
 
-- [ ] **Unit 1: Squadron runtime model + order/posture/state types**
+- [x] **Unit 1: Squadron runtime model + order/posture/state types**
 
 **Goal:** Introduce the squadron as the unit of command and the sealed order/posture/commit state it
 carries — the vocabulary every other unit consumes.

@@ -21,6 +21,8 @@ import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.debug.DebugVisualiser
 import jez.lastfleetprotocol.prototype.components.game.input.InputController
 import jez.lastfleetprotocol.prototype.components.game.render.radar.RadarOverlay
+import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
+import jez.lastfleetprotocol.prototype.components.game.squadron.asSquadronMember
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ShipConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.DemoScenarioPreset
@@ -45,6 +47,86 @@ import me.tatarka.inject.annotations.Inject
 internal fun isSelectableSlot(slot: SpawnSlotConfig): Boolean =
     slot.teamId == Ship.TEAM_PLAYER && !slot.withAI
 
+/**
+ * One successfully-spawned ship paired with the grouping fields off its slot. The pure
+ * input to [groupIntoSquadrons] — keeps the grouping logic (Unit 2) testable without a
+ * live Kubriko harness or heavy `Ship` construction.
+ *
+ * @param squadronId stable squadron id from the slot, or `null`/blank ⇒ ungrouped.
+ * @param role squadron role label from the slot (falls back to the id when absent).
+ * @param teamId the admiral side (`Ship.TEAM_PLAYER` / `TEAM_ENEMY`).
+ * @param member the spawned ship adapted as a [jez.lastfleetprotocol.prototype.components.game.squadron.SquadronMember].
+ */
+internal data class SpawnedMember(
+    val squadronId: String?,
+    val role: String?,
+    val teamId: String,
+    val member: jez.lastfleetprotocol.prototype.components.game.squadron.SquadronMember,
+)
+
+/**
+ * Build runtime [Squadron]s from the successfully-spawned [members], split by admiral
+ * side. Pure (no Kubriko, no IO) so the grouping rules are unit-testable:
+ *
+ * - Membership is keyed by the stable `squadronId`; a `null`/blank id ⇒ ungrouped (the
+ *   member joins no squadron). An unknown/malformed grouping degrades to ungrouped
+ *   rather than crashing (Result-loop boundary, Pattern B).
+ * - A squadron with no spawned members is never created (an empty squadron is not a live
+ *   command squadron) — only ids that have ≥1 member appear.
+ * - Squadron and member order follow first-appearance for determinism; each member is
+ *   re-keyed under its squadron (`<squadronId>#<ordinal>`) so member identity is
+ *   independent of any global list index.
+ *
+ * @return `(playerSquadrons, enemySquadrons)`. Members on an unrecognised `teamId` are dropped.
+ */
+internal fun groupIntoSquadrons(members: List<SpawnedMember>): Pair<List<Squadron>, List<Squadron>> {
+    data class Build(val squadronId: String, val role: String, val teamId: String) {
+        val members = mutableListOf<jez.lastfleetprotocol.prototype.components.game.squadron.SquadronMember>()
+    }
+
+    val builds = LinkedHashMap<String, Build>()
+    for (spawned in members) {
+        val sid = spawned.squadronId
+        if (sid == null || sid.isBlank()) continue // ungrouped — joins no squadron.
+        val build = builds.getOrPut(sid) {
+            Build(squadronId = sid, role = spawned.role ?: sid, teamId = spawned.teamId)
+        }
+        build.members.add(spawned.member)
+    }
+
+    val player = mutableListOf<Squadron>()
+    val enemy = mutableListOf<Squadron>()
+    for (build in builds.values) {
+        if (build.members.isEmpty()) continue
+        val squadron = Squadron(
+            squadronId = build.squadronId,
+            role = build.role,
+            members = build.members.mapIndexed { index, m -> m.reKeyed("${build.squadronId}#$index") },
+        )
+        when (build.teamId) {
+            Ship.TEAM_PLAYER -> player.add(squadron)
+            Ship.TEAM_ENEMY -> enemy.add(squadron)
+            else -> println(
+                "[combat] squadron '${build.squadronId}' has unrecognised teamId " +
+                    "'${build.teamId}' — not assigned to an admiral side",
+            )
+        }
+    }
+    return player to enemy
+}
+
+/** Wrap a member under a new stable id (squadron-scoped), preserving live lifecycle/position. */
+private fun jez.lastfleetprotocol.prototype.components.game.squadron.SquadronMember.reKeyed(
+    newId: String,
+): jez.lastfleetprotocol.prototype.components.game.squadron.SquadronMember {
+    val delegate = this
+    return object : jez.lastfleetprotocol.prototype.components.game.squadron.SquadronMember {
+        override val id: String = newId
+        override val lifecycle get() = delegate.lifecycle
+        override val position get() = delegate.position
+    }
+}
+
 @Inject
 class GameStateManager(
     private val stateManager: StateManager,
@@ -62,6 +144,23 @@ class GameStateManager(
 
     val activePlayerShips: List<Ship> get() = playerShips
     val activeEnemyShips: List<Ship> get() = enemyShips
+
+    /**
+     * Runtime command squadrons built at spawn from the scenario grouping (Unit 2),
+     * split by admiral side. Membership is keyed by each slot's stable `squadronId`;
+     * only successfully-spawned ships become members, and a squadron with no spawned
+     * members is never created (an empty squadron is not a live command squadron).
+     *
+     * Held here for later units: the squadron tick (Unit 4), the player command
+     * surface (Unit 7), and RandomAdmiral over the enemy side (Unit 6). Cleared with
+     * the scene in [clearScene]. Ungrouped slots (`squadronId == null`) spawn but join
+     * no squadron.
+     */
+    private val playerSquadrons = mutableListOf<Squadron>()
+    private val enemySquadrons = mutableListOf<Squadron>()
+
+    val activePlayerSquadrons: List<Squadron> get() = playerSquadrons
+    val activeEnemySquadrons: List<Squadron> get() = enemySquadrons
 
     /**
      * Detected result — set the instant a side is wiped out (or the stalemate
@@ -182,6 +281,13 @@ class GameStateManager(
         val inputController = InputController(selectableTeamId = Ship.TEAM_PLAYER)
         actorManager.add(inputController)
 
+        // Accumulator for squadron grouping (Unit 2): one entry per successfully-spawned
+        // ship, paired with its slot's grouping fields. Folded into runtime Squadrons
+        // after the loop (groupIntoSquadrons) so an empty squadron (all members failed
+        // their gate) never produces a live command squadron, and the grouping logic
+        // stays pure/harness-free.
+        val spawnedMembers = mutableListOf<SpawnedMember>()
+
         // Spawn loop — one slot at a time. Unready gates log and skip, letting
         // every other slot proceed independently. No single failure aborts the
         // scene setup.
@@ -207,6 +313,19 @@ class GameStateManager(
                     if (isSelectableSlot(slot)) {
                         inputController.registerShip(ship)
                     }
+                    // Squadron membership (Unit 2): record the spawned ship paired with
+                    // its slot's grouping fields. A non-blank stable squadronId binds it
+                    // to a squadron; null/blank degrades to ungrouped in groupIntoSquadrons
+                    // (the ship still spawns) — never aborts the scene (Pattern B). The
+                    // member id is re-keyed per squadron during the fold.
+                    spawnedMembers.add(
+                        SpawnedMember(
+                            squadronId = slot.squadronId,
+                            role = slot.squadronRole,
+                            teamId = slot.teamId,
+                            member = ship.asSquadronMember(id = slot.squadronId ?: slot.designName),
+                        ),
+                    )
                 }
 
                 is SpawnGateResult.ConversionFailed -> println(
@@ -219,6 +338,13 @@ class GameStateManager(
                 )
             }
         }
+
+        // Build runtime Squadrons from successfully-spawned members only — empty
+        // squadrons never become live command squadrons. Each member is re-keyed under
+        // its squadron so identity survives independent of list index.
+        val (player, enemy) = groupIntoSquadrons(spawnedMembers)
+        playerSquadrons.addAll(player)
+        enemySquadrons.addAll(enemy)
 
         // Cache lastLaunched as soon as the spawn loop is done (item B unit 2a
         // pattern). Doing this BEFORE the camera setup means a hypothetical
@@ -457,6 +583,9 @@ class GameStateManager(
         actorManager.removeAll()
         playerShips.clear()
         enemyShips.clear()
+        // Runtime squadrons are rebuilt from scratch on the next startScene (Unit 2).
+        playerSquadrons.clear()
+        enemySquadrons.clear()
         // Cancel any pending settle so a result→exit cycle can't surface a stale
         // overlay after the scene is gone (U6). startScene re-zeroes the rest.
         settleJob?.cancel()

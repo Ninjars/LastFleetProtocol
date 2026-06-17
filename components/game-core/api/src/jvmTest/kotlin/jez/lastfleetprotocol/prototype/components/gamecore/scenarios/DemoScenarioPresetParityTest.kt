@@ -89,6 +89,42 @@ class DemoScenarioPresetParityTest {
     }
 
     @Test
+    fun squadronGrouping_isClassCoherentAndTeamScoped() {
+        // Phase 2 (Unit 2): four class-coherent squadrons per side, keyed by stable,
+        // team-scoped ids so the two fleets never share a squadron id.
+        val perSideExpected = mapOf(
+            "top-wing" to "gunship wing",
+            "frigates" to "frigates",
+            "cruiser" to "cruiser",
+            "bottom-wing" to "gunship wing",
+        )
+
+        for (team in listOf("player", "enemy")) {
+            val side = DemoScenarioPreset.SLOTS.filter { it.teamId == team }
+            // Every slot is grouped (no ungrouped demo ships).
+            assertTrue(side.all { it.squadronId != null }, "all $team slots are grouped")
+            val byId = side.groupBy { it.squadronId!! }
+            assertEquals(
+                perSideExpected.keys.map { "$team-$it" }.toSet(),
+                byId.keys,
+                "$team has the four expected squadrons",
+            )
+            // Member counts: 3 + 3 light wings, 2 frigates, 1 cruiser.
+            assertEquals(3, byId.getValue("$team-top-wing").size)
+            assertEquals(3, byId.getValue("$team-bottom-wing").size)
+            assertEquals(2, byId.getValue("$team-frigates").size)
+            assertEquals(1, byId.getValue("$team-cruiser").size)
+            // Roles are consistent within each squadron (class-coherent).
+            perSideExpected.forEach { (suffix, role) ->
+                assertTrue(
+                    byId.getValue("$team-$suffix").all { it.squadronRole == role },
+                    "$team-$suffix is role-coherent ($role)",
+                )
+            }
+        }
+    }
+
+    @Test
     fun teamSeparation_keepsShipsOutsideOrbitRange() {
         // Column centres are 5 km apart — exceeds the largest orbit-engagement
         // distance (cruiser ~2.66 km) so all classes visibly approach and engage
