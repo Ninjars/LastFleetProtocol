@@ -142,8 +142,13 @@ class BasicAI(
         var nearest: Ship? = null
         var nearestDistSq = Float.MAX_VALUE
 
+        // Squadron-scoped focus-fire constraint (Unit 5, R7). Read once per selection; the default
+        // TargetFilter.All admits everything, so autonomous globally-nearest (R10) is unchanged.
+        // Allocation-free in the loop: `allows` is a membership test, not a new list/lambda.
+        val filter = ship.targetFilter
         for (candidate in targets) {
             if (!candidate.isValidTarget()) continue
+            if (!filter.allows(candidate)) continue
             val delta = candidate.body.position - ship.body.position
             val distSq = delta.length().raw.let { it * it }
             if (distSq < nearestDistSq) {

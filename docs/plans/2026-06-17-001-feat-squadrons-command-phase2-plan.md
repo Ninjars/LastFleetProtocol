@@ -595,7 +595,7 @@ that starts engagement movement; both platforms validated.
 
 ---
 
-- [ ] **Unit 4: Squadron tick — order translation + cluster-and-move station keeping**
+- [x] **Unit 4: Squadron tick — order translation + cluster-and-move station keeping**
 
 **Goal:** Translate a squadron order into per-ship destinations/targets each tick, with cluster-and-move
 station keeping so a reposition reads as one coherent manoeuvre (R8), bounded by a hardcoded drift
@@ -658,7 +658,7 @@ rough cluster within tolerance; no per-frame allocation regressions.
 
 ---
 
-- [ ] **Unit 5: Target-filter seam, focus-fire, and self-preservation drift**
+- [x] **Unit 5: Target-filter seam, focus-fire, and self-preservation drift**
 
 **Goal:** Add the squadron-scoped target seam (absent today), wire focus-fire (R7, build-then-judge),
 and add the cheap damaged-ship drift (R11).

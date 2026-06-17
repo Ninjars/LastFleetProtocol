@@ -104,13 +104,40 @@ object SquadronController {
      * squadron with [activeCount] Active members, given the live [anchor] + [heading]. Pure
      * composition of [stationOffset] + [stationDestination] — the single point the tick uses
      * so the cluster geometry is testable end-to-end without real `Ship`s.
+     *
+     * When [damaged] is set, the member's local-frame offset is first biased toward the
+     * **disengaged side** of the formation axis ([selfPreservationOffset], R11) before the heading
+     * rotation, so a hurt ship slips toward cover behind its squadmates.
      */
     fun repositionDestination(
         index: Int,
         activeCount: Int,
         anchor: SceneOffset,
         heading: AngleRadians?,
-    ): SceneOffset = stationDestination(anchor, heading, stationOffset(index, activeCount))
+        damaged: Boolean = false,
+    ): SceneOffset {
+        val base = stationOffset(index, activeCount)
+        val biased = if (damaged) selfPreservationOffset(base) else base
+        return stationDestination(anchor, heading, biased)
+    }
+
+    /**
+     * Self-preservation drift (R11) — a cheap pure offset bias for a **damaged** member: push its
+     * local-frame station offset toward the **disengaged side** of the formation axis. The local
+     * frame has +x = cluster "forward" (the heading / travel / threat direction once rotated), so
+     * "disengaged" = the rear, −x. We translate the offset back by [SELF_PRESERVATION_DRIFT_M]
+     * along −x, sliding the ship behind its squadmates relative to the engagement direction.
+     *
+     * This is a deliberately cheap heuristic (~90% of the "shielded by squadmates" read; genuine
+     * cover-geometry is deferred): it does not consider which squadmate is between the ship and the
+     * threat, only that the rear of the formation is safer than the front. Pure and allocation-light
+     * (one [SceneOffset]); an **undamaged** member never calls this, so its offset is unchanged.
+     */
+    fun selfPreservationOffset(baseOffset: SceneOffset): SceneOffset =
+        SceneOffset(
+            (baseOffset.x.raw - SELF_PRESERVATION_DRIFT_M).sceneUnit,
+            baseOffset.y.raw.sceneUnit,
+        )
 
     /**
      * Cluster spacing (metres) — the station ring radius. **Placeholder — tunable.** Sized
@@ -128,4 +155,12 @@ object SquadronController {
      * than [CLUSTER_SPACING_M] so a ship orbiting within its slot is not constantly yanked.
      */
     const val DRIFT_TOLERANCE_M = 250f
+
+    /**
+     * How far (metres) a **damaged** member's station offset is biased toward the disengaged
+     * (rear, −x local) side of the formation axis (R11). **Placeholder — tunable.** Sized in the
+     * same band as [CLUSTER_SPACING_M] so the slip is a visible "fall back behind the line" read
+     * without ejecting the ship from the cluster. The richer cover-geometry model is deferred.
+     */
+    const val SELF_PRESERVATION_DRIFT_M = 100f
 }

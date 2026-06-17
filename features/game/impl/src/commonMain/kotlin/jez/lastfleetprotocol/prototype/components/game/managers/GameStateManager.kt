@@ -13,6 +13,7 @@ import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.actors.ShipLifecycle
 import jez.lastfleetprotocol.prototype.components.game.actors.ShipSpec
+import jez.lastfleetprotocol.prototype.components.game.actors.TargetFilter
 import jez.lastfleetprotocol.prototype.components.game.ai.AIModule
 import jez.lastfleetprotocol.prototype.components.game.ai.BasicAI
 import jez.lastfleetprotocol.prototype.components.game.audio.BattleSoundPlayer
@@ -104,7 +105,10 @@ internal class SquadronBinding(
  * a cluster destination would fight it (Unit 3 contract). Idle/Held hold station (no push).
  * Offsets pack the **Active** survivors, so a member death mid-move re-tightens the cluster.
  */
-internal fun applySquadronTick(binding: SquadronBinding) {
+internal fun applySquadronTick(
+    binding: SquadronBinding,
+    opposingBindings: List<SquadronBinding> = emptyList(),
+) {
     val squadron = binding.squadron
 
     val state = squadron.tickCompletion()
@@ -117,6 +121,15 @@ internal fun applySquadronTick(binding: SquadronBinding) {
     val movementTarget = squadron.movementTarget()
     val repositioning = state == SquadronState.Repositioning
 
+    // Resolve the focus-fire designation to a concrete set of LIVE enemy ships, then push the
+    // corresponding TargetFilter to each member (Unit 5, R7). resolveFocusFire returns:
+    //   - null            ⇒ no focus / unresolvable / target dead ⇒ TargetFilter.All (autonomous nearest, R10)
+    //   - a non-empty set ⇒ TargetFilter.OnlyTheseShips (focus-fire constrains selection)
+    // We build the filter ONCE per squadron per frame (not per member, not per candidate) so the
+    // per-frame fire-control loop stays allocation-free in its hot path.
+    val resolved = resolveFocusFire(squadron.focusFire, opposingBindings)
+    val filter: TargetFilter = if (resolved.isNullOrEmpty()) TargetFilter.All else TargetFilter.OnlyTheseShips(resolved)
+
     var activeIndex = 0
     val activeCount = squadron.members.count { it.lifecycle is ShipLifecycle.Active }
     for (i in squadron.members.indices) {
@@ -124,14 +137,78 @@ internal fun applySquadronTick(binding: SquadronBinding) {
         if (ship.lifecycle !is ShipLifecycle.Active) continue
 
         ship.aiModules.filterIsInstance<BasicAI>().firstOrNull()?.setCommand(command)
+        ship.targetFilter = filter
 
         if (repositioning && anchor != null && movementTarget != null) {
-            val dest = SquadronController.repositionDestination(activeIndex, activeCount, anchor, heading)
+            // Self-preservation drift (R11): a damaged member's station offset biases toward the
+            // disengaged (rear) side of the formation axis. Undamaged members are unaffected.
+            val dest = SquadronController.repositionDestination(
+                index = activeIndex,
+                activeCount = activeCount,
+                anchor = anchor,
+                heading = heading,
+                damaged = ship.shipSystems.isDamaged(),
+            )
             ship.moveTo(dest)
         }
 
         activeIndex++
     }
+}
+
+/**
+ * Resolve a [FocusFire] designation to the concrete set of **live** (Active, valid-target) enemy
+ * [Ship]s it points at, scanning [opposingBindings] (the focusing squadron's enemy side). Unit 5,
+ * R7 — the single point where the string-id designation becomes concrete enemy ships.
+ *
+ * Id scheme (what Unit 7 must produce when the player taps an enemy):
+ * - [FocusFire.Squadron] carries the **enemy squadron's `squadronId`**; resolves to that enemy
+ *   squadron's live Active members (BasicAI then picks the nearest among them, re-picking
+ *   automatically as members die — R7 squadron focus).
+ * - [FocusFire.Ship] carries the **enemy member id**, the squadron-scoped `"<squadronId>#<index>"`
+ *   key (the re-keyed [SquadronMember.id]); resolves to the single matching enemy ship.
+ *
+ * Returns `null` when there is no focus, the designation matches no live enemy, or all matched
+ * ships are dead — every one of which means the focusing squadron falls back to autonomous nearest
+ * (R10 / focus-fire termination). A held squadron is handled by the caller: it never gets a
+ * cluster move-to, so it cannot chase a focus target out of range — it simply targets it when in
+ * range and otherwise (the turret being out of effective range) fires at nothing.
+ */
+internal fun resolveFocusFire(
+    focus: jez.lastfleetprotocol.prototype.components.game.squadron.FocusFire,
+    opposingBindings: List<SquadronBinding>,
+): Set<Ship>? = when (focus) {
+    jez.lastfleetprotocol.prototype.components.game.squadron.FocusFire.None -> null
+
+    is jez.lastfleetprotocol.prototype.components.game.squadron.FocusFire.Squadron -> {
+        val target = opposingBindings.firstOrNull { it.squadron.squadronId == focus.squadronId }
+        target?.liveShips()?.takeIf { it.isNotEmpty() }
+    }
+
+    is jez.lastfleetprotocol.prototype.components.game.squadron.FocusFire.Ship -> {
+        var match: Ship? = null
+        outer@ for (binding in opposingBindings) {
+            val members = binding.squadron.members
+            for (i in members.indices) {
+                if (members[i].id == focus.shipId) {
+                    match = binding.ships.getOrNull(i)
+                    break@outer
+                }
+            }
+        }
+        match?.takeIf { it.isValidTarget() }?.let { setOf(it) }
+    }
+}
+
+/** The binding's live (Active, valid-target) ships — the resolvable focus-fire members. */
+private fun SquadronBinding.liveShips(): Set<Ship> {
+    val result = LinkedHashSet<Ship>()
+    val members = squadron.members
+    for (i in members.indices) {
+        val ship = ships.getOrNull(i) ?: continue
+        if (ship.isValidTarget()) result.add(ship)
+    }
+    return result
 }
 
 /**
@@ -514,8 +591,10 @@ class GameStateManager(
      * note in [onUpdate]). Allocation-light and deterministic.
      */
     internal fun tickSquadrons(@Suppress("UNUSED_PARAMETER") deltaTimeInMilliseconds: Int) {
-        for (binding in playerBindings) applySquadronTick(binding)
-        for (binding in enemyBindings) applySquadronTick(binding)
+        // The opposing side's bindings are passed so each squadron can resolve its focus-fire
+        // designation (Unit 5, R7) to concrete enemy ships.
+        for (binding in playerBindings) applySquadronTick(binding, opposingBindings = enemyBindings)
+        for (binding in enemyBindings) applySquadronTick(binding, opposingBindings = playerBindings)
     }
 
     /**
