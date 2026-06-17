@@ -22,6 +22,7 @@ import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.debug.DebugVisualiser
 import jez.lastfleetprotocol.prototype.components.game.input.InputController
 import jez.lastfleetprotocol.prototype.components.game.render.radar.RadarOverlay
+import jez.lastfleetprotocol.prototype.components.game.render.radar.SquadronCommandSnapshot
 import jez.lastfleetprotocol.prototype.components.game.squadron.RandomAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
 import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronController
@@ -315,6 +316,13 @@ class GameStateManager(
     val activeEnemySquadrons: List<Squadron> get() = enemyBindings.map { it.squadron }
 
     /**
+     * The current scene's [InputController] (held so the radar command layer can read the
+     * awaiting-point cursor / last-touch position for its ghost reticle, Unit 8). Set in the spawn
+     * path; cleared with the scene.
+     */
+    private var inputController: InputController? = null
+
+    /**
      * The player command surface (Unit 7): owns squadron selection + the verb/mode state machine,
      * exposed as a [StateFlow] the VM combines into `GameState` and the command bar reads. Reads the
      * live bindings through suppliers so it survives membership churn and scene re-spawns. Round-trip
@@ -336,6 +344,45 @@ class GameStateManager(
     fun togglePosture(axis: PostureAxis) = commandManager.togglePosture(axis)
     fun toggleFocusFire() = commandManager.toggleFocusFire()
     fun cancelCommand() = commandManager.cancel()
+
+    /**
+     * Build the per-frame command-layer render snapshots (Unit 8) for the **player** squadrons — the
+     * commandable side whose order/state/selection the plot must make legible (R17). Resolves each
+     * squadron's canonical [SquadronStateRecord] plus the world positions the overlay draws at
+     * (anchor, movement target, and the focus-fire target anchor, resolved against the enemy
+     * bindings). Enemy squadrons are not given command markers (the player does not command them);
+     * they only appear here as a focus-fire lock-line target.
+     *
+     * Called once per frame by [RadarOverlay] via the injected provider — the same live-data shape as
+     * `showRangeRings`, so the overlay never touches the squadron model. Allocation is bounded to one
+     * snapshot per player squadron per frame (small, fixed fleet).
+     */
+    internal fun buildCommandSnapshots(): List<SquadronCommandSnapshot> {
+        if (playerBindings.isEmpty()) return emptyList()
+        return playerBindings.map { binding ->
+            val squadron = binding.squadron
+            SquadronCommandSnapshot(
+                record = squadron.stateRecord(),
+                anchor = squadron.anchor(),
+                movementTarget = squadron.movementTarget(),
+                focusTargetAnchor = focusTargetAnchor(squadron),
+            )
+        }
+    }
+
+    /** Centroid of the live enemy ships a squadron's focus-fire points at, or `null` if none. */
+    private fun focusTargetAnchor(squadron: Squadron): SceneOffset? {
+        val ships = resolveFocusFire(squadron.focusFire, opposingBindings = enemyBindings)
+        if (ships.isNullOrEmpty()) return null
+        var sumX = 0f
+        var sumY = 0f
+        for (ship in ships) {
+            sumX += ship.body.position.x.raw
+            sumY += ship.body.position.y.raw
+        }
+        val n = ships.size
+        return SceneOffset((sumX / n).sceneUnit, (sumY / n).sceneUnit)
+    }
 
     /**
      * The enemy-side admiral (Unit 6, R14/R4): drives every enemy [Squadron] with an
@@ -469,6 +516,7 @@ class GameStateManager(
                 commandManager.onPlotTap(scenePos, playerSquadronId, enemySquadronId)
             },
         )
+        this.inputController = inputController
         actorManager.add(inputController)
 
         // Accumulator for squadron grouping (Unit 2): one entry per successfully-spawned
@@ -575,7 +623,18 @@ class GameStateManager(
         // tactical field over all world rendering and draws ship icons + velocity
         // vectors. Grabs ActorManager/ViewportManager in its own onAdded. Cleared with
         // the scene via clearScene → actorManager.removeAll().
-        actorManager.add(RadarOverlay(battleTheme, showRangeRings))
+        actorManager.add(
+            RadarOverlay(
+                theme = battleTheme,
+                showRangeRings = showRangeRings,
+                // Command layer (Unit 8): live, position-resolved snapshots + the MVI command
+                // surface + the awaiting-point cursor — all read live each frame, the same shape as
+                // showRangeRings, so the plot and the command bar agree on every squadron's state.
+                squadronSnapshots = ::buildCommandSnapshots,
+                commandState = commandState,
+                awaitingPointCursor = { inputController?.lastPointerScene() },
+            ),
+        )
 
         // Sound-event bridge (Radar View Phase 1 / U7, R18): scene-scoped actor
         // that subscribes BattleEvents → AudioManager, so combat code stays free of
@@ -828,6 +887,9 @@ class GameStateManager(
         enemyBindings.clear()
         // Drop any command selection/mode so a restart starts with nothing selected (Unit 7).
         commandManager.reset()
+        // The old scene's InputController is removed with removeAll above; drop the reference so the
+        // radar command layer's reticle reads no stale cursor across a restart (Unit 8).
+        inputController = null
         // Cancel any pending settle so a result→exit cycle can't surface a stale
         // overlay after the scene is gone (U6). startScene re-zeroes the rest.
         settleJob?.cancel()

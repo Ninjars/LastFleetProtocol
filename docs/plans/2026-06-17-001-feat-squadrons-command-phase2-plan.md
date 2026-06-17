@@ -752,7 +752,7 @@ manoeuvres complete rather than thrash; runs are reproducible under a fixed seed
 
 ### Phase D — Command surface
 
-- [ ] **Unit 7: Command input — squadron selection + order issuance**
+- [x] **Unit 7: Command input — squadron selection + order issuance**
 
 **Goal:** Replace the Phase 1 single-ship tap-to-move with a squadron command grammar: select a
 squadron, issue any R5–R7 order, set posture, designate focus-fire — coarse tap/click carrying the

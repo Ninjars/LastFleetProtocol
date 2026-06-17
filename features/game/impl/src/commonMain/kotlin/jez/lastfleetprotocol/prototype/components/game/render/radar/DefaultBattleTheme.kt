@@ -49,9 +49,25 @@ object DefaultBattleTheme : BattleTheme {
     override val statusDamaged: Color = Color(0xFFFFB74D)
     override val statusDisabled: Color = Color(0xFF7C8893)
 
+    // --- Command layer: squadron order / state symbology (Phase 2, Unit 8) ---
+    // Idle is a bright, slightly warm accent (reads as "needs direction"); Held is the same
+    // hue family but distinctly dimmed (calm, "parked on purpose") — the load-bearing
+    // idle ≠ hold contrast (R17). Reposition/Committed/lock use the existing tactical
+    // palette so the command layer sits coherently over the Phase-1 plot.
+    override val commandIdleRing: Color = Color(0xFFFFE08A)
+    override val commandHeldRing: Color = Color(0x80B9A36A)
+    override val commandReposition: Color = Color(0xFF9BD7FF)
+    override val commandCommitted: Color = Color(0xFFFFC04D)
+    override val commandFocusLock: Color = Color(0xCCFF6E6E)
+    override val commandSelection: Color = Color(0xFFFFFFFF)
+    override val commandIdlePulse: Color = Color(0xFFFFE08A)
+    override val commandReticle: Color = Color(0xCCFFFFFF)
+
     // --- Stroke-weight scale (screen-space px) ---
     override val iconStrokeWidth: Float = 2f
     override val vectorStrokeWidth: Float = 1.5f
     override val trailStrokeWidth: Float = 1f
     override val ringStrokeWidth: Float = 1f
+    override val commandRingStrokeWidth: Float = 2f
+    override val commandSelectionStrokeWidth: Float = 2.5f
 }

@@ -49,6 +49,19 @@ class InputController(
     private val pointerPressPositions = mutableMapOf<PointerId, Offset>()
     private val pointerPressTimes = mutableMapOf<PointerId, TimeSource.Monotonic.ValueTimeMark>()
 
+    /**
+     * Last pointer position in **scene/world** space (press / drag), or `null` until the first
+     * interaction. The awaiting-point ghost reticle (Unit 8) follows this: on touch it is the last
+     * touch point, on desktop the last press/drag point. A true hover-follow desktop cursor and the
+     * live anchor→cursor preview vector are deferred polish (Command-UI Design) — the reticle here is
+     * the minimum the plan asks to ship for the gate. Stored in scene space (not screen) so it stays
+     * world-anchored across pan/zoom between interaction and draw.
+     */
+    private var lastPointerScenePos: com.pandulapeter.kubriko.types.SceneOffset? = null
+
+    /** Last pointer position in scene/world space, or `null` if never interacted. */
+    fun lastPointerScene(): com.pandulapeter.kubriko.types.SceneOffset? = lastPointerScenePos
+
     override fun onAdded(kubriko: Kubriko) {
         viewportManager = kubriko.get()
     }
@@ -77,6 +90,7 @@ class InputController(
     override fun onPointerPressed(pointerId: PointerId, screenOffset: Offset) {
         pointerPressPositions[pointerId] = screenOffset
         pointerPressTimes[pointerId] = timeSource.markNow()
+        lastPointerScenePos = screenOffset.toSceneOffset(viewportManager)
     }
 
     override fun onPointerReleased(pointerId: PointerId, screenOffset: Offset) {

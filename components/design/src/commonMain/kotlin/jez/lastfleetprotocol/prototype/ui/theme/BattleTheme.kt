@@ -79,6 +79,41 @@ interface BattleTheme {
     /** Disabled / drifting (LiftFailed) decoration. */
     val statusDisabled: Color
 
+    // --- Command layer: squadron order / state symbology (Phase 2, Unit 8) ---
+
+    /**
+     * Idle / awaiting-orders squadron ring — the hollow, **brighter** accent that reads as
+     * "needs direction". Must contrast clearly with [commandHeldRing] (R17 idle ≠ hold).
+     */
+    val commandIdleRing: Color
+
+    /**
+     * Explicit-Hold squadron ring — a **dim**, calm accent ("parked on purpose"). Deliberately
+     * muted relative to [commandIdleRing] so a held squadron does not read as needing attention.
+     */
+    val commandHeldRing: Color
+
+    /** Repositioning squadron ring + the dashed intent vector / arrowhead to its destination. */
+    val commandReposition: Color
+
+    /** Committed squadron bold/filled ring + posture glyph + range tag. */
+    val commandCommitted: Color
+
+    /** Focus-fire lock-line drawn from a committed squadron to its designated target. */
+    val commandFocusLock: Color
+
+    /**
+     * Selection bracket around the selected squadron — a **neutral** accent (not faction
+     * cyan/red) so "selected" reads instantly against unselected-but-active squadrons.
+     */
+    val commandSelection: Color
+
+    /** The into-Idle completion pulse (one-shot, on order completion) — fades over its TTL. */
+    val commandIdlePulse: Color
+
+    /** Awaiting-point ghost destination reticle drawn at the cursor / last touch. */
+    val commandReticle: Color
+
     // --- Stroke-weight scale (screen-space px) ---
 
     /** Stroke width for ship icons. */
@@ -92,4 +127,10 @@ interface BattleTheme {
 
     /** Stroke width for range rings. */
     val ringStrokeWidth: Float
+
+    /** Stroke width for squadron command rings (idle/held/reposition/committed outlines). */
+    val commandRingStrokeWidth: Float
+
+    /** Stroke width for the selection bracket (heavier than the command ring). */
+    val commandSelectionStrokeWidth: Float
 }
