@@ -315,6 +315,29 @@ class GameStateManager(
     val activeEnemySquadrons: List<Squadron> get() = enemyBindings.map { it.squadron }
 
     /**
+     * The player command surface (Unit 7): owns squadron selection + the verb/mode state machine,
+     * exposed as a [StateFlow] the VM combines into `GameState` and the command bar reads. Reads the
+     * live bindings through suppliers so it survives membership churn and scene re-spawns. Round-trip
+     * intents flow VM → these forwarding methods → manager (mirrors `setRangeRingsVisible`); plot
+     * taps flow `InputController` → [commandManager] directly. Synced from the model each tick so a
+     * squadron eliminated under selection clears and the bar tracks live state.
+     */
+    val commandManager: SquadronCommandManager = SquadronCommandManager(
+        playerSquadrons = { activePlayerSquadrons },
+        enemySquadrons = { activeEnemySquadrons },
+    )
+
+    val commandState: StateFlow<CommandUiState> get() = commandManager.state
+
+    /** Round-trip forwarders (mirrors [setRangeRingsVisible]); the VM calls these from `accept`. */
+    fun selectSquadron(squadronId: String) = commandManager.selectSquadron(squadronId)
+    fun armPositionalVerb(verb: PositionalVerb) = commandManager.armPositionalVerb(verb)
+    fun issueImmediateVerb(verb: ImmediateVerb) = commandManager.issueImmediateVerb(verb)
+    fun togglePosture(axis: PostureAxis) = commandManager.togglePosture(axis)
+    fun toggleFocusFire() = commandManager.toggleFocusFire()
+    fun cancelCommand() = commandManager.cancel()
+
+    /**
      * The enemy-side admiral (Unit 6, R14/R4): drives every enemy [Squadron] with an
      * aggression-weighted random order stream at randomised intervals. Constructed fresh per
      * scene with the production seed (so a launched battle is reproducible) and ticked from
@@ -441,7 +464,11 @@ class GameStateManager(
         // evaluates. Spectator gating (U6) lives on the *selection* half instead —
         // only human-controlled player ships are registered below, so an all-AI
         // scene has nothing selectable and taps issue no orders.
-        val inputController = InputController(selectableTeamId = Ship.TEAM_PLAYER)
+        val inputController = InputController(
+            onPlotTap = { scenePos, playerSquadronId, enemySquadronId ->
+                commandManager.onPlotTap(scenePos, playerSquadronId, enemySquadronId)
+            },
+        )
         actorManager.add(inputController)
 
         // Accumulator for squadron grouping (Unit 2): one entry per successfully-spawned
@@ -470,11 +497,16 @@ class GameStateManager(
                         aiModules = if (slot.withAI) listOf(BasicAI()) else emptyList(),
                         drawOrder = slot.drawOrder,
                     )
-                    // Selection gating: register only human-controlled player ships.
-                    // AI-driven slots (all of them in a Phase 1 spectator battle)
-                    // are never selectable; pan/zoom is unaffected.
-                    if (isSelectableSlot(slot)) {
-                        inputController.registerShip(ship)
+                    // Command registration (Unit 7): register every *grouped* ship with its
+                    // squadron id so the InputController can resolve a tap → squadron. Player
+                    // ships make their squadron selectable (the spectator gate is now "are there
+                    // player squadrons" — an all-AI scene with no player squadron has nothing
+                    // selectable, so taps issue no orders while pan/zoom still works). Enemy ships
+                    // register as focus-fire designation targets. Ungrouped ships (squadronId ==
+                    // null) are not registered (not commandable / not designable).
+                    when (slot.teamId) {
+                        Ship.TEAM_PLAYER -> inputController.registerPlayerShip(ship, slot.squadronId)
+                        Ship.TEAM_ENEMY -> inputController.registerEnemyShip(ship, slot.squadronId)
                     }
                     // Squadron membership (Unit 2): record the spawned ship paired with
                     // its slot's grouping fields. A non-blank stable squadronId binds it
@@ -588,6 +620,10 @@ class GameStateManager(
         // rendering + collision are untouched.
         if (stateManager.isRunning.value) {
             tickSquadrons(deltaTimeInMilliseconds)
+            // Re-publish the command surface from the live model (Unit 7): a squadron eliminated
+            // under selection clears, and the bar's readout (state / posture / focus) tracks live
+            // changes such as a Reposition completing → Idle. Cheap; allocation-light.
+            commandManager.syncFromModel()
         }
 
         if (_gameResult.value != null) return
@@ -790,6 +826,8 @@ class GameStateManager(
         // Runtime squadrons are rebuilt from scratch on the next startScene (Unit 2).
         playerBindings.clear()
         enemyBindings.clear()
+        // Drop any command selection/mode so a restart starts with nothing selected (Unit 7).
+        commandManager.reset()
         // Cancel any pending settle so a result→exit cycle can't surface a stale
         // overlay after the scene is gone (U6). startScene re-zeroes the rest.
         settleJob?.cancel()

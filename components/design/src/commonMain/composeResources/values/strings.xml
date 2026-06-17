@@ -127,4 +127,27 @@
     <string name="scenario_overwrite_confirm_message">A scenario with this name already exists. Overwrite it?</string>
     <string name="scenario_minimap_empty">Add slots to position ships.</string>
     <string name="scenario_name_label">Scenario Name</string>
+
+    <!-- Squadron command bar (Phase 2 / Unit 7) -->
+    <string name="command_verb_advance">Advance</string>
+    <string name="command_verb_reposition">Reposition</string>
+    <string name="command_verb_withdraw">Withdraw</string>
+    <string name="command_verb_hold">Hold</string>
+    <string name="command_engage">Engage</string>
+    <string name="command_posture_orbit">Orbit</string>
+    <string name="command_posture_chase">Chase</string>
+    <string name="command_posture_effective">Effective</string>
+    <string name="command_posture_close">Close</string>
+    <string name="command_posture_movement_label">Movement</string>
+    <string name="command_posture_range_label">Range</string>
+    <string name="command_focus_fire">Focus Fire</string>
+    <string name="command_focus_fire_clear">Clear Focus</string>
+    <string name="command_cancel">Cancel</string>
+    <string name="command_state_idle">Idle</string>
+    <string name="command_state_held">Held</string>
+    <string name="command_state_repositioning">Repositioning</string>
+    <string name="command_state_committed">Committed</string>
+    <string name="command_prompt_advance">Tap a destination — Advance</string>
+    <string name="command_prompt_reposition">Tap a destination — Reposition</string>
+    <string name="command_prompt_focus">Tap an enemy to focus</string>
 </resources>

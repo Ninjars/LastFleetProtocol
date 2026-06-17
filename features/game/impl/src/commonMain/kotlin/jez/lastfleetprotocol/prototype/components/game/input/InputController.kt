@@ -12,16 +12,38 @@ import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.actors.ShipLifecycle
 import kotlin.time.TimeSource
 
+/**
+ * Plot pointer input for the game viewport (Unit 7).
+ *
+ * **Pan/zoom (Phase 1, preserved):** [onPointerDrag] pans the camera, [onPointerZoom] scales it —
+ * this is the *only* pan/zoom implementation, so the controller is always installed.
+ *
+ * **Command taps (Unit 7):** a coarse tap (`<20px`, `<300ms`) is forwarded to [onPlotTap] — a
+ * lambda wired to `SquadronCommandManager.onPlotTap`. The controller resolves the tap to a *player*
+ * squadron id (own-squadron selection) and/or an *enemy* squadron id (focus-fire designation) by
+ * hull hit-testing the registered ships, then hands both ids (either may be `null`) plus the scene
+ * point to the command manager — which owns the verb/mode state machine. The controller holds **no**
+ * selection or command state itself (MVI seam: that lives in the manager's `StateFlow`, reachable
+ * from the VM; an actor field is not).
+ *
+ * **Spectator gate (Phase 1, preserved):** only ships from registered *player* squadrons are
+ * selectable. When no player squadron ships are registered (an all-AI / spectator scene with no
+ * commandable player side), no tap can select or issue, while pan/zoom still works. The selectable
+ * set is now player **squadron** ids (derived from registered ships' squadrons), not single ships.
+ */
 class InputController(
-    private val selectableTeamId: String,
+    private val onPlotTap: (scenePos: com.pandulapeter.kubriko.types.SceneOffset, playerSquadronId: String?, enemySquadronId: String?) -> Unit = { _, _, _ -> },
 ) : PointerInputAware, Dynamic {
 
     override val isAlwaysActive: Boolean = true
 
     private lateinit var viewportManager: ViewportManager
 
-    private val selectableShips = mutableListOf<Ship>()
-    private var selectedShip: Ship? = null
+    /** Player ships paired with their squadron id — the selectable set (spectator gate). */
+    private val playerShips = mutableListOf<RegisteredShip>()
+
+    /** Enemy ships paired with their squadron id — focus-fire designation targets. */
+    private val enemyShips = mutableListOf<RegisteredShip>()
 
     private val timeSource = TimeSource.Monotonic
     private val pointerPressPositions = mutableMapOf<PointerId, Offset>()
@@ -33,8 +55,23 @@ class InputController(
 
     override fun update(deltaTimeInMilliseconds: Int) = Unit
 
-    fun registerShip(ship: Ship) {
-        selectableShips.add(ship)
+    /**
+     * Register a [ship] as belonging to player [squadronId] — makes its squadron selectable. Ships
+     * with no squadron (`squadronId == null`) are not registered for selection (ungrouped ships are
+     * not commandable). The selectable set is the union of registered player squadron ids.
+     */
+    fun registerPlayerShip(ship: Ship, squadronId: String?) {
+        if (squadronId == null) return
+        playerShips.add(RegisteredShip(ship, squadronId))
+    }
+
+    /**
+     * Register an enemy [ship] as belonging to enemy [squadronId] — makes its squadron a valid
+     * focus-fire designation target. Ungrouped enemy ships are not registered.
+     */
+    fun registerEnemyShip(ship: Ship, squadronId: String?) {
+        if (squadronId == null) return
+        enemyShips.add(RegisteredShip(ship, squadronId))
     }
 
     override fun onPointerPressed(pointerId: PointerId, screenOffset: Offset) {
@@ -65,16 +102,18 @@ class InputController(
     private fun handleTap(screenOffset: Offset) {
         val scenePos = screenOffset.toSceneOffset(viewportManager)
 
-        val hitShip = selectableShips.firstOrNull { ship ->
-            ship.lifecycle is ShipLifecycle.Active && ship.isPointInHull(scenePos)
-        }
+        val playerSquadronId = playerShips.firstOrNull { reg ->
+            reg.ship.lifecycle is ShipLifecycle.Active && reg.ship.isPointInHull(scenePos)
+        }?.squadronId
 
-        if (hitShip != null) {
-            selectedShip = hitShip
-        } else if (selectedShip != null) {
-            selectedShip?.moveTo(scenePos)
-        }
+        val enemySquadronId = enemyShips.firstOrNull { reg ->
+            reg.ship.lifecycle is ShipLifecycle.Active && reg.ship.isPointInHull(scenePos)
+        }?.squadronId
+
+        onPlotTap(scenePos, playerSquadronId, enemySquadronId)
     }
+
+    private class RegisteredShip(val ship: Ship, val squadronId: String)
 
     private companion object {
         const val TAP_DISTANCE_THRESHOLD = 20f

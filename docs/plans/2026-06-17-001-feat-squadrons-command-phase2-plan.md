@@ -710,7 +710,7 @@ intact when no focus-fire is set.
 
 ### Phase C — Opponent
 
-- [ ] **Unit 6: RandomAdmiral**
+- [x] **Unit 6: RandomAdmiral**
 
 **Goal:** Drive the enemy side with an aggression-weighted random order stream that manufactures
 readable forward pressure (R14), so the player has developing situations to react to.

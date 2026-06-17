@@ -112,6 +112,14 @@ fun GameScreen(
 
 private const val NANOS_PER_MILLI = 1_000_000f
 
+/**
+ * Fixed right margin the bottom command bar leaves for the bottom-right [DisplayLayersControl] so
+ * the two never overlap. The layers control is a single icon button at 16.dp edge padding; this
+ * reserves it plus breathing room. The bar's FlowRow wraps to extra rows on narrow widths within
+ * the remaining space, so it never needs horizontal scroll.
+ */
+private val COMMAND_BAR_RIGHT_MARGIN = 80.dp
+
 @Composable
 private fun GameScreen(
     state: GameState,
@@ -171,6 +179,23 @@ private fun GameScreen(
                     .align(Alignment.BottomEnd)
                     .windowInsetsPadding(WindowInsets.navigationBars)
                     .padding(16.dp),
+            )
+        }
+
+        // Squadron command bar (Phase 2 / Unit 7): bottom edge, clear of the bottom-right
+        // DisplayLayersControl. Sibling to the viewport — installs NO full-size pointerInput, so
+        // pan/zoom is unaffected (DebugOverlay precedent). Rendered only when a squadron is
+        // selected (the bar self-hides on a null selectedRecord). The right padding reserves the
+        // DisplayLayersControl margin so the two never overlap; FlowRow inside wraps on narrow
+        // widths rather than colliding.
+        if (!state.isPaused && state.gameResult == null) {
+            SquadronCommandBar(
+                commandState = state.commandState,
+                onIntent = { eventHandler.accept(it) },
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(start = 16.dp, end = COMMAND_BAR_RIGHT_MARGIN, bottom = 16.dp),
             )
         }
 
