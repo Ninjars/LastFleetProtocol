@@ -1,0 +1,168 @@
+# The Admiral's Hand — Phase 2 (Squadrons + Command) Checkpoint
+
+> ▢ **TEMPLATE — to be completed after live play. Do not fill with assumptions.**
+> Every ▢ / _TODO_ below is filled from *observed* play, not introspection. This unit (U10) is
+> **not done** until the verdict and the cause-attribution are written from actual play (per the
+> U10 execution note — the scenario is built early to playtest; this doc is the artifact of the
+> playtest itself).
+
+- **Date opened:** 2026-06-17 _(adjust if play happens later)_
+- **Branch:** `phase-2-brainstorm` _(▢ confirm at play time)_
+- **Plan:** `docs/plans/2026-06-17-001-feat-squadrons-command-phase2-plan.md` (Unit 10)
+- **Question (game_design.md §9 / plan Overview):** *Does issuing broad orders at the §5 cadence
+  feel like **being the reason your fleet wins** — agency without micro?*
+- **Agency line under test (locked, C1):** **force composition + commitment timing** — where
+  squadrons are pointed, and **when to commit vs hold vs withdraw**. Everything the ship-AI does
+  autonomously exists to make that read legible, never to make the decision for the player.
+- **Status:** ▢ **AWAITING HUMAN VERDICT** — scenario harness + ablation levers are committed; the
+  feel-capture below is the hard exit criterion and is intentionally blank until played.
+
+---
+
+## 1. Scenario (the feel harness)
+
+`CommandPhase2Preset` — a player-vs-RandomAdmiral squadron skirmish, **not** the symmetric
+AI-vs-AI Radar Phase 1 demo. Launched by `GameStateManager.startDemoScene()` (the default battle
+entry when no custom scenario is selected); `restartScene` replays it.
+
+Per side — **4 class-coherent squadrons (R2), 9 ships:**
+
+| Squadron   | Class           | Count | Role label     |
+|------------|-----------------|-------|----------------|
+| `strike`   | light gunship   | 3     | strike wing    |
+| `escort`   | light gunship   | 3     | escort wing    |
+| `line`     | medium frigate  | 2     | frigate line   |
+| `flagship` | heavy cruiser   | 1     | flagship       |
+
+- **Player side:** commandable (player input; squadrons selectable via the command bar / plot taps).
+- **Enemy side:** RandomAdmiral (aggression-weighted by default).
+- **Scripted overextension (authored, not emergent):** the **enemy `strike` wing is placed forward
+  and flanking** (pushed ahead of the enemy line, offset onto the player's top flank) as a dangling,
+  killable bait; the **enemy `line` + `flagship` sit back and centre with the longest guns**. A
+  player who lunges their top wing to crush the dangling strike wing pushes into the flagship's
+  effective range and exposes that wing's flank to the enemy escort. **Refusing the flank — holding
+  the top wing back, or withdrawing it once committed — is the winning read.** The bait is geometric,
+  so it survives the PURE_RANDOM admiral ablation (the scenario keeps its reason to exist when that
+  lever is flipped).
+
+**Cadence design target:** four commandable squadrons over ~5 minutes should plausibly produce
+**8–15 decisions** (select → verb → posture → commit, across the developing situation).
+
+## 2. Ablation levers (PLAYTEST-ONLY)
+
+All in `Phase2AblationConfig` (`features/game/impl/.../managers/Phase2AblationConfig.kt`). Flip ONE
+between runs; default all to baseline. (Reset before committing — dev-time toggles, not shipped config.)
+
+| Lever | Const | Baseline | Varied value | Isolates |
+|-------|-------|----------|--------------|----------|
+| (a) Coarse durability scalar | `DURABILITY_HP_SCALAR` | `1.0f` | e.g. `2.0f` / `3.0f` | survivability/balance + timing-window |
+| (b) RandomAdmiral mode | `ADMIRAL_MODE` | `AGGRESSION_WEIGHTED` | `PURE_RANDOM` | opponent legibility |
+| (c) Focus-fire hard-disable | `DISABLE_FOCUS_FIRE` | `false` | `true` | R7 competing-agency (keep/cut baseline) |
+
+**Run-set rule (keeps this a feel-gate, not a factorial study):** **baseline + one varied dimension
+at a time, expanded reactively only when baseline is ambiguous.** A genuinely-infeasible lever →
+**INCONCLUSIVE for that confound — NOT a command-design PASS** (the observational-only fallback
+blocks a pass, not just a weak result).
+
+## 3. Primary gate — the agency read (commit *timing*)
+
+> The bar is **observed and explicable**, not reproducible (live player timing is not bit-reproducible).
+
+▢ Record at least **ONE observed moment where *when* the player committed changed the outcome** —
+e.g. an early commit that overextended, or a late commit that caught a squadron in disarray:
+
+- ▢ _Moment 1 (what happened, why timing was the cause):_ _TODO_
+- ▢ _Moment 2 (optional):_ _TODO_
+
+**Escape-hatch prompt:** if no such timing-driven moment can be produced **even with the durability
+lever (a) widening the timing window**, treat the **survivability confound as CONFIRMED** → verdict
+**INCONCLUSIVE on agency** (do not conclude the command design passed). ▢ _Outcome:_ _TODO_
+
+## 4. Secondary signal — decision cadence
+
+Target **8–15 decisions / 5 min**.
+
+| Run | Levers | Duration @1× | Decisions counted | Battle-driven vs prompt-driven | Outcome |
+|-----|--------|--------------|-------------------|--------------------------------|---------|
+| ▢   |        |              |                   |                                |         |
+
+▢ **Distinguish battle-driven orders from prompt-driven orders** (orders you issued because the
+situation demanded it vs orders triggered by the idle completion-pulse cue): _TODO_
+
+## 5. Cause attribution — the five R19 confounds
+
+Attribute any non-clean-pass to the right layer (built separable precisely so the failure mode is
+attributable). Mark which are **carried forward from Phase 1** vs **introduced by Phase 2**.
+
+| Confound | Carried-fwd? | Observation | Attribution |
+|----------|--------------|-------------|-------------|
+| Command-vocabulary / agency *(the thing under test)* | introduced (P2) | ▢ | ▢ |
+| Ship-AI competence (orders "look dumb"?) | P1 + P2 | ▢ | ▢ |
+| Opponent illegibility (RandomAdmiral noise?) | introduced (P2) | ▢ | ▢ |
+| Survivability / balance (coarse-TTK escape hatch, reactive-only) | **carried fwd (P1)** | ▢ | ▢ |
+| Presentation (radar/command surface legibility) | P1 + P2 | ▢ | ▢ |
+
+_Note: survivability/tempo are **pre-existing Phase-1 confounds**, not introduced by Phase 2._
+
+## 6. The three design-introduced attribution traps
+
+**(i) Cadence inflated by UI prompting (the idle completion-pulse).** Even with the idle pulse
+reduced to a one-shot completion cue, distinguish **battle-driven** orders from **prompt-driven**
+ones. If the cadence count is propped up by reacting to the pulse rather than the battle, the count
+is inflated. ▢ _Read:_ _TODO_
+
+**(ii) Tempo vs autonomy** — pre-defined in-session signal (decide BEFORE play how you'll tell these
+apart so a low cadence isn't mis-attributed to the command design):
+- _"Real-time too fast → needs tactical-pause (T4)"_ signal: ▢ _(pre-define, e.g. "I knew the read
+  but couldn't issue it in time / squadrons died before I could act")_ — _TODO_
+- _"Too autonomous → screensaver"_ signal: ▢ _(pre-define, e.g. "battle resolves fine whether or not
+  I issue orders; nothing I do changes the outcome")_ — _TODO_
+- ▢ _Which (if either) was observed:_ _TODO_
+
+**(iii) Command-surface attention cost** — the bottom command bar's eyes-off-plot / look-down-then-
+back loop per order. Watch (and ideally instrument) **time-to-issue**: a weak agency read traceable
+to the *surface* must not be blamed on the command *design*. (Staged fallback if the bar is the
+problem: a lighter, gaze-preserving plot-anchored surface — deferred, not built now.)
+▢ _Read / time-to-issue notes:_ _TODO_
+
+## 7. Ablation run log
+
+Baseline first, then one varied dimension at a time (reactive expansion only).
+
+| # | Lever varied | Setting | What changed vs baseline | Confound conclusion |
+|---|--------------|---------|--------------------------|---------------------|
+| 0 | _baseline_   | all default | — | — |
+| ▢ | durability (a) | _TODO_ | ▢ | ▢ |
+| ▢ | admiral mode (b) | _TODO_ | ▢ | ▢ |
+| ▢ | focus-fire off (c) | _TODO_ | ▢ | ▢ |
+
+**Rule reminder:** an infeasible lever → INCONCLUSIVE for that confound (not a PASS).
+
+## 8. R7 focus-fire — keep / cut verdict
+
+> Judge **only AFTER** the focus-fire-off baseline run (lever c).
+
+- **Falsifiable bar:** does focus-fire **measurably redirect target priority in a way autonomous
+  nearest-target selection would not**, *and* does that redirection produce a read the player values
+  (not just a duplicate of what the ships already do)?
+- ▢ _Focus-fire-off baseline observation:_ _TODO_
+- ▢ _With focus-fire on — added value?:_ _TODO_
+- ▢ **Verdict: ☐ KEEP ☐ CUT** — _rationale:_ _TODO_
+
+## 9. VERDICT
+
+▢ **☐ PROCEED  ☐ INCONCLUSIVE  ☐ ITERATE  ☐ FAIL-AND-REFRAME**
+
+- ▢ _Summary (1–3 lines tying the primary gate + cadence + attribution together):_ _TODO_
+- ▢ _If INCONCLUSIVE: which confound(s) blocked the read and which lever was infeasible:_ _TODO_
+
+## 10. Design-doc fold-back (per game_design.md §10 maintenance rule)
+
+▢ _TODO — after the verdict, fold the outcome back into `docs/game_design.md` (§8 C1–C4 / §9
+validation path), and mark Unit 10 `[x]` + close Phase 2 in the plan._
+
+- [ ] Fold verdict + cause-attribution into `docs/game_design.md`
+- [ ] Mark Unit 10 `[x]` in the plan and close Phase 2
+- [ ] Reset `Phase2AblationConfig` to baseline defaults (if any lever left flipped)
+- [ ] Consider a `docs/solutions/` compounding note if the control-inversion / command-driving
+      surfaced a reusable Kubriko pattern

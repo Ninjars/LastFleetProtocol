@@ -32,6 +32,7 @@ import jez.lastfleetprotocol.prototype.components.game.ai.toCommand
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ShipConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.data.effectiveRangeM
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.CommandPhase2Preset
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.DemoScenarioPreset
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.SpawnSlotConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.DefaultShipDesignLoader
@@ -568,7 +569,13 @@ class GameStateManager(
     fun armPositionalVerb(verb: PositionalVerb) = commandManager.armPositionalVerb(verb)
     fun issueImmediateVerb(verb: ImmediateVerb) = commandManager.issueImmediateVerb(verb)
     fun togglePosture(axis: PostureAxis) = commandManager.togglePosture(axis)
-    fun toggleFocusFire() = commandManager.toggleFocusFire()
+    // U10 ablation lever (c): when DISABLE_FOCUS_FIRE is set, focus-fire designation is a no-op so a
+    // baseline run observes the agency read without R7's competing-agency confound. Baseline = false
+    // (focus-fire available; the player simply chooses whether to use it).
+    fun toggleFocusFire() {
+        if (Phase2AblationConfig.DISABLE_FOCUS_FIRE) return
+        commandManager.toggleFocusFire()
+    }
     fun cancelCommand() = commandManager.cancel()
 
     /**
@@ -619,7 +626,7 @@ class GameStateManager(
      *
      * Held as a field so [clearScene] can drop it; rebuilt in [startScene].
      */
-    private var enemyAdmiral: RandomAdmiral = RandomAdmiral()
+    private var enemyAdmiral: RandomAdmiral = RandomAdmiral(mode = Phase2AblationConfig.ADMIRAL_MODE)
 
     /**
      * Detected result — set the instant a side is wiped out (or the stalemate
@@ -683,11 +690,18 @@ class GameStateManager(
     }
 
     /**
-     * Production demo entry point — preserves observable behaviour of the
-     * pre-refactor `startDemoScene`. Reads the canonical layout from
-     * [DemoScenarioPreset.SLOTS] (Unit 7 pins the shape).
+     * Default battle entry point (used by [GameVM] when no custom scenario is selected).
+     *
+     * **U10 PLAYTEST WIRING:** launches the hand-authored Phase 2 squadron skirmish
+     * ([CommandPhase2Preset.SLOTS]) — player-commanded squadrons vs the RandomAdmiral, with the
+     * scripted overextension bait — so the playable build runs the Phase 2 feel harness.
+     * [restartScene] replays it via `lastLaunched`.
+     *
+     * To revert to the Radar Phase 1 symmetric AI-vs-AI demo, swap the body back to
+     * `startScene(DemoScenarioPreset.SLOTS)` — the only line that changed. ([DemoScenarioPreset] is
+     * still the source the scenario-builder "Use demo defaults" button reads and is unchanged.)
      */
-    suspend fun startDemoScene() = startScene(DemoScenarioPreset.SLOTS)
+    suspend fun startDemoScene() = startScene(CommandPhase2Preset.SLOTS)
 
     /**
      * Generic scene entry point: load designs, evaluate spawn gates, then
@@ -862,7 +876,9 @@ class GameStateManager(
 
         // Fresh enemy admiral per scene (Unit 6): a new RandomAdmiral re-seeds its timers/RNG so a
         // restart replays an identical, reproducible enemy order stream. Ticked from tickSquadrons.
-        enemyAdmiral = RandomAdmiral()
+        // U10 ablation lever (b): mode comes from Phase2AblationConfig (baseline AGGRESSION_WEIGHTED;
+        // flip to PURE_RANDOM to isolate opponent legibility).
+        enemyAdmiral = RandomAdmiral(mode = Phase2AblationConfig.ADMIRAL_MODE)
 
         // Cache lastLaunched as soon as the spawn loop is done (item B unit 2a
         // pattern). Doing this BEFORE the camera setup means a hypothetical
@@ -1023,7 +1039,18 @@ class GameStateManager(
         initialVelocity: SceneOffset = SceneOffset.Zero,
     ): Ship {
         val spec = ShipSpec.fromConfig(config)
-        val systems = ShipSystems(config.internalSystems)
+        // U10 ablation lever (a): the coarse durability scalar multiplies every internal system's
+        // maxHp at spawn (a copy of the authored specs — the authored data is untouched). Baseline
+        // 1.0f is a no-op; raising it widens the time-to-kill window to probe commit-timing
+        // sensitivity (see Phase2AblationConfig). <= 0f is ignored so a fat-finger can't spawn
+        // zero-HP ships.
+        val hpScalar = Phase2AblationConfig.DURABILITY_HP_SCALAR
+        val scaledSystems = if (hpScalar > 0f && hpScalar != 1.0f) {
+            config.internalSystems.map { it.copy(maxHp = it.maxHp * hpScalar) }
+        } else {
+            config.internalSystems
+        }
+        val systems = ShipSystems(scaledSystems)
 
         val ship = Ship(
             spec = spec,

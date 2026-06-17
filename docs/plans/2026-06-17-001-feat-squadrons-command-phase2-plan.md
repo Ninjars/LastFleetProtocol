@@ -876,7 +876,7 @@ idle-vs-hold — without selecting it; selection and movement intents are legibl
 
 ### Phase E — Battle start & checkpoint harness
 
-- [ ] **Unit 9: Smoother battle starts**
+- [x] **Unit 9: Smoother battle starts**
 
 **Goal:** Start fleets at a dynamic separation (longest weapon range + padding) with a non-zero
 cruising velocity, giving the player room and time to issue opening orders (R18).
