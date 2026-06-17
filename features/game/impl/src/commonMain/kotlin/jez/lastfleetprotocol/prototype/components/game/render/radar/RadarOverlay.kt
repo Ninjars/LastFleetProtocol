@@ -132,6 +132,14 @@ class RadarOverlay(
         isRunning = { stateManager.isRunning.value },
     )
 
+    /**
+     * Per-frame cache of the command snapshots (PERF-04): built **once** in [update] each frame and
+     * reused by [drawToViewport] / [drawCommandLayer] + the idle-pulse feed, instead of calling the
+     * (squadron-iterating) [squadronSnapshots] provider twice per frame and `.map { it.record }`-ing
+     * it a third time. Empty until the first [update].
+     */
+    private var frameSnapshots: List<SquadronCommandSnapshot> = emptyList()
+
     override fun onAdded(kubriko: Kubriko) {
         actorManager = kubriko.get()
         viewportManager = kubriko.get()
@@ -148,11 +156,11 @@ class RadarOverlay(
     override fun update(deltaTimeInMilliseconds: Int) {
         trailTracker.advance(deltaTimeInMilliseconds, livePositionsByShip())
         markerTracker.advance(deltaTimeInMilliseconds)
-        // Detect into-Idle completion transitions + age the pulse on the sim delta (Unit 8).
-        idlePulseTracker.advance(
-            deltaTimeInMilliseconds,
-            squadronSnapshots().map { it.record },
-        )
+        // Build the command snapshots ONCE per frame (PERF-04); drawToViewport reuses this.
+        frameSnapshots = squadronSnapshots()
+        // Detect into-Idle completion transitions + age the pulse on the sim delta (Unit 8). Fed
+        // from the cached snapshots directly — no per-frame `.map { it.record }` allocation.
+        idlePulseTracker.advanceFromSnapshots(deltaTimeInMilliseconds, frameSnapshots)
     }
 
     /** Live (non-destroyed) ship positions keyed by ship identity, for [TrailTracker]. */
@@ -236,7 +244,8 @@ class RadarOverlay(
         scaleFactor: Scale,
         viewportCenter: Offset,
     ) {
-        val snapshots = squadronSnapshots()
+        // Reuse the per-frame cache built in update() (PERF-04) — do not rebuild here.
+        val snapshots = frameSnapshots
         if (snapshots.isEmpty() && commandState == null) return
 
         val selectedId = commandState?.value?.selectedSquadronId

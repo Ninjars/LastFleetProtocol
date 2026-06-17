@@ -222,33 +222,57 @@ class IdlePulseTracker(
      * tracker). Detects into-Idle completion transitions and (re)arms a pulse for them;
      * decays running pulses; evicts squadrons no longer present (eliminated/scene churn).
      */
+    /** Reusable scratch set for the per-frame "seen this frame" eviction — avoids a per-frame alloc. */
+    private val seenScratch = HashSet<String>()
+
+    /**
+     * Snapshot-feed overload (PERF-04): advance directly from the per-frame command snapshots,
+     * reading each [SquadronCommandSnapshot.record] in place. Avoids the caller allocating a
+     * `snapshots.map { it.record }` list every frame just to feed this tracker.
+     */
+    fun advanceFromSnapshots(deltaTimeMs: Int, snapshots: List<SquadronCommandSnapshot>) {
+        if (!isRunning()) return
+        decayPulses(deltaTimeMs)
+        seenScratch.clear()
+        for (i in snapshots.indices) reconcile(snapshots[i].record)
+        evictUnseen()
+    }
+
     fun advance(deltaTimeMs: Int, records: List<SquadronStateRecord>) {
         if (!isRunning()) return
+        decayPulses(deltaTimeMs)
+        seenScratch.clear()
+        for (i in records.indices) reconcile(records[i])
+        evictUnseen()
+    }
 
-        // Decay running pulses.
+    /** Decay running pulses; remove any that hit zero. */
+    private fun decayPulses(deltaTimeMs: Int) {
         val pit = pulsingMs.iterator()
         while (pit.hasNext()) {
             val entry = pit.next()
             val left = entry.value - deltaTimeMs
             if (left <= 0) pit.remove() else entry.setValue(left)
         }
+    }
 
-        val seen = HashSet<String>(records.size)
-        for (record in records) {
-            val id = record.squadronId
-            seen.add(id)
-            val prev = previousState[id]
-            // Completion transition: was non-Idle, now Idle. A first observation (prev == null)
-            // only seeds state — never fires (suppresses the battle-open batch).
-            if (prev != null && prev != SquadronState.Idle && record.state == SquadronState.Idle) {
-                pulsingMs[id] = pulseTtlMs
-            }
-            previousState[id] = record.state
+    /** Reconcile one record: detect the into-Idle completion transition + seed previous state. */
+    private fun reconcile(record: SquadronStateRecord) {
+        val id = record.squadronId
+        seenScratch.add(id)
+        val prev = previousState[id]
+        // Completion transition: was non-Idle, now Idle. A first observation (prev == null)
+        // only seeds state — never fires (suppresses the battle-open batch).
+        if (prev != null && prev != SquadronState.Idle && record.state == SquadronState.Idle) {
+            pulsingMs[id] = pulseTtlMs
         }
+        previousState[id] = record.state
+    }
 
-        // Evict squadrons that left the snapshot (eliminated / scene churn) so the maps don't grow.
-        if (previousState.keys.retainAll(seen)) Unit
-        if (pulsingMs.keys.retainAll(seen)) Unit
+    /** Evict squadrons that left the snapshot (eliminated / scene churn) so the maps don't grow. */
+    private fun evictUnseen() {
+        previousState.keys.retainAll(seenScratch)
+        pulsingMs.keys.retainAll(seenScratch)
     }
 
     /**

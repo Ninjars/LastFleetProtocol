@@ -151,6 +151,8 @@ import lastfleetprotocol.components.design.generated.resources.command_state_com
 import lastfleetprotocol.components.design.generated.resources.command_prompt_advance
 import lastfleetprotocol.components.design.generated.resources.command_prompt_reposition
 import lastfleetprotocol.components.design.generated.resources.command_prompt_focus
+import lastfleetprotocol.components.design.generated.resources.command_identity_format
+import lastfleetprotocol.components.design.generated.resources.command_posture_toggle_format
 import lastfleetprotocol.components.design.generated.resources.megrim_regular
 import lastfleetprotocol.components.design.generated.resources.sairacondensed_black
 import lastfleetprotocol.components.design.generated.resources.sairacondensed_bold
@@ -343,6 +345,8 @@ object LFRes {
         val command_prompt_advance: StringResource = Res.string.command_prompt_advance
         val command_prompt_reposition: StringResource = Res.string.command_prompt_reposition
         val command_prompt_focus: StringResource = Res.string.command_prompt_focus
+        val command_identity_format: StringResource = Res.string.command_identity_format
+        val command_posture_toggle_format: StringResource = Res.string.command_posture_toggle_format
     }
 
     object Font {

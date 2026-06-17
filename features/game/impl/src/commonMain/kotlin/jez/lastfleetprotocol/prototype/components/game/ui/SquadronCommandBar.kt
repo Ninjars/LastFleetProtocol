@@ -72,7 +72,11 @@ fun SquadronCommandBar(
     ) {
         // Identity + state readout (mirrors the on-plot symbology so bar and plot agree).
         Text(
-            text = "${record.squadronId} · ${stateLabel(record.state)}",
+            text = stringResource(
+                LFRes.String.command_identity_format,
+                record.squadronId,
+                stateLabel(record.state),
+            ),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -208,7 +212,11 @@ private fun SegmentedToggle(
         ),
     ) {
         Text(
-            text = "$label: ${if (aSelected) optionA else optionB}",
+            text = stringResource(
+                LFRes.String.command_posture_toggle_format,
+                label,
+                if (aSelected) optionA else optionB,
+            ),
             textAlign = TextAlign.Center,
         )
     }

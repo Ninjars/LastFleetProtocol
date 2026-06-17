@@ -94,6 +94,31 @@ class BasicAIControlInversionTests {
     }
 
     @Test
+    fun setCommand_takesEffectOnlyOnTheNextUpdate_offByOneFrameSeam() {
+        // E1: the commit seam is read in update(), so a command set AFTER an update only takes
+        // effect on the NEXT update — the off-by-one-frame ordering the GameStateManager relies on
+        // (gameStateManager pushes commands before actorManager runs the ships' updates).
+        lateinit var enemy: Ship
+        val shooter = armedShip(position = point(0f, 0f)) { listOf(enemy) }
+        enemy = armedShip(position = point(900f, 0f), teamId = Ship.TEAM_ENEMY)
+
+        val ai = heldAi()
+        // Frame 1: held → fires, no move-to-engage.
+        ai.update(shooter, deltaMs = 16)
+        assertSame(enemy, shooter.combatTarget)
+        assertNull(shooter.destination, "frame 1 (held): no move-to-engage")
+
+        // Set Committed AFTER frame 1's update completes. No update is run yet → the new command
+        // must NOT have taken effect (still no move-to-engage destination from this frame).
+        ai.setCommand(SquadronCommand.Committed())
+        assertNull(shooter.destination, "setCommand alone must not move-to-engage before the next update")
+
+        // Frame 2: now the committed command is consumed → move-to-engage runs.
+        ai.update(shooter, deltaMs = 16)
+        assertNotNull(shooter.destination, "the committed command takes effect on the FOLLOWING update")
+    }
+
+    @Test
     fun committingMidInterval_engagesHeldTargetImmediately_noFullRetargetWait() {
         // Edge case: internal retargetTimer/currentTarget sane across held↔committed. Fire-control
         // runs every state, so the target is already acquired while held; committing mid-interval

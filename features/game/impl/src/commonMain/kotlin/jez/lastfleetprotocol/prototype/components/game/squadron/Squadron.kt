@@ -135,39 +135,49 @@ class Squadron(
 
     // ---- Membership-derived geometry (Active members only) -------------------
 
-    /** Active (flying, controllable) members — the only ones that count for geometry. */
-    private fun activeMembers(): List<SquadronMember> =
-        members.filter { it.lifecycle is ShipLifecycle.Active }
+    /**
+     * Active-or-LiftFailed count. 0 ⇒ eliminated. Single-pass int loop — no intermediate list
+     * (PERF-01; called multiple times per tick).
+     */
+    fun survivingMemberCount(): Int {
+        var count = 0
+        for (i in members.indices) {
+            val lc = members[i].lifecycle
+            if (lc is ShipLifecycle.Active || lc is ShipLifecycle.LiftFailed) count++
+        }
+        return count
+    }
 
     /**
-     * Members still present in the fight: Active **or** LiftFailed. When this is empty the
-     * squadron is [eliminated][isEliminated]. LiftFailed members are still rendered/drifting
-     * but excluded from anchor/heading (so a dying ship doesn't skew the cluster).
+     * True when no Active *or* LiftFailed members remain. Short-circuits on the first surviving
+     * member (PERF-01) — no list allocation.
      */
-    private fun survivingMembers(): List<SquadronMember> =
-        members.filter { it.lifecycle is ShipLifecycle.Active || it.lifecycle is ShipLifecycle.LiftFailed }
-
-    /** Active-or-LiftFailed count. 0 ⇒ eliminated. */
-    fun survivingMemberCount(): Int = survivingMembers().size
-
-    /** True when no Active *or* LiftFailed members remain. */
-    fun isEliminated(): Boolean = survivingMembers().isEmpty()
+    fun isEliminated(): Boolean {
+        for (i in members.indices) {
+            val lc = members[i].lifecycle
+            if (lc is ShipLifecycle.Active || lc is ShipLifecycle.LiftFailed) return false
+        }
+        return true
+    }
 
     /**
      * Cluster anchor = centroid of **Active** members' positions, or `null` when there are
      * no Active members (e.g. all remaining members are LiftFailed, or eliminated). Callers
-     * gate movement on a non-null anchor.
+     * gate movement on a non-null anchor. Single index loop with an `is Active` guard — no
+     * intermediate list (PERF-01).
      */
     fun anchor(): SceneOffset? {
-        val active = activeMembers()
-        if (active.isEmpty()) return null
         var sumX = 0f
         var sumY = 0f
-        for (m in active) {
+        var n = 0
+        for (i in members.indices) {
+            val m = members[i]
+            if (m.lifecycle !is ShipLifecycle.Active) continue
             sumX += m.position.x.raw
             sumY += m.position.y.raw
+            n++
         }
-        val n = active.size
+        if (n == 0) return null
         return SceneOffset((sumX / n).sceneUnit, (sumY / n).sceneUnit)
     }
 
@@ -269,7 +279,16 @@ class Squadron(
             SquadronState.Repositioning -> {
                 val anchor = anchor()
                 val target = movementTarget()
-                if (anchor != null && target != null && withinArrival(anchor, target)) {
+                if (anchor == null || target == null) {
+                    // No Active anchor (e.g. Withdraw issued with all members LiftFailed, so
+                    // withdrawTarget could never be resolved) or no movement target: the verb can
+                    // never complete by arrival. Fall back to Idle instead of stranding the
+                    // squadron in Repositioning forever (A2). A surviving member that lifts back
+                    // to Active is then free to receive a fresh order.
+                    order = SquadronOrder.Idle
+                    state = SquadronState.Idle
+                    withdrawTarget = null
+                } else if (withinArrival(anchor, target)) {
                     // Movement verb complete → Idle (hold-and-fire). Never auto-commit.
                     order = SquadronOrder.Idle
                     state = SquadronState.Idle

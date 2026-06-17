@@ -172,6 +172,29 @@ class RandomAdmiralTests {
     }
 
     @Test
+    fun reordersACommittedSquadronOncePastTheMaxCommitWindow() {
+        // A3: Committed is terminal, so the guard must be bounded. Hold Engage for longer than
+        // MAX_COMMITTED_MS and the admiral should issue a fresh order rather than locking forever.
+        val sq = squadron("e", x = 0f, y = 0f)
+        sq.issue(SquadronOrder.Engage)
+        assertEquals(SquadronState.Committed, sq.state)
+
+        val admiral = RandomAdmiral(random = Random(5), intervalRangeMs = fixedInterval(1_000))
+        // Within the window (well under MAX_COMMITTED_MS=12000): guard holds, stays Engage.
+        repeat(50) { admiral.tick(listOf(sq), playerAnchors(), deltaMs = 100) } // 5_000ms
+        assertEquals(SquadronOrder.Engage, sq.order, "within window must NOT be re-ordered")
+
+        // Drive past MAX_COMMITTED_MS (now 5_000ms + 8_000ms = 13_000ms committed total). Note the
+        // FakeSquadron stays Committed (admiral does not run tickCompletion), so this is purely the
+        // max-commit window firing.
+        repeat(80) { admiral.tick(listOf(sq), playerAnchors(), deltaMs = 100) } // +8_000ms
+        assertTrue(
+            sq.order != SquadronOrder.Engage,
+            "committed past the max-commit window must be re-ordered, got ${sq.order}",
+        )
+    }
+
+    @Test
     fun firesPromptlyOnceASquadronLeavesCommitted() {
         val sq = squadron("e", x = 0f, y = 0f)
         sq.issue(SquadronOrder.Engage)

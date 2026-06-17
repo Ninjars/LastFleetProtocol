@@ -6,6 +6,8 @@ import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
 import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture
+import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementRange
+import jez.lastfleetprotocol.prototype.components.game.squadron.MovementBehaviour
 import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronState
 
 /**
@@ -114,22 +116,37 @@ class BasicAI(
         }
     }
 
-    /** The Phase-1 committed orbit, preserved unchanged. Posture is carried for Unit 4 (see note). */
-    private fun moveToEngage(ship: Ship, target: Ship, @Suppress("UNUSED_PARAMETER") posture: EngagementPosture) {
-        val engagementRange = computeEngagementRange(ship)
-        val engagementPosition = calculateEngagementPosition(ship, target, engagementRange)
+    /**
+     * The committed move-to-engage, now posture-driven (R6).
+     *
+     * **Invariant:** committed + [EngagementPosture.Default] (Orbit + Effective) reproduces the
+     * exact Phase-1 orbit bit-for-bit — Effective maps to [ORBIT_RANGE_FRACTION] and Orbit keeps
+     * the perpendicular-offset geometry, so the characterization tests stay green. The two axes:
+     * - [EngagementRange]: Effective orbits at [ORBIT_RANGE_FRACTION], Close at [CLOSE_RANGE_FRACTION]
+     *   (nearer the target).
+     * - [MovementBehaviour]: Orbit keeps the perpendicular `sideOffset`; Chase drops it so the ship
+     *   closes directly toward engagement range instead of arcing around.
+     */
+    private fun moveToEngage(ship: Ship, target: Ship, posture: EngagementPosture) {
+        val engagementRange = computeEngagementRange(ship, posture.range)
+        val engagementPosition = calculateEngagementPosition(ship, target, engagementRange, posture.movement)
         ship.moveTo(engagementPosition)
     }
 
     /**
-     * Orbit at [ORBIT_RANGE_FRACTION] × the ship's largest turret effective range.
-     * Falls back to [fallbackWeaponRange] for ships without turrets.
-     * Invariant: orbit distance < effective range (so the AI orbits inside firing range).
+     * Engagement distance = [rangeFraction] × the ship's largest turret effective range, where the
+     * fraction comes from the posture's [EngagementRange] (Effective ⇒ [ORBIT_RANGE_FRACTION],
+     * Close ⇒ [CLOSE_RANGE_FRACTION]). Falls back to [fallbackWeaponRange] for ships without
+     * turrets. Invariant: orbit distance < effective range (so the AI engages inside firing range).
      */
-    private fun computeEngagementRange(ship: Ship): Float {
+    private fun computeEngagementRange(ship: Ship, range: EngagementRange): Float {
+        val fraction = when (range) {
+            EngagementRange.Effective -> ORBIT_RANGE_FRACTION
+            EngagementRange.Close -> CLOSE_RANGE_FRACTION
+        }
         val maxTurretRange = ship.maxTurretEffectiveRangeM()
         return if (maxTurretRange > 0f) {
-            maxTurretRange * ORBIT_RANGE_FRACTION
+            maxTurretRange * fraction
         } else {
             fallbackWeaponRange
         }
@@ -163,6 +180,7 @@ class BasicAI(
         ship: Ship,
         target: Ship,
         engagementRange: Float,
+        movement: MovementBehaviour,
     ): SceneOffset {
         val toTarget = target.body.position - ship.body.position
         val distance = toTarget.length()
@@ -175,14 +193,23 @@ class BasicAI(
         }
 
         val direction = toTarget.normalized()
+        val rangeOffset = direction * engagementRange
+
+        // Orbit (Phase-1 geometry): bias the standoff point to the side via a perpendicular offset
+        // so the ship arcs around the target. Chase: drop the side offset so the ship drives
+        // straight toward engagement range (a more direct close).
+        val sideFraction = when (movement) {
+            MovementBehaviour.Orbit -> ORBIT_SIDE_OFFSET_FRACTION
+            MovementBehaviour.Chase -> 0f
+        }
+        if (sideFraction == 0f) {
+            return target.body.position - rangeOffset
+        }
         val perpendicular = SceneOffset(
             x = (-direction.y.raw).sceneUnit,
             y = direction.x.raw.sceneUnit,
         )
-
-        val rangeOffset = direction * engagementRange
-        val sideOffset = perpendicular * (engagementRange * 0.3f)
-
+        val sideOffset = perpendicular * (engagementRange * sideFraction)
         return target.body.position - rangeOffset + sideOffset
     }
 
@@ -193,6 +220,20 @@ class BasicAI(
          * its turrets can actually shoot the target it's pursuing.
          */
         const val ORBIT_RANGE_FRACTION = 0.8f
+
+        /**
+         * Engagement fraction for the **Close** range posture — nearer the target than the
+         * Effective (Phase-1) [ORBIT_RANGE_FRACTION]. **Placeholder — tunable.** Kept < 1.0 so
+         * Close still engages comfortably inside firing range.
+         */
+        const val CLOSE_RANGE_FRACTION = 0.4f
+
+        /**
+         * Perpendicular side-offset fraction (of engagement range) for the **Orbit** movement
+         * behaviour — the Phase-1 value, preserved so Orbit + Effective is bit-for-bit identical
+         * to Phase 1. Chase uses 0 (drives straight in). **Tunable.**
+         */
+        const val ORBIT_SIDE_OFFSET_FRACTION = 0.3f
     }
 }
 

@@ -3,13 +3,16 @@ package jez.lastfleetprotocol.prototype.components.game.ai
 import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.ai.BasicAITestShips.armedShip
+import jez.lastfleetprotocol.prototype.components.game.ai.BasicAITestShips.makeSystems
 import jez.lastfleetprotocol.prototype.components.game.ai.BasicAITestShips.point
+import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /**
  * **Characterization tests — the golden Phase-1 orbit-and-engage behaviour.**
@@ -98,7 +101,8 @@ class BasicAICharacterizationTests {
         lateinit var near: Ship
         lateinit var far: Ship
         val shooter = armedShip(position = point(0f, 0f)) { listOf(near, far) }
-        near = armedShip(position = point(500f, 0f), teamId = Ship.TEAM_ENEMY)
+        val nearSystems = makeSystems()
+        near = armedShip(position = point(500f, 0f), teamId = Ship.TEAM_ENEMY, systems = nearSystems)
         far = armedShip(position = point(2000f, 0f), teamId = Ship.TEAM_ENEMY)
 
         val ai = committed(retargetIntervalMs = 500)
@@ -109,9 +113,19 @@ class BasicAICharacterizationTests {
         ai.update(shooter, deltaMs = 100)
         assertSame(near, shooter.combatTarget, "no retarget before the interval elapses")
 
-        // Cross the interval: still near (nearest), but this proves a retarget happened.
+        // Destroy the near target (reactor kill → Destroyed on the next lifecycle tick, so it is
+        // no longer a valid target). Within the same retarget interval the (now invalid) target is
+        // dropped immediately by fire-control (setTarget(null)) — but a *re-selection* of the
+        // farther enemy waits for the interval to elapse (E3).
+        nearSystems.applyDamage(InternalSystemType.REACTOR, damage = 10_000f, armourPiercing = 20f)
+        near.updateLifecycle(16)
+        assertEquals(false, near.isValidTarget(), "near target should be destroyed/invalid")
+        ai.update(shooter, deltaMs = 100) // still inside the 500ms interval
+        assertNull(shooter.combatTarget, "dead target is dropped immediately, but not yet reselected")
+
+        // Cross the retarget interval: the AI reselects the farther (now nearest valid) enemy.
         ai.update(shooter, deltaMs = 500)
-        assertSame(near, shooter.combatTarget)
+        assertSame(far, shooter.combatTarget, "after the interval, reselects the farther surviving enemy")
     }
 
     @Test
@@ -122,6 +136,75 @@ class BasicAICharacterizationTests {
 
         assertNull(shooter.combatTarget, "no targets ⇒ setTarget(null)")
         assertNull(shooter.destination, "no targets ⇒ no moveTo")
+    }
+
+    // --- R6 posture wiring (B1): Close vs Effective range, Chase vs Orbit geometry ---
+
+    private fun committedWith(posture: jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture): BasicAI =
+        BasicAI(retargetIntervalMs = 500).apply { setCommand(SquadronCommand.Committed(posture)) }
+
+    @Test
+    fun posture_closeRange_orbitsNearerThanEffective() {
+        // Two identical shooters against the same enemy; one Effective, one Close. Close must end
+        // up nearer the target (smaller distance from target to its standoff point).
+        lateinit var enemy: Ship
+        val effShooter = armedShip(position = point(0f, 0f)) { listOf(enemy) }
+        val closeShooter = armedShip(position = point(0f, 0f)) { listOf(enemy) }
+        enemy = armedShip(position = point(1000f, 0f), teamId = Ship.TEAM_ENEMY)
+
+        committedWith(
+            jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture(
+                jez.lastfleetprotocol.prototype.components.game.squadron.MovementBehaviour.Orbit,
+                jez.lastfleetprotocol.prototype.components.game.squadron.EngagementRange.Effective,
+            ),
+        ).update(effShooter, deltaMs = 16)
+        committedWith(
+            jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture(
+                jez.lastfleetprotocol.prototype.components.game.squadron.MovementBehaviour.Orbit,
+                jez.lastfleetprotocol.prototype.components.game.squadron.EngagementRange.Close,
+            ),
+        ).update(closeShooter, deltaMs = 16)
+
+        fun distToEnemy(s: Ship): Float {
+            val d = s.destination!!
+            val dx = d.x.raw - enemy.body.position.x.raw
+            val dy = d.y.raw - enemy.body.position.y.raw
+            return sqrt(dx * dx + dy * dy)
+        }
+        assertTrue(
+            distToEnemy(closeShooter) < distToEnemy(effShooter),
+            "Close (${distToEnemy(closeShooter)}) must orbit nearer than Effective (${distToEnemy(effShooter)})",
+        )
+    }
+
+    @Test
+    fun posture_chase_hasLessPerpendicularOffsetThanOrbit() {
+        // Same range (Effective), Orbit vs Chase. Chase drops the perpendicular side-step, so its
+        // standoff point lies on the shooter→target axis (perpendicular component ≈ 0), while Orbit
+        // is offset to the side. We measure the perpendicular component of (target → standoff).
+        lateinit var enemy: Ship
+        val orbitShooter = armedShip(position = point(0f, 0f)) { listOf(enemy) }
+        val chaseShooter = armedShip(position = point(0f, 0f)) { listOf(enemy) }
+        enemy = armedShip(position = point(1000f, 0f), teamId = Ship.TEAM_ENEMY)
+
+        committedWith(
+            jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture(
+                jez.lastfleetprotocol.prototype.components.game.squadron.MovementBehaviour.Orbit,
+                jez.lastfleetprotocol.prototype.components.game.squadron.EngagementRange.Effective,
+            ),
+        ).update(orbitShooter, deltaMs = 16)
+        committedWith(
+            jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture(
+                jez.lastfleetprotocol.prototype.components.game.squadron.MovementBehaviour.Chase,
+                jez.lastfleetprotocol.prototype.components.game.squadron.EngagementRange.Effective,
+            ),
+        ).update(chaseShooter, deltaMs = 16)
+
+        // Enemy is along +X, so the perpendicular component is the destination's Y magnitude.
+        val orbitPerp = kotlin.math.abs(orbitShooter.destination!!.y.raw)
+        val chasePerp = kotlin.math.abs(chaseShooter.destination!!.y.raw)
+        assertTrue(orbitPerp > 0f, "Orbit should carry a perpendicular offset, got $orbitPerp")
+        assertTrue(chasePerp < orbitPerp, "Chase ($chasePerp) must have less perpendicular offset than Orbit ($orbitPerp)")
     }
 
     // --- Characterization: squadron-emergent geometry (cohesion neutralised) ---

@@ -109,6 +109,27 @@ class SquadronOrderTransitionTests {
         assertFalse(sq.isCommitted)
     }
 
+    @Test
+    fun withdrawWithNullAnchor_fallsBackToIdleNotStrandedRepositioning() {
+        // A2: all members LiftFailed (not yet Eliminated → surviving > 0, but no Active member,
+        // so anchor() and withdrawTarget are null). Withdraw lands the squadron in Repositioning
+        // with no resolvable target; tickCompletion must fall back to Idle rather than stranding
+        // it in Repositioning forever.
+        val m = FakeSquadronMember("s1", x = 0f, y = 0f)
+        val sq = squadron(m)
+        m.liftFail()
+        assertFalse(sq.isEliminated()) // LiftFailed still counts as surviving.
+
+        sq.issue(SquadronOrder.Withdraw(sceneOffset(500f, 0f)))
+        assertEquals(SquadronState.Repositioning, sq.state)
+        assertEquals(null, sq.anchor())
+        assertEquals(null, sq.movementTarget()) // withdrawTarget could not resolve.
+
+        // Next tick must recover to Idle, not stay permanently Repositioning.
+        assertEquals(SquadronState.Idle, sq.tickCompletion())
+        assertEquals(SquadronOrder.Idle, sq.order)
+    }
+
     // ---- Re-order carry-over table -------------------------------------------
 
     @Test

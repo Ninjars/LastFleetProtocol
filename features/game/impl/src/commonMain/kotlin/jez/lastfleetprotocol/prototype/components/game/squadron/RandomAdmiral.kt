@@ -2,6 +2,7 @@ package jez.lastfleetprotocol.prototype.components.game.squadron
 
 import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
 import com.pandulapeter.kubriko.types.SceneOffset
+import jez.lastfleetprotocol.prototype.components.game.utils.centroidOrNull
 import kotlin.math.sqrt
 import kotlin.random.Random
 
@@ -68,6 +69,14 @@ class RandomAdmiral(
     private val seeded = HashSet<String>()
 
     /**
+     * Per-squadron elapsed time (ms) spent continuously in [SquadronState.Committed]. Reset to 0
+     * the moment a squadron is observed *not* committed. Drives the bounded max-commit window
+     * (A3): [SquadronState.Committed] is terminal, so without this an enemy squadron could lock
+     * Committed forever and never be re-tasked.
+     */
+    private val committedElapsedMs = HashMap<String, Float>()
+
+    /**
      * Advance the admiral one frame over [squadrons].
      *
      * [opposingAnchors] are the live player-side squadron anchors (centroids); their mean is the
@@ -82,15 +91,16 @@ class RandomAdmiral(
      */
     fun tick(squadrons: List<Squadron>, opposingAnchors: List<SceneOffset>, deltaMs: Int) {
         if (squadrons.isEmpty()) return
-        val opposingCentroid = centroidOrNull(opposingAnchors)
+        val opposingCentroid = opposingAnchors.centroidOrNull()
         val dt = deltaMs.toFloat()
         for (squadron in squadrons) {
             val id = squadron.squadronId
 
             // Eliminated squadrons get no orders and hold no timer.
-            if (squadron.isEliminated() || squadron.state == SquadronState.Eliminated) {
+            if (squadron.isEliminated()) {
                 timers.remove(id)
                 seeded.remove(id)
+                committedElapsedMs.remove(id)
                 continue
             }
 
@@ -100,12 +110,27 @@ class RandomAdmiral(
                 timers[id] = drawInterval()
             }
 
-            // The committed-guard (R14): do not re-order a committed squadron. We still let its
-            // timer run down (clamped at 0) so it fires promptly once its manoeuvre completes,
-            // rather than waiting a fresh full interval after un-committing.
+            // The committed-guard (R14): do not re-order a committed squadron *within* the
+            // bounded max-commit window. Committed is a terminal SquadronState, so without an
+            // upper bound a committed enemy squadron would never be re-tasked (A3). We track how
+            // long it has been committed and, once it exceeds MAX_COMMITTED_MS, allow a fresh
+            // order so the admiral keeps generating forward pressure. The window resets whenever
+            // the squadron is observed leaving Committed.
             if (squadron.state == SquadronState.Committed) {
-                timers[id] = (timers.getValue(id) - dt).coerceAtLeast(0f)
-                continue
+                val committedFor = (committedElapsedMs[id] ?: 0f) + dt
+                committedElapsedMs[id] = committedFor
+                if (committedFor < MAX_COMMITTED_MS) {
+                    // Within window: hold the guard, but let the order timer run down (clamped at
+                    // 0) so it fires promptly once its manoeuvre completes / it un-commits.
+                    timers[id] = (timers.getValue(id) - dt).coerceAtLeast(0f)
+                    continue
+                }
+                // Past the window: re-task. Fall through to the normal timer/issue path below,
+                // and reset the commit window so the next commit starts a fresh window.
+                committedElapsedMs[id] = 0f
+            } else {
+                // Not committed this frame: reset the commit window.
+                committedElapsedMs.remove(id)
             }
 
             val remaining = timers.getValue(id) - dt
@@ -248,18 +273,6 @@ class RandomAdmiral(
         return options[options.size - 1].first
     }
 
-    private fun centroidOrNull(anchors: List<SceneOffset>): SceneOffset? {
-        if (anchors.isEmpty()) return null
-        var sx = 0f
-        var sy = 0f
-        for (a in anchors) {
-            sx += a.x.raw
-            sy += a.y.raw
-        }
-        val n = anchors.size
-        return SceneOffset((sx / n).sceneUnit, (sy / n).sceneUnit)
-    }
-
     /**
      * Per-squadron order cadence band, milliseconds. Half-open `[min, max)`.
      *
@@ -325,6 +338,15 @@ class RandomAdmiral(
          * proves too readable in play.
          */
         const val DEFAULT_SEED = 0xA17E5L
+
+        /**
+         * Bounded max-commit window (ms): the longest an enemy squadron may stay continuously
+         * [SquadronState.Committed] before the admiral is allowed to issue it a fresh order (A3).
+         * Committed is a terminal state, so without this an enemy squadron could lock Committed
+         * forever and never be re-tasked. **Placeholder — tunable.** ~12s lets a committed
+         * manoeuvre develop into a readable situation before the admiral re-asserts pressure.
+         */
+        const val MAX_COMMITTED_MS = 12_000f
 
         /**
          * Fraction of the anchor→enemy gap a reposition-forward closes (a forward bound, not a

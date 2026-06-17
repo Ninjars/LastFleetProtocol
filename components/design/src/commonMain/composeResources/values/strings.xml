@@ -150,4 +150,6 @@
     <string name="command_prompt_advance">Tap a destination — Advance</string>
     <string name="command_prompt_reposition">Tap a destination — Reposition</string>
     <string name="command_prompt_focus">Tap an enemy to focus</string>
+    <string name="command_identity_format">%1$s · %2$s</string>
+    <string name="command_posture_toggle_format">%1$s: %2$s</string>
 </resources>

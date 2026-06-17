@@ -8,6 +8,7 @@ import jez.lastfleetprotocol.prototype.components.game.squadron.MovementBehaviou
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
 import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronOrder
 import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronStateRecord
+import jez.lastfleetprotocol.prototype.components.game.utils.centroidOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -309,22 +310,12 @@ class SquadronCommandManager(
         val fallbackX = (-WITHDRAW_DISTANCE_M).sceneUnit
         val zero = 0f.sceneUnit
         val anchor = sq.anchor() ?: return SceneOffset(fallbackX, zero)
-        val enemies = enemySquadrons().mapNotNull { it.anchor() }
-        if (enemies.isEmpty()) {
-            // No threat reference — fall back along -X by a fixed distance.
-            return SceneOffset(fallbackX, zero)
-        }
-        var sumX = 0f
-        var sumY = 0f
-        for (e in enemies) {
-            sumX += e.x.raw
-            sumY += e.y.raw
-        }
-        val threatX = sumX / enemies.size
-        val threatY = sumY / enemies.size
+        // No threat reference — fall back along -X by a fixed distance.
+        val threat = enemySquadrons().mapNotNull { it.anchor() }.centroidOrNull()
+            ?: return SceneOffset(fallbackX, zero)
         // Unit vector pointing away from the threat centroid, scaled to the fall-back distance.
-        val dx = anchor.x.raw - threatX
-        val dy = anchor.y.raw - threatY
+        val dx = anchor.x.raw - threat.x.raw
+        val dy = anchor.y.raw - threat.y.raw
         val len = kotlin.math.sqrt(dx * dx + dy * dy)
         if (len < 1e-3f) {
             return SceneOffset(fallbackX, zero)

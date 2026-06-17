@@ -16,6 +16,7 @@ import jez.lastfleetprotocol.prototype.components.game.actors.ShipSpec
 import jez.lastfleetprotocol.prototype.components.game.actors.TargetFilter
 import jez.lastfleetprotocol.prototype.components.game.ai.AIModule
 import jez.lastfleetprotocol.prototype.components.game.ai.BasicAI
+import jez.lastfleetprotocol.prototype.components.game.utils.centroidOrNull
 import jez.lastfleetprotocol.prototype.components.game.audio.BattleSoundPlayer
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
@@ -88,7 +89,17 @@ internal data class SpawnedMember(
 internal class SquadronBinding(
     val squadron: Squadron,
     val ships: List<Ship?>,
-)
+) {
+    /**
+     * The [BasicAI] driving each member ship, resolved **once at construction** (PERF-02). A ship's
+     * `aiModules` is fixed at spawn, so the per-frame `filterIsInstance<BasicAI>()` the tick used to
+     * do every frame is pure waste. Index-aligned with [ships] (member i ↔ ships[i] ↔ basicAis[i]);
+     * `null` where a ship is absent (pure grouping tests) or carries no BasicAI.
+     */
+    val basicAis: List<BasicAI?> = ships.map { ship ->
+        ship?.aiModules?.firstNotNullOfOrNull { it as? BasicAI }
+    }
+}
 
 /**
  * Apply one squadron's per-frame tick to its concrete ships (Unit 4). Pure of Kubriko (only
@@ -140,7 +151,8 @@ internal fun applySquadronTick(
         val ship = binding.ships.getOrNull(i) ?: continue
         if (ship.lifecycle !is ShipLifecycle.Active) continue
 
-        ship.aiModules.filterIsInstance<BasicAI>().firstOrNull()?.setCommand(command)
+        // BasicAI resolved once at spawn (PERF-02) — no per-frame filterIsInstance.
+        binding.basicAis.getOrNull(i)?.setCommand(command)
         ship.targetFilter = filter
 
         if (repositioning && anchor != null && movementTarget != null) {
@@ -343,29 +355,31 @@ internal fun fleetShipStatsFor(teamId: String, config: ShipConfig): FleetShipSta
  * Compute the opening battle geometry (Unit 9, R18) purely from the assembled fleet's per-ship stats:
  *
  * - **Separation** scales with the *longest* turret effective range across the whole fleet plus a
- *   padding margin ([SEPARATION_PADDING_M]) — a longer-range fleet opens at a wider gap, leaving a
- *   pre-contact window to issue opening orders. Floored at [MIN_SEPARATION_M] so an all-unarmed (or
- *   empty) fleet still spawns at a sane, non-degenerate distance.
- * - **Cruising speed** is [CRUISING_SPEED_FRACTION] of the *slowest* ship's terminal forward speed,
- *   so the whole fleet can hold formation closing at a believable cruise rather than starting from a
- *   dead stop (and the slowest hull is not asked for a speed it can never reach). A frictionless
- *   slowest ship (no terminal cap) falls back to [FALLBACK_CRUISING_SPEED_M] so the result is finite.
+ *   padding margin ([BattleStart.SEPARATION_PADDING_M]) — a longer-range fleet opens at a wider gap,
+ *   leaving a pre-contact window to issue opening orders. Floored at [BattleStart.MIN_SEPARATION_M]
+ *   so an all-unarmed (or empty) fleet still spawns at a sane, non-degenerate distance.
+ * - **Cruising speed** is [BattleStart.CRUISING_SPEED_FRACTION] of the *slowest* ship's terminal
+ *   forward speed, so the whole fleet can hold formation closing at a believable cruise rather than
+ *   starting from a dead stop (and the slowest hull is not asked for a speed it can never reach). A
+ *   frictionless slowest ship (no terminal cap) falls back to [BattleStart.FALLBACK_CRUISING_SPEED_M]
+ *   so the result is finite.
  *
  * Pure / deterministic (no random, no wall-clock) and harness-free so all four Unit 9 scenarios are
  * plain unit tests. An empty fleet yields the floor separation and zero cruise.
  */
 internal fun computeBattleStartPlan(fleet: List<FleetShipStats>): BattleStartPlan {
-    if (fleet.isEmpty()) return BattleStartPlan(MIN_SEPARATION_M, 0f)
+    if (fleet.isEmpty()) return BattleStartPlan(BattleStart.MIN_SEPARATION_M, 0f)
 
     val longestRange = fleet.maxOf { it.maxTurretRangeM }
-    val separation = (longestRange + SEPARATION_PADDING_M).coerceAtLeast(MIN_SEPARATION_M)
+    val separation = (longestRange + BattleStart.SEPARATION_PADDING_M)
+        .coerceAtLeast(BattleStart.MIN_SEPARATION_M)
 
     // Slowest *finite* terminal speed binds the fleet cruise; ignore frictionless (MAX_VALUE) hulls
     // so one drag-free design can't make the fleet "infinitely slow" by being excluded — but if EVERY
     // ship is frictionless, fall back to a fixed cruise rather than a runaway MAX_VALUE.
     val finiteSpeeds = fleet.map { it.maxForwardSpeedM }.filter { it != Float.MAX_VALUE }
-    val slowestMaxSpeed = finiteSpeeds.minOrNull() ?: FALLBACK_CRUISING_SPEED_M
-    val cruisingSpeed = (slowestMaxSpeed * CRUISING_SPEED_FRACTION).coerceAtLeast(0f)
+    val slowestMaxSpeed = finiteSpeeds.minOrNull() ?: BattleStart.FALLBACK_CRUISING_SPEED_M
+    val cruisingSpeed = (slowestMaxSpeed * BattleStart.CRUISING_SPEED_FRACTION).coerceAtLeast(0f)
 
     return BattleStartPlan(separationM = separation, cruisingSpeedM = cruisingSpeed)
 }
@@ -459,15 +473,8 @@ internal fun computeTeamSpawnTransforms(
 
 /** Mean of the X/Y of every offset in the list, or `(0,0)` for an empty list. */
 internal fun List<SceneOffset>.meanXY(): Pair<Float, Float> {
-    if (isEmpty()) return 0f to 0f
-    var sx = 0f
-    var sy = 0f
-    for (o in this) {
-        sx += o.x.raw
-        sy += o.y.raw
-    }
-    val n = size.toFloat()
-    return (sx / n) to (sy / n)
+    val c = centroidOrNull() ?: return 0f to 0f
+    return c.x.raw to c.y.raw
 }
 
 /**
@@ -501,11 +508,6 @@ internal object BattleStart {
      */
     const val FALLBACK_CRUISING_SPEED_M = 50f
 }
-
-private const val SEPARATION_PADDING_M = BattleStart.SEPARATION_PADDING_M
-private const val MIN_SEPARATION_M = BattleStart.MIN_SEPARATION_M
-private const val CRUISING_SPEED_FRACTION = BattleStart.CRUISING_SPEED_FRACTION
-private const val FALLBACK_CRUISING_SPEED_M = BattleStart.FALLBACK_CRUISING_SPEED_M
 
 @Inject
 class GameStateManager(
@@ -607,14 +609,7 @@ class GameStateManager(
     private fun focusTargetAnchor(squadron: Squadron): SceneOffset? {
         val ships = resolveFocusFire(squadron.focusFire, opposingBindings = enemyBindings)
         if (ships.isNullOrEmpty()) return null
-        var sumX = 0f
-        var sumY = 0f
-        for (ship in ships) {
-            sumX += ship.body.position.x.raw
-            sumY += ship.body.position.y.raw
-        }
-        val n = ships.size
-        return SceneOffset((sumX / n).sceneUnit, (sumY / n).sceneUnit)
+        return ships.map { it.body.position }.centroidOrNull()
     }
 
     /**
@@ -1200,16 +1195,9 @@ class GameStateManager(
      * Item C unit 7: used by `startScene` to centre the camera on the player
      * team at scene start. Caller verifies the list is non-empty.
      */
-    private fun List<Ship>.centroidPosition(): SceneOffset {
-        var sumX = 0f
-        var sumY = 0f
-        for (ship in this) {
-            sumX += ship.body.position.x.raw
-            sumY += ship.body.position.y.raw
-        }
-        val count = this.size.toFloat()
-        return SceneOffset((sumX / count).sceneUnit, (sumY / count).sceneUnit)
-    }
+    private fun List<Ship>.centroidPosition(): SceneOffset =
+        // Caller verifies the list is non-empty (camera-centring at scene start).
+        map { it.body.position }.centroidOrNull() ?: SceneOffset.Zero
 
     private companion object {
         /**
