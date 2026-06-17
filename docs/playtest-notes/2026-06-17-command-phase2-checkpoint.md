@@ -7,7 +7,7 @@
 > playtest itself).
 
 - **Date opened:** 2026-06-17 _(adjust if play happens later)_
-- **Branch:** `phase-2-brainstorm` _(▢ confirm at play time)_
+- **Branch:** `feat/squadrons-command-phase2` _(▢ confirm at play time)_
 - **Plan:** `docs/plans/2026-06-17-001-feat-squadrons-command-phase2-plan.md` (Unit 10)
 - **Question (game_design.md §9 / plan Overview):** *Does issuing broad orders at the §5 cadence
   feel like **being the reason your fleet wins** — agency without micro?*
