@@ -43,14 +43,14 @@ class SquadronSpawnTests {
         )
 
         // Both sides populated from one model.
-        assertEquals(setOf("player-alpha", "player-bravo"), player.map { it.squadronId }.toSet())
-        assertEquals(setOf("enemy-alpha", "enemy-bravo"), enemy.map { it.squadronId }.toSet())
+        assertEquals(setOf("player-alpha", "player-bravo"), player.map { it.squadron.squadronId }.toSet())
+        assertEquals(setOf("enemy-alpha", "enemy-bravo"), enemy.map { it.squadron.squadronId }.toSet())
 
-        val alpha = player.first { it.squadronId == "player-alpha" }
+        val alpha = player.first { it.squadron.squadronId == "player-alpha" }.squadron
         assertEquals(2, alpha.members.size)
         assertEquals("gunship", alpha.role)
 
-        val enemyBravo = enemy.first { it.squadronId == "enemy-bravo" }
+        val enemyBravo = enemy.first { it.squadron.squadronId == "enemy-bravo" }.squadron
         assertEquals(2, enemyBravo.members.size)
         assertEquals("cruiser", enemyBravo.role)
     }
@@ -63,7 +63,7 @@ class SquadronSpawnTests {
                 spawned("orig-b", "player-alpha", Ship.TEAM_PLAYER),
             ),
         )
-        val ids = player.single().members.map { it.id }
+        val ids = player.single().squadron.members.map { it.id }
         assertEquals(listOf("player-alpha#0", "player-alpha#1"), ids)
     }
 
@@ -77,7 +77,7 @@ class SquadronSpawnTests {
             ),
         )
         assertEquals(1, player.size)
-        assertEquals(1, player.single().members.size)
+        assertEquals(1, player.single().squadron.members.size)
         assertTrue(enemy.isEmpty())
     }
 
@@ -91,7 +91,7 @@ class SquadronSpawnTests {
             ),
         )
         assertTrue(player.isEmpty(), "no player members spawned → no player squadrons")
-        assertEquals(listOf("enemy-alpha"), enemy.map { it.squadronId })
+        assertEquals(listOf("enemy-alpha"), enemy.map { it.squadron.squadronId })
     }
 
     @Test
@@ -102,7 +102,7 @@ class SquadronSpawnTests {
                 spawned("p1", "player-alpha", Ship.TEAM_PLAYER),
             ),
         )
-        assertEquals(listOf("player-alpha"), player.map { it.squadronId })
+        assertEquals(listOf("player-alpha"), player.map { it.squadron.squadronId })
         assertTrue(enemy.isEmpty())
     }
 
@@ -116,7 +116,7 @@ class SquadronSpawnTests {
             ),
         )
         // bravo appears first.
-        assertEquals(listOf("bravo", "alpha"), player.map { it.squadronId })
+        assertEquals(listOf("bravo", "alpha"), player.map { it.squadron.squadronId })
     }
 
     @Test
@@ -132,7 +132,7 @@ class SquadronSpawnTests {
                 ),
             ),
         )
-        val squadron = player.single()
+        val squadron = player.single().squadron
         assertEquals(2, squadron.members.size)
         // Only the active member counts toward survivor count.
         assertEquals(1, squadron.survivingMemberCount())

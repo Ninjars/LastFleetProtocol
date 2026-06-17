@@ -302,10 +302,16 @@ abstract class AppComponent(
         soundManager,
         audioManager,
         loadingManager,
+        // INTRA-FRAME ORDERING (Phase 2 Unit 4): gameStateManager MUST precede actorManager
+        // in this list. Kubriko ticks managers in list order (KubrikoImpl.onTick), and the
+        // ActorManager drives every Ship.update/BasicAI.update. The squadron tick lives in
+        // GameStateManager.onUpdate and must write each member's command/destination BEFORE
+        // its Ship.update runs in the same frame — otherwise members act on a one-frame-stale
+        // command, which mis-fires the commit seam. Do not reorder these two.
+        gameStateManager,
         actorManager,
         collisionManager,
         uiManager,
-        gameStateManager,
         viewportManager,
         pointerInputManager,
         tickSource = manualTickSource,

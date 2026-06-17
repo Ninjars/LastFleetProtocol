@@ -543,7 +543,7 @@ squadrons reflect the authored grouping; legacy scenarios are rejected.
 
 ### Phase B — Execution: AI control inversion
 
-- [ ] **Unit 3: `BasicAI` control inversion — the commit seam**
+- [x] **Unit 3: `BasicAI` control inversion — the commit seam**
 
 **Goal:** Invert `BasicAI` from self-deciding move-and-engage to **consuming** an externally-set
 squadron order, gating its move-to-engage on the **committed** state. This is the one change Phase 2

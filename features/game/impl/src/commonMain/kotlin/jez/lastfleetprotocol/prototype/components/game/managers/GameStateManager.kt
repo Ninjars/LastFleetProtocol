@@ -22,7 +22,10 @@ import jez.lastfleetprotocol.prototype.components.game.debug.DebugVisualiser
 import jez.lastfleetprotocol.prototype.components.game.input.InputController
 import jez.lastfleetprotocol.prototype.components.game.render.radar.RadarOverlay
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
+import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronController
+import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronState
 import jez.lastfleetprotocol.prototype.components.game.squadron.asSquadronMember
+import jez.lastfleetprotocol.prototype.components.game.ai.toCommand
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ShipConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.DemoScenarioPreset
@@ -56,17 +59,85 @@ internal fun isSelectableSlot(slot: SpawnSlotConfig): Boolean =
  * @param role squadron role label from the slot (falls back to the id when absent).
  * @param teamId the admiral side (`Ship.TEAM_PLAYER` / `TEAM_ENEMY`).
  * @param member the spawned ship adapted as a [jez.lastfleetprotocol.prototype.components.game.squadron.SquadronMember].
+ * @param ship the concrete spawned [Ship], or `null` in pure grouping unit tests. Carried so
+ *   the squadron tick (Unit 4) can reach the member's `moveTo` + its [BasicAI] without
+ *   widening [SquadronMember] to leak `Ship`/`BasicAI` into the pure state model.
  */
 internal data class SpawnedMember(
     val squadronId: String?,
     val role: String?,
     val teamId: String,
     val member: jez.lastfleetprotocol.prototype.components.game.squadron.SquadronMember,
+    val ship: Ship? = null,
 )
 
 /**
+ * A runtime [Squadron] paired with the concrete per-member [Ship]s in the **same order** as
+ * the squadron's `members` list (Unit 4). The squadron tick reads geometry off the
+ * [Squadron] (anchor/heading/state) and applies destinations + commands to these ships,
+ * keeping the pure state model free of `Ship`/`BasicAI` (member i ↔ ships[i]).
+ *
+ * `ships` may contain `null` entries in pure grouping unit tests (no concrete ship spawned);
+ * the tick skips them. Live spawns always populate them.
+ */
+internal class SquadronBinding(
+    val squadron: Squadron,
+    val ships: List<Ship?>,
+)
+
+/**
+ * Apply one squadron's per-frame tick to its concrete ships (Unit 4). Pure of Kubriko (only
+ * touches `Ship.moveTo` / `BasicAI.setCommand`, none of `Ship`'s `lateinit` managers), so the
+ * order-translation + cluster geometry is unit-testable with real ships outside a harness.
+ *
+ * Each frame, for the [binding]'s squadron:
+ * 1. Advance the order→state machine (`tickCompletion` — movement verbs complete → Idle when
+ *    the anchor reaches its target).
+ * 2. Push every **Active** member its [SquadronCommand] (the Unit 3 commit seam — gates
+ *    move-to-engage on Committed).
+ * 3. While **Repositioning**, re-push each member its cluster destination (`anchor +
+ *    heading-rotated station offset`) via `ship.moveTo` *every frame* (the navigator clears the
+ *    destination on arrival; BasicAI no longer re-issues for non-committed branches, so without
+ *    a per-frame re-push a member strands at its last arrival point).
+ *
+ * Committed squadrons get the command but **no** cluster `moveTo` — BasicAI owns the orbit, and
+ * a cluster destination would fight it (Unit 3 contract). Idle/Held hold station (no push).
+ * Offsets pack the **Active** survivors, so a member death mid-move re-tightens the cluster.
+ */
+internal fun applySquadronTick(binding: SquadronBinding) {
+    val squadron = binding.squadron
+
+    val state = squadron.tickCompletion()
+    if (state == SquadronState.Eliminated) return
+
+    val command = state.toCommand(squadron.posture)
+
+    val anchor = squadron.anchor()
+    val heading = squadron.heading()
+    val movementTarget = squadron.movementTarget()
+    val repositioning = state == SquadronState.Repositioning
+
+    var activeIndex = 0
+    val activeCount = squadron.members.count { it.lifecycle is ShipLifecycle.Active }
+    for (i in squadron.members.indices) {
+        val ship = binding.ships.getOrNull(i) ?: continue
+        if (ship.lifecycle !is ShipLifecycle.Active) continue
+
+        ship.aiModules.filterIsInstance<BasicAI>().firstOrNull()?.setCommand(command)
+
+        if (repositioning && anchor != null && movementTarget != null) {
+            val dest = SquadronController.repositionDestination(activeIndex, activeCount, anchor, heading)
+            ship.moveTo(dest)
+        }
+
+        activeIndex++
+    }
+}
+
+/**
  * Build runtime [Squadron]s from the successfully-spawned [members], split by admiral
- * side. Pure (no Kubriko, no IO) so the grouping rules are unit-testable:
+ * side, each paired with its concrete ships as a [SquadronBinding]. Pure (no Kubriko, no
+ * IO) so the grouping rules are unit-testable:
  *
  * - Membership is keyed by the stable `squadronId`; a `null`/blank id ⇒ ungrouped (the
  *   member joins no squadron). An unknown/malformed grouping degrades to ungrouped
@@ -75,13 +146,14 @@ internal data class SpawnedMember(
  *   command squadron) — only ids that have ≥1 member appear.
  * - Squadron and member order follow first-appearance for determinism; each member is
  *   re-keyed under its squadron (`<squadronId>#<ordinal>`) so member identity is
- *   independent of any global list index.
+ *   independent of any global list index. The paired ship list preserves that order.
  *
- * @return `(playerSquadrons, enemySquadrons)`. Members on an unrecognised `teamId` are dropped.
+ * @return `(playerBindings, enemyBindings)`. Members on an unrecognised `teamId` are dropped.
  */
-internal fun groupIntoSquadrons(members: List<SpawnedMember>): Pair<List<Squadron>, List<Squadron>> {
+internal fun groupIntoSquadrons(members: List<SpawnedMember>): Pair<List<SquadronBinding>, List<SquadronBinding>> {
     data class Build(val squadronId: String, val role: String, val teamId: String) {
         val members = mutableListOf<jez.lastfleetprotocol.prototype.components.game.squadron.SquadronMember>()
+        val ships = mutableListOf<Ship?>()
     }
 
     val builds = LinkedHashMap<String, Build>()
@@ -92,10 +164,11 @@ internal fun groupIntoSquadrons(members: List<SpawnedMember>): Pair<List<Squadro
             Build(squadronId = sid, role = spawned.role ?: sid, teamId = spawned.teamId)
         }
         build.members.add(spawned.member)
+        build.ships.add(spawned.ship)
     }
 
-    val player = mutableListOf<Squadron>()
-    val enemy = mutableListOf<Squadron>()
+    val player = mutableListOf<SquadronBinding>()
+    val enemy = mutableListOf<SquadronBinding>()
     for (build in builds.values) {
         if (build.members.isEmpty()) continue
         val squadron = Squadron(
@@ -103,9 +176,10 @@ internal fun groupIntoSquadrons(members: List<SpawnedMember>): Pair<List<Squadro
             role = build.role,
             members = build.members.mapIndexed { index, m -> m.reKeyed("${build.squadronId}#$index") },
         )
+        val binding = SquadronBinding(squadron, build.ships.toList())
         when (build.teamId) {
-            Ship.TEAM_PLAYER -> player.add(squadron)
-            Ship.TEAM_ENEMY -> enemy.add(squadron)
+            Ship.TEAM_PLAYER -> player.add(binding)
+            Ship.TEAM_ENEMY -> enemy.add(binding)
             else -> println(
                 "[combat] squadron '${build.squadronId}' has unrecognised teamId " +
                     "'${build.teamId}' — not assigned to an admiral side",
@@ -156,11 +230,11 @@ class GameStateManager(
      * the scene in [clearScene]. Ungrouped slots (`squadronId == null`) spawn but join
      * no squadron.
      */
-    private val playerSquadrons = mutableListOf<Squadron>()
-    private val enemySquadrons = mutableListOf<Squadron>()
+    private val playerBindings = mutableListOf<SquadronBinding>()
+    private val enemyBindings = mutableListOf<SquadronBinding>()
 
-    val activePlayerSquadrons: List<Squadron> get() = playerSquadrons
-    val activeEnemySquadrons: List<Squadron> get() = enemySquadrons
+    val activePlayerSquadrons: List<Squadron> get() = playerBindings.map { it.squadron }
+    val activeEnemySquadrons: List<Squadron> get() = enemyBindings.map { it.squadron }
 
     /**
      * Detected result — set the instant a side is wiped out (or the stalemate
@@ -324,6 +398,7 @@ class GameStateManager(
                             role = slot.squadronRole,
                             teamId = slot.teamId,
                             member = ship.asSquadronMember(id = slot.squadronId ?: slot.designName),
+                            ship = ship,
                         ),
                     )
                 }
@@ -343,8 +418,8 @@ class GameStateManager(
         // squadrons never become live command squadrons. Each member is re-keyed under
         // its squadron so identity survives independent of list index.
         val (player, enemy) = groupIntoSquadrons(spawnedMembers)
-        playerSquadrons.addAll(player)
-        enemySquadrons.addAll(enemy)
+        playerBindings.addAll(player)
+        enemyBindings.addAll(enemy)
 
         // Cache lastLaunched as soon as the spawn loop is done (item B unit 2a
         // pattern). Doing this BEFORE the camera setup means a hypothetical
@@ -409,6 +484,19 @@ class GameStateManager(
      * the clock.
      */
     override fun onUpdate(deltaTimeInMilliseconds: Int) {
+        // INTRA-FRAME ORDERING (Unit 4): this manager is registered BEFORE the ActorManager
+        // in AppComponent's KUBRIKO_GAME manager list, and Kubriko ticks managers in list
+        // order (KubrikoImpl.onTick → managers.forEach { onUpdateInternal }). The ActorManager
+        // is what drives every Ship.update / BasicAI.update (ActorManagerImpl.onUpdate →
+        // activeDynamicActors.forEach { it.update(...) }). So this squadron tick is GUARANTEED
+        // to run before any member's Ship.update in the same frame — members never act on a
+        // one-frame-stale command/destination, which is fatal for the commit seam. Ships stay
+        // independent Dynamic actors in the actor graph (we do not own/tick them here), so
+        // rendering + collision are untouched.
+        if (stateManager.isRunning.value) {
+            tickSquadrons(deltaTimeInMilliseconds)
+        }
+
         if (_gameResult.value != null) return
         if (!stateManager.isRunning.value) return
         elapsedBattleMs += deltaTimeInMilliseconds
@@ -416,6 +504,18 @@ class GameStateManager(
             println("[combat] no decision within ${MAX_BATTLE_DURATION_MS}ms of sim time — declaring stalemate")
             resolveResult(GameResult.NO_DECISION, settleBeforeDisplay = true)
         }
+    }
+
+    /**
+     * Per-frame squadron tick (Unit 4): for every live squadron on both sides, advance the
+     * order→state machine, then push each Active member its command (always) and — while
+     * Repositioning — its cluster destination via `ship.moveTo`. Run from [onUpdate], which is
+     * guaranteed to execute before the per-ship `Ship.update`/`BasicAI` pass (see the ordering
+     * note in [onUpdate]). Allocation-light and deterministic.
+     */
+    internal fun tickSquadrons(@Suppress("UNUSED_PARAMETER") deltaTimeInMilliseconds: Int) {
+        for (binding in playerBindings) applySquadronTick(binding)
+        for (binding in enemyBindings) applySquadronTick(binding)
     }
 
     /**
@@ -584,8 +684,8 @@ class GameStateManager(
         playerShips.clear()
         enemyShips.clear()
         // Runtime squadrons are rebuilt from scratch on the next startScene (Unit 2).
-        playerSquadrons.clear()
-        enemySquadrons.clear()
+        playerBindings.clear()
+        enemyBindings.clear()
         // Cancel any pending settle so a result→exit cycle can't surface a stale
         // overlay after the scene is gone (U6). startScene re-zeroes the rest.
         settleJob?.cancel()

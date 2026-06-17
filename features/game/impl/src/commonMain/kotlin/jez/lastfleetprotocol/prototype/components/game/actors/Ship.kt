@@ -41,7 +41,7 @@ class Ship(
     initialPosition: SceneOffset,
     val teamId: String,
     val targetProvider: () -> List<Ship> = { emptyList() },
-    private val aiModules: List<AIModule> = emptyList(),
+    val aiModules: List<AIModule> = emptyList(),
     initialVelocity: SceneOffset = SceneOffset.Zero,
     initialRotation: AngleRadians = AngleRadians.Zero,
     private val turretsConfig: List<TurretConfig> = emptyList(),
