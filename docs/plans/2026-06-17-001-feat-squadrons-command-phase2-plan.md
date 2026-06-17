@@ -492,7 +492,7 @@ canonical state record is derivable from the runtime squadron at any time withou
 
 ---
 
-- [ ] **Unit 2: Scenario squadron grouping (data + spawn)**
+- [x] **Unit 2: Scenario squadron grouping (data + spawn)**
 
 **Goal:** Hand-author squadron composition in scenario data and build runtime squadrons at spawn,
 for both sides, from one model.

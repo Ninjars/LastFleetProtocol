@@ -5,10 +5,39 @@ import com.pandulapeter.kubriko.helpers.extensions.normalized
 import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
 import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
+import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture
+import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronState
 
 /**
  * Basic combat AI that selects the nearest valid target from the ship's
- * target provider, manoeuvres to weapon range, and keeps turrets tracking.
+ * target provider, keeps turrets tracking, and — **only when its squadron is
+ * committed** — manoeuvres to weapon range.
+ *
+ * ## Phase 2 control inversion (Unit 3, R12)
+ *
+ * Phase 1 `BasicAI` re-decided move-and-engage *every frame*: it self-selected the
+ * nearest target and always orbited it. Phase 2 inverts this — the squadron is the
+ * unit of command, and `BasicAI` now **consumes** an externally-set command rather than
+ * deciding for itself whether to close. The squadron tick (Unit 4) sets [command] each
+ * frame *before* this ship's update runs; the default ([SquadronCommand.HoldAndFire],
+ * never committed) is the defensive baseline if nothing sets it.
+ *
+ * The seam is modelled as **one sealed [SquadronCommand]** read through a single
+ * exhaustive `when` (learnings Pattern A) — not parallel booleans:
+ *
+ * | command state | fire-control (retarget + setTarget) | move-to-engage (`moveTo` orbit) |
+ * |---|---|---|
+ * | HoldAndFire (Idle/Held) | yes | **no** |
+ * | Repositioning            | yes | no (destination comes from the squadron tick, not here) |
+ * | Committed                | yes | **yes** — the Phase-1 orbit, unchanged |
+ *
+ * **Fire-control is unchanged from Phase 1 and runs in every non-eliminated state.** Only
+ * the `moveTo`-to-engage call is gated on [SquadronState.Committed]. A held squadron must
+ * never close on its own — that gate is what keeps *commit* a deliberate player act (C1).
+ *
+ * The committed branch reuses the exact Phase-1 [calculateEngagementPosition] /
+ * [ORBIT_RANGE_FRACTION] orbit math: the inversion is *control* (who decides), not the
+ * numeric movement model. The characterization tests prove this is bit-for-bit preserved.
  *
  * Item C unit 6: orbit-engagement distance is derived from the ship's actual
  * largest turret effective range (which itself is computed from drag-aware
@@ -24,11 +53,49 @@ class BasicAI(
     private var retargetTimerMs: Int = 0
     private var currentTarget: Ship? = null
 
+    /**
+     * The squadron command this AI consumes each frame. **Set externally by the squadron tick
+     * (Unit 4) before [update] runs.** Defaults to [SquadronCommand.HoldAndFire] — the defensive
+     * baseline: fire freely but never auto-commit / never move-to-engage on its own. Modelled as a
+     * single sealed value (Pattern A) so [update] branches through one exhaustive `when`.
+     */
+    var command: SquadronCommand = SquadronCommand.HoldAndFire
+        private set
+
+    /**
+     * Push the squadron command into this AI (the consumption seam for Unit 4). Idempotent and
+     * allocation-free; carries the [SquadronState] (gates move-to-engage) and the standing
+     * [EngagementPosture] for the committed branch. Call every tick before the ship updates.
+     */
+    fun setCommand(command: SquadronCommand) {
+        this.command = command
+    }
+
     override fun update(ship: Ship, deltaMs: Int) {
+        val target = updateFireControl(ship, deltaMs)
+
+        // Move-to-engage is gated on Committed ONLY (R12). Held/Idle/Repositioning never run the
+        // ship's own target-relative orbit: held never closes (commit stays a player act), and a
+        // repositioning ship's destination is owned by the squadron tick (Unit 4), not BasicAI.
+        when (val c = command) {
+            is SquadronCommand.Committed ->
+                if (target != null) moveToEngage(ship, target, c.posture)
+            SquadronCommand.HoldAndFire,
+            SquadronCommand.Repositioning -> Unit // fire-control only; no move-to-engage here.
+        }
+    }
+
+    /**
+     * Phase-1 fire-control, unchanged and state-independent (runs in every non-eliminated state):
+     * retarget on [retargetIntervalMs] and push the chosen target to the ship's turrets via
+     * [Ship.setTarget]. Returns the live valid target (or null), which the committed branch then
+     * orbits. Carried out before the move gate so committing mid-interval engages the already-held
+     * target immediately rather than waiting a full retarget cycle.
+     */
+    private fun updateFireControl(ship: Ship, deltaMs: Int): Ship? {
         val targets = ship.targetProvider()
 
         retargetTimerMs -= deltaMs
-
         if (retargetTimerMs <= 0) {
             retargetTimerMs = retargetIntervalMs
             if (ship.shipSystems.hasFireControl()) {
@@ -37,15 +104,21 @@ class BasicAI(
         }
 
         val target = currentTarget
-        if (target != null && target.isValidTarget()) {
-            val engagementRange = computeEngagementRange(ship)
-            val engagementPosition = calculateEngagementPosition(ship, target, engagementRange)
-            ship.moveTo(engagementPosition)
+        return if (target != null && target.isValidTarget()) {
             ship.setTarget(target)
+            target
         } else {
             currentTarget = null
             ship.setTarget(null)
+            null
         }
+    }
+
+    /** The Phase-1 committed orbit, preserved unchanged. Posture is carried for Unit 4 (see note). */
+    private fun moveToEngage(ship: Ship, target: Ship, @Suppress("UNUSED_PARAMETER") posture: EngagementPosture) {
+        val engagementRange = computeEngagementRange(ship)
+        val engagementPosition = calculateEngagementPosition(ship, target, engagementRange)
+        ship.moveTo(engagementPosition)
     }
 
     /**
@@ -116,4 +189,59 @@ class BasicAI(
          */
         const val ORBIT_RANGE_FRACTION = 0.8f
     }
+}
+
+/**
+ * The AI-side projection of a squadron's command, consumed by [BasicAI] via one exhaustive `when`
+ * (learnings Pattern A). This is the **commit seam** (R12): the squadron tick (Unit 4) translates a
+ * [SquadronState] + [EngagementPosture] into one of these and pushes it to each member's
+ * [BasicAI.setCommand] each frame, *before* the per-ship update runs.
+ *
+ * Deliberately a small AI-local sealed type rather than the full squadron `SquadronState`/`Squadron`:
+ * `BasicAI` only needs to know *whether to move-to-engage* and *with what posture*, not the whole
+ * squadron lifecycle. This keeps the AI's dependency one-directional (AI knows nothing of `Squadron`)
+ * and collapses the behaviourally-identical Idle/Held states into one [HoldAndFire] case.
+ *
+ * | SquadronCommand | maps from SquadronState | move-to-engage |
+ * |---|---|---|
+ * | [HoldAndFire]   | Idle, Held              | no  |
+ * | [Repositioning] | Repositioning           | no (squadron tick owns the destination) |
+ * | [Committed]     | Committed               | yes (Phase-1 orbit, [posture]-driven later) |
+ *
+ * Eliminated squadrons issue no command (their members are LiftFailed/Destroyed and run no AI per the
+ * `Ship.update` lifecycle gate), so there is no `Eliminated` case here.
+ */
+sealed interface SquadronCommand {
+
+    /**
+     * Idle or Held — hold station and fire freely; never close on a target. The **default** for an
+     * unset/defensive `BasicAI` so a ship with no squadron driving it never auto-commits.
+     */
+    data object HoldAndFire : SquadronCommand
+
+    /**
+     * Executing a movement verb. Fire-control runs; the ship's own target-relative orbit does **not**
+     * (the squadron tick supplies the cluster destination via `ship.moveTo`, Unit 4).
+     */
+    data object Repositioning : SquadronCommand
+
+    /**
+     * Explicitly committed (Engage) — release the Phase-1 target-relative orbit. [posture] is the
+     * standing engagement posture; in Unit 3 it is carried-but-not-yet-applied (default posture
+     * reproduces the exact Phase-1 orbit), and Unit 4 wires orbit/chase × effective/close.
+     */
+    data class Committed(val posture: EngagementPosture = EngagementPosture.Default) : SquadronCommand
+}
+
+/**
+ * Translate a squadron's [SquadronState] + standing [posture] into the [SquadronCommand] its members'
+ * [BasicAI]s consume. The single mapping point for the commit seam, used by the Unit 4 squadron tick.
+ * [SquadronState.Eliminated] maps to [SquadronCommand.HoldAndFire] defensively (its members run no AI
+ * anyway via the `Ship.update` lifecycle gate, so the command is never acted on).
+ */
+fun SquadronState.toCommand(posture: EngagementPosture): SquadronCommand = when (this) {
+    SquadronState.Idle, SquadronState.Held -> SquadronCommand.HoldAndFire
+    SquadronState.Repositioning -> SquadronCommand.Repositioning
+    SquadronState.Committed -> SquadronCommand.Committed(posture)
+    SquadronState.Eliminated -> SquadronCommand.HoldAndFire
 }
