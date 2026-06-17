@@ -22,6 +22,7 @@ import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.debug.DebugVisualiser
 import jez.lastfleetprotocol.prototype.components.game.input.InputController
 import jez.lastfleetprotocol.prototype.components.game.render.radar.RadarOverlay
+import jez.lastfleetprotocol.prototype.components.game.squadron.RandomAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
 import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronController
 import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronState
@@ -314,6 +315,17 @@ class GameStateManager(
     val activeEnemySquadrons: List<Squadron> get() = enemyBindings.map { it.squadron }
 
     /**
+     * The enemy-side admiral (Unit 6, R14/R4): drives every enemy [Squadron] with an
+     * aggression-weighted random order stream at randomised intervals. Constructed fresh per
+     * scene with the production seed (so a launched battle is reproducible) and ticked from
+     * [tickSquadrons] *before* the squadron tick, so the orders it produces execute the same
+     * frame. The player side runs on player input (Unit 7) — no admiral.
+     *
+     * Held as a field so [clearScene] can drop it; rebuilt in [startScene].
+     */
+    private var enemyAdmiral: RandomAdmiral = RandomAdmiral()
+
+    /**
      * Detected result — set the instant a side is wiped out (or the stalemate
      * timeout fires). Used internally for re-fire gating and the [onGameResult]
      * callback; NOT what the UI shows. The viewer-facing overlay reads
@@ -498,6 +510,10 @@ class GameStateManager(
         playerBindings.addAll(player)
         enemyBindings.addAll(enemy)
 
+        // Fresh enemy admiral per scene (Unit 6): a new RandomAdmiral re-seeds its timers/RNG so a
+        // restart replays an identical, reproducible enemy order stream. Ticked from tickSquadrons.
+        enemyAdmiral = RandomAdmiral()
+
         // Cache lastLaunched as soon as the spawn loop is done (item B unit 2a
         // pattern). Doing this BEFORE the camera setup means a hypothetical
         // throw from setCameraPosition / setScaleFactor doesn't leave
@@ -590,7 +606,16 @@ class GameStateManager(
      * guaranteed to execute before the per-ship `Ship.update`/`BasicAI` pass (see the ordering
      * note in [onUpdate]). Allocation-light and deterministic.
      */
-    internal fun tickSquadrons(@Suppress("UNUSED_PARAMETER") deltaTimeInMilliseconds: Int) {
+    internal fun tickSquadrons(deltaTimeInMilliseconds: Int) {
+        // Enemy admiral first (Unit 6): produce this frame's enemy orders BEFORE the squadron tick
+        // executes them, so a freshly-issued order takes effect the same frame (no one-frame lag).
+        // The player squadron anchors are the "forward" reference the admiral skews movement toward.
+        enemyAdmiral.tick(
+            squadrons = activeEnemySquadrons,
+            opposingAnchors = playerBindings.mapNotNull { it.squadron.anchor() },
+            deltaMs = deltaTimeInMilliseconds,
+        )
+
         // The opposing side's bindings are passed so each squadron can resolve its focus-fire
         // designation (Unit 5, R7) to concrete enemy ships.
         for (binding in playerBindings) applySquadronTick(binding, opposingBindings = enemyBindings)
