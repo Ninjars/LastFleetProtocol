@@ -41,7 +41,7 @@ class SquadronCommandStateTests {
         val sq = squadron("alpha", FakeSquadronMember("alpha#0", 0f, 0f))
         val mgr = manager(listOf(sq))
 
-        mgr.onPlotTap(offset(0f, 0f), hitPlayerSquadronId = "alpha", hitEnemySquadronId = null)
+        mgr.onPlotTap(offset(0f, 0f), playerCandidates = listOf("alpha"), enemyCandidates = emptyList())
         assertEquals("alpha", mgr.state.value.selectedSquadronId)
         assertEquals(CommandMode.SelectedIdle, mgr.state.value.mode)
 
@@ -49,7 +49,7 @@ class SquadronCommandStateTests {
         assertEquals(CommandMode.AwaitingPoint, mgr.state.value.mode)
         assertEquals(PositionalVerb.Reposition, mgr.state.value.armedVerb)
 
-        mgr.onPlotTap(offset(500f, 200f), hitPlayerSquadronId = null, hitEnemySquadronId = null)
+        mgr.onPlotTap(offset(500f, 200f), playerCandidates = emptyList(), enemyCandidates = emptyList())
         val order = assertIs<SquadronOrder.Reposition>(sq.order)
         assertEquals(500f, order.point.x.raw)
         assertEquals(200f, order.point.y.raw)
@@ -84,6 +84,41 @@ class SquadronCommandStateTests {
         assertEquals(SquadronState.Committed, sq.state)
     }
 
+    // ---- Overlapping-target selection cycling (issue 1) ---------------------
+
+    @Test
+    fun repeatedTapOnOverlappingSquadrons_cyclesThroughCandidatesInOrder() {
+        val a = squadron("alpha", FakeSquadronMember("alpha#0"))
+        val b = squadron("bravo", FakeSquadronMember("bravo#0"))
+        val c = squadron("charlie", FakeSquadronMember("charlie#0"))
+        val mgr = manager(listOf(a, b, c))
+
+        // Tap resolves to three overlapping candidates (nearest-first order from InputController).
+        val overlap = listOf("alpha", "bravo", "charlie")
+        mgr.onPlotTap(offset(0f, 0f), overlap, emptyList())
+        assertEquals("alpha", mgr.state.value.selectedSquadronId)
+        // Repeated taps on the SAME overlapping set cycle to the next candidate, then wrap.
+        mgr.onPlotTap(offset(0f, 0f), overlap, emptyList())
+        assertEquals("bravo", mgr.state.value.selectedSquadronId)
+        mgr.onPlotTap(offset(0f, 0f), overlap, emptyList())
+        assertEquals("charlie", mgr.state.value.selectedSquadronId)
+        mgr.onPlotTap(offset(0f, 0f), overlap, emptyList())
+        assertEquals("alpha", mgr.state.value.selectedSquadronId, "cycle wraps back to the first")
+    }
+
+    @Test
+    fun tappingADifferentRegion_restartsSelectionAtNearest_noCycle() {
+        val a = squadron("alpha", FakeSquadronMember("alpha#0"))
+        val b = squadron("bravo", FakeSquadronMember("bravo#0"))
+        val mgr = manager(listOf(a, b))
+
+        mgr.onPlotTap(offset(0f, 0f), listOf("alpha", "bravo"), emptyList())
+        assertEquals("alpha", mgr.state.value.selectedSquadronId)
+        // A tap resolving to a DIFFERENT candidate set is not a cycle — it selects that set's nearest.
+        mgr.onPlotTap(offset(900f, 0f), listOf("bravo"), emptyList())
+        assertEquals("bravo", mgr.state.value.selectedSquadronId)
+    }
+
     // ---- The mode-disambiguated empty-space tap -----------------------------
 
     @Test
@@ -92,7 +127,7 @@ class SquadronCommandStateTests {
         val mgr = manager(listOf(sq))
         mgr.selectSquadron("alpha")
 
-        mgr.onPlotTap(offset(900f, 900f), hitPlayerSquadronId = null, hitEnemySquadronId = null)
+        mgr.onPlotTap(offset(900f, 900f), playerCandidates = emptyList(), enemyCandidates = emptyList())
         assertNull(mgr.state.value.selectedSquadronId)
         assertEquals(CommandMode.Idle, mgr.state.value.mode)
         // No order was issued (empty tap in selected-idle is deselect, not a move).
@@ -106,7 +141,7 @@ class SquadronCommandStateTests {
         mgr.selectSquadron("alpha")
         mgr.armPositionalVerb(PositionalVerb.Advance)
 
-        mgr.onPlotTap(offset(300f, -100f), hitPlayerSquadronId = null, hitEnemySquadronId = null)
+        mgr.onPlotTap(offset(300f, -100f), playerCandidates = emptyList(), enemyCandidates = emptyList())
         val order = assertIs<SquadronOrder.Advance.ToPoint>(sq.order)
         assertEquals(300f, order.point.x.raw)
         // Still selected (issuing keeps selection; only mode returns to selected-idle).
@@ -140,10 +175,10 @@ class SquadronCommandStateTests {
 
         // First reposition.
         mgr.armPositionalVerb(PositionalVerb.Reposition)
-        mgr.onPlotTap(offset(500f, 0f), null, null)
+        mgr.onPlotTap(offset(500f, 0f), emptyList(), emptyList())
         // Retarget to a new point mid-manoeuvre.
         mgr.armPositionalVerb(PositionalVerb.Reposition)
-        mgr.onPlotTap(offset(800f, 0f), null, null)
+        mgr.onPlotTap(offset(800f, 0f), emptyList(), emptyList())
 
         val order = assertIs<SquadronOrder.Reposition>(sq.order)
         assertEquals(800f, order.point.x.raw)
@@ -191,7 +226,7 @@ class SquadronCommandStateTests {
         mgr.toggleFocusFire()
         assertEquals(CommandMode.AwaitingFocusTarget, mgr.state.value.mode)
 
-        mgr.onPlotTap(offset(0f, 0f), hitPlayerSquadronId = null, hitEnemySquadronId = "enemy-1")
+        mgr.onPlotTap(offset(0f, 0f), playerCandidates = emptyList(), enemyCandidates = listOf("enemy-1"))
         assertEquals(FocusFire.Squadron("enemy-1"), sq.focusFire)
         assertEquals(CommandMode.SelectedIdle, mgr.state.value.mode)
     }
@@ -203,7 +238,7 @@ class SquadronCommandStateTests {
         mgr.selectSquadron("alpha")
         mgr.toggleFocusFire()
 
-        mgr.onPlotTap(offset(700f, 700f), hitPlayerSquadronId = null, hitEnemySquadronId = null)
+        mgr.onPlotTap(offset(700f, 700f), playerCandidates = emptyList(), enemyCandidates = emptyList())
         assertEquals(FocusFire.None, sq.focusFire, "empty tap in focus-arm designates nothing")
         assertEquals(CommandMode.SelectedIdle, mgr.state.value.mode)
         assertEquals("alpha", mgr.state.value.selectedSquadronId, "cancel keeps selection")
@@ -217,7 +252,7 @@ class SquadronCommandStateTests {
         mgr.toggleFocusFire()
 
         // Tapping own squadron in focus-arm (re)selects → back to selected-idle, no designation.
-        mgr.onPlotTap(offset(0f, 0f), hitPlayerSquadronId = "alpha", hitEnemySquadronId = null)
+        mgr.onPlotTap(offset(0f, 0f), playerCandidates = listOf("alpha"), enemyCandidates = emptyList())
         assertEquals(FocusFire.None, sq.focusFire)
         assertEquals(CommandMode.SelectedIdle, mgr.state.value.mode)
     }

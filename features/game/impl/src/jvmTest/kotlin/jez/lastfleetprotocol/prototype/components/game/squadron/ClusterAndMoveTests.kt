@@ -108,7 +108,7 @@ class ClusterAndMoveTests {
     // ---- End-to-end tick seam (applySquadronTick on real ships) --------------
 
     @Test
-    fun threeShipReposition_movesAsCluster_eachDestinationIsAnchorPlusOffset() {
+    fun threeShipReposition_movesAsCluster_eachDestinationFormsUpOnTarget() {
         val ships = listOf(aiShip(point(0f, 0f)), aiShip(point(100f, 0f)), aiShip(point(50f, 100f)))
         val members = ships.mapIndexed { i, s -> s.asSquadronMember("m$i") }
         val squadron = Squadron("sq", "frigate", members)
@@ -117,14 +117,20 @@ class ClusterAndMoveTests {
 
         applySquadronTick(SquadronBinding(squadron, ships))
 
-        val anchor = squadron.anchor()!!
         val heading = squadron.heading()
-        // Each Active member got moveTo(anchor + its rotated offset). Active index == roster index here.
+        // Each Active member is steered to TARGET + its rotated offset (the cluster forms up on the
+        // destination point, not the live centroid). Active index == roster index here.
         ships.forEachIndexed { i, ship ->
-            val expected = SquadronController.repositionDestination(i, 3, anchor, heading)
+            val expected = SquadronController.repositionDestination(i, 3, target, heading)
             val dest = ship.destination!!
             assertEquals(expected.x.raw, dest.x.raw, 0.001f, "ship $i dest.x")
             assertEquals(expected.y.raw, dest.y.raw, 0.001f, "ship $i dest.y")
+            // Regression (movement bug): the destination must be in the TARGET region, not the
+            // squadron's current centroid near the origin — otherwise ships hold station.
+            assertTrue(
+                hypot(dest.x.raw - target.x.raw, dest.y.raw - target.y.raw) <= SquadronController.CLUSTER_SPACING_M + 1f,
+                "ship $i should be sent toward the target, not held at its start (dest=$dest)",
+            )
             // And each got the Repositioning command (fire-control only; no self-orbit).
             assertEquals(SquadronCommand.Repositioning, ai(ship).command)
         }
@@ -158,14 +164,15 @@ class ClusterAndMoveTests {
         ships[1].shipSystems.applyDamage(InternalSystemType.REACTOR, damage = 10_000f, armourPiercing = 100f)
         ships[1].updateLifecycle(16)
 
+        val target = point(3000f, 0f)
         applySquadronTick(SquadronBinding(squadron, ships))
 
-        // Now only 2 Active members → they re-pack as a 2-slot cluster (centre + one ring slot).
-        val anchor = squadron.anchor()!!
+        // Now only 2 Active members → they re-pack as a 2-slot cluster (centre + one ring slot),
+        // forming up on the target point.
         val heading = squadron.heading()
         // Surviving members are ships[0] (activeIndex 0) and ships[2] (activeIndex 1).
-        val expected0 = SquadronController.repositionDestination(0, 2, anchor, heading)
-        val expected1 = SquadronController.repositionDestination(1, 2, anchor, heading)
+        val expected0 = SquadronController.repositionDestination(0, 2, target, heading)
+        val expected1 = SquadronController.repositionDestination(1, 2, target, heading)
         assertEquals(expected0.x.raw, ships[0].destination!!.x.raw, 0.001f)
         assertEquals(expected1.x.raw, ships[2].destination!!.x.raw, 0.001f)
         // The dead ship was never pushed a destination this frame.

@@ -226,27 +226,31 @@ class SquadronCommandManager(
     // ---- Plot taps (forwarded from InputController) -------------------------
 
     /**
-     * A coarse plot tap at world [scenePos]. [hitPlayerSquadronId] is the player squadron whose hull
-     * was tapped (or `null`); [hitEnemySquadronId] is the enemy squadron whose hull was tapped (or
-     * `null`). The mode disambiguates the otherwise-identical empty-space tap:
+     * A coarse plot tap at world [scenePos]. [playerCandidates] / [enemyCandidates] are the player /
+     * enemy squadrons whose selection target contains the tap, **nearest-first** (resolved by
+     * `InputController` from the per-ship + centroid hit circles; either list may be empty). The mode
+     * disambiguates the otherwise-identical empty-space tap:
      *
-     * - tap own squadron → **select** (in any mode).
+     * - tap on own squadron(s) → **select**; a repeated tap on the *same* overlapping set **cycles**
+     *   to the next candidate (consistent order), so stacked squadrons are all reachable. (In any mode.)
      * - [CommandMode.AwaitingPoint] + empty space → issue the armed positional verb to [scenePos].
-     * - [CommandMode.AwaitingFocusTarget] + enemy → designate focus-fire; + empty/friendly → cancel.
+     * - [CommandMode.AwaitingFocusTarget] + enemy → designate focus-fire (cycles overlapping enemies);
+     *   + empty/friendly → cancel.
      * - [CommandMode.SelectedIdle] + empty space → **deselect**.
      * - [CommandMode.Idle] + empty space → no-op.
      *
-     * Tapping an *enemy* outside focus-arm is ignored (no selection of enemy squadrons — one selects
-     * own squadrons only). All issuance is a no-op without a live selection.
+     * Tapping an *enemy* outside focus-arm is ignored (one selects own squadrons only). All issuance
+     * is a no-op without a live selection.
      */
     fun onPlotTap(
         scenePos: SceneOffset,
-        hitPlayerSquadronId: String?,
-        hitEnemySquadronId: String?,
+        playerCandidates: List<String>,
+        enemyCandidates: List<String>,
     ) {
-        // Tapping own squadron always (re)selects, regardless of mode.
-        if (hitPlayerSquadronId != null) {
-            selectSquadron(hitPlayerSquadronId)
+        // Tapping own squadron(s) always (re)selects, regardless of mode; repeated taps on the same
+        // overlapping set cycle through them.
+        if (playerCandidates.isNotEmpty()) {
+            selectOrCycle(playerCandidates)
             return
         }
 
@@ -269,12 +273,13 @@ class SquadronCommandManager(
 
             CommandMode.AwaitingFocusTarget -> {
                 val sq = selected()
-                if (sq != null && hitEnemySquadronId != null) {
+                val enemyId = enemyCandidates.firstOrNull()
+                if (sq != null && enemyId != null) {
                     // Coarse tap → whole-enemy-squadron focus (FocusFire.Squadron): BasicAI picks the
                     // nearest surviving member and re-picks as members die (R7 squadron focus). A
                     // per-ship FocusFire.Ship would need a clean enemy member id from the tap; the
                     // coarse squadron designation is the documented choice for a finger-sized tap.
-                    sq.designateFocusFire(FocusFire.Squadron(hitEnemySquadronId))
+                    sq.designateFocusFire(FocusFire.Squadron(enemyId))
                     refresh(CommandMode.SelectedIdle, null)
                 } else {
                     // Empty / friendly tap in focus-arm = cancel.
@@ -290,6 +295,32 @@ class SquadronCommandManager(
 
             CommandMode.Idle -> Unit // empty-space tap with no selection = no-op.
         }
+    }
+
+    /**
+     * The candidate set the last selection tap resolved to. A tap whose candidate **set** matches
+     * this one is treated as a repeat on the same overlapping region → cycle to the next candidate;
+     * a tap resolving to a different set restarts at its nearest candidate. Set (not list) equality
+     * so slight per-frame ship motion between taps doesn't reset the cycle.
+     */
+    private var lastSelectionCandidateSet: Set<String> = emptySet()
+
+    /**
+     * Select from [candidates] (nearest-first), cycling on a repeat tap of the same overlapping set:
+     * if the currently-selected squadron is among the same candidate set as last time, advance to the
+     * next; otherwise select the nearest. Keeps stacked/overlapping squadrons all reachable by
+     * repeated taps in a consistent order.
+     */
+    private fun selectOrCycle(candidates: List<String>) {
+        val current = _state.value.selectedSquadronId
+        val sameRegion = candidates.toSet() == lastSelectionCandidateSet
+        val target = if (sameRegion && current != null && current in candidates) {
+            candidates[(candidates.indexOf(current) + 1) % candidates.size]
+        } else {
+            candidates.first()
+        }
+        lastSelectionCandidateSet = candidates.toSet()
+        selectSquadron(target)
     }
 
     /**

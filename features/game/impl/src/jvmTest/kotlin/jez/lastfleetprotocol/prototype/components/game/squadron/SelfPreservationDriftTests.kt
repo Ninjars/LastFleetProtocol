@@ -70,7 +70,8 @@ class SelfPreservationDriftTests {
         val ships = listOf(aiShip(point(0f, 0f)), aiShip(point(100f, 0f)), aiShip(point(50f, 100f)))
         val members = ships.mapIndexed { i, s -> s.asSquadronMember("m$i") }
         val squadron = Squadron("sq", "frigate", members)
-        squadron.issue(SquadronOrder.Reposition(point(3000f, 0f)))
+        val target = point(3000f, 0f)
+        squadron.issue(SquadronOrder.Reposition(target))
 
         // Damage ship index 1 below the damaged threshold (drop a chunk of every system).
         damageBelowThreshold(ships[1])
@@ -79,16 +80,16 @@ class SelfPreservationDriftTests {
 
         applySquadronTick(SquadronBinding(squadron, ships))
 
-        val anchor = squadron.anchor()!!
+        // The cluster forms up on the DESTINATION point (not the live centroid) — see the movement fix.
         val heading = squadron.heading()
         // Active index == roster index here (all alive). Member 1 is damaged, member 2 is not.
-        val expectedDamaged = SquadronController.repositionDestination(1, 3, anchor, heading, damaged = true)
-        val expectedClean = SquadronController.repositionDestination(2, 3, anchor, heading, damaged = false)
+        val expectedDamaged = SquadronController.repositionDestination(1, 3, target, heading, damaged = true)
+        val expectedClean = SquadronController.repositionDestination(2, 3, target, heading, damaged = false)
         assertEquals(expectedDamaged.x.raw, ships[1].destination!!.x.raw, 0.001f, "damaged ship drifts toward safety")
         assertEquals(expectedClean.x.raw, ships[2].destination!!.x.raw, 0.001f, "undamaged squadmate holds its station")
 
         // And the damaged destination differs from what it WOULD be undamaged (proves the bias fired).
-        val ifClean = SquadronController.repositionDestination(1, 3, anchor, heading, damaged = false)
+        val ifClean = SquadronController.repositionDestination(1, 3, target, heading, damaged = false)
         assertTrue(ships[1].destination!!.x.raw != ifClean.x.raw, "damaged destination is shifted vs the clean station")
     }
 

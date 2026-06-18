@@ -111,8 +111,9 @@ internal class SquadronBinding(
  *    the anchor reaches its target).
  * 2. Push every **Active** member its [SquadronCommand] (the Unit 3 commit seam — gates
  *    move-to-engage on Committed).
- * 3. While **Repositioning**, re-push each member its cluster destination (`anchor +
- *    heading-rotated station offset`) via `ship.moveTo` *every frame* (the navigator clears the
+ * 3. While **Repositioning**, re-push each member its cluster destination (`movementTarget +
+ *    heading-rotated station offset` — the cluster forms up ON the order's destination point, so
+ *    it actually advances there) via `ship.moveTo` *every frame* (the navigator clears the
  *    destination on arrival; BasicAI no longer re-issues for non-committed branches, so without
  *    a per-frame re-push a member strands at its last arrival point).
  *
@@ -155,13 +156,19 @@ internal fun applySquadronTick(
         binding.basicAis.getOrNull(i)?.setCommand(command)
         ship.targetFilter = filter
 
-        if (repositioning && anchor != null && movementTarget != null) {
+        if (repositioning && movementTarget != null) {
+            // Cluster-and-move: members form up on the squadron's DESTINATION point
+            // (`movementTarget`), not the live centroid — otherwise each member is steered to
+            // `currentCentroid + offset` (≈ where it already is) and the cluster never advances
+            // toward the order's target. The heading (current anchor → target) orients the
+            // formation along its travel direction during the approach.
+            //
             // Self-preservation drift (R11): a damaged member's station offset biases toward the
             // disengaged (rear) side of the formation axis. Undamaged members are unaffected.
             val dest = SquadronController.repositionDestination(
                 index = activeIndex,
                 activeCount = activeCount,
-                anchor = anchor,
+                anchor = movementTarget,
                 heading = heading,
                 damaged = ship.shipSystems.isDamaged(),
             )
@@ -747,8 +754,8 @@ class GameStateManager(
         // only human-controlled player ships are registered below, so an all-AI
         // scene has nothing selectable and taps issue no orders.
         val inputController = InputController(
-            onPlotTap = { scenePos, playerSquadronId, enemySquadronId ->
-                commandManager.onPlotTap(scenePos, playerSquadronId, enemySquadronId)
+            onPlotTap = { scenePos, playerCandidates, enemyCandidates ->
+                commandManager.onPlotTap(scenePos, playerCandidates, enemyCandidates)
             },
         )
         this.inputController = inputController

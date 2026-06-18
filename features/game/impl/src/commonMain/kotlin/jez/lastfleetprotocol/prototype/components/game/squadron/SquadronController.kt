@@ -101,7 +101,10 @@ object SquadronController {
 
     /**
      * The world destination to push to the [index]-th Active member of a Repositioning
-     * squadron with [activeCount] Active members, given the live [anchor] + [heading]. Pure
+     * squadron with [activeCount] Active members, forming up around [anchor] oriented by
+     * [heading]. While repositioning the caller passes the squadron's **destination point**
+     * (the order's `movementTarget`) as [anchor] — the cluster forms up ON the target so it
+     * advances there, rather than around its current centroid (which would hold station). Pure
      * composition of [stationOffset] + [stationDestination] — the single point the tick uses
      * so the cluster geometry is testable end-to-end without real `Ship`s.
      *
