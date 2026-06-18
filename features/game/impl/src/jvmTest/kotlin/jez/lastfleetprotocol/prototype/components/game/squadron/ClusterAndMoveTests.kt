@@ -136,6 +136,83 @@ class ClusterAndMoveTests {
         }
     }
 
+    /** A ship with REAL thrust so it can actually translate when driven over frames. */
+    private fun thrustShip(
+        position: SceneOffset = SceneOffset.Zero,
+        initialVelocity: SceneOffset = SceneOffset.Zero,
+        targetProvider: () -> List<Ship> = { emptyList() },
+    ): Ship {
+        val spec = ShipSpec(
+            totalMass = 100f,
+            movementConfig = MovementConfig(
+                forwardThrust = 1_200f, lateralThrust = 0f, reverseThrust = 600f, angularThrust = 300f,
+            ),
+            combatStats = CombatStats(evasionModifier = 1f),
+            hulls = emptyList(),
+        )
+        return Ship(
+            spec = spec,
+            initialPosition = position,
+            teamId = Ship.TEAM_PLAYER,
+            targetProvider = targetProvider,
+            initialVelocity = initialVelocity,
+            aiModules = listOf(BasicAI()),
+            shipSystems = BasicAITestShips.makeSystems(),
+            turretsConfig = listOf(
+                TurretConfig(offsetX = 0f, offsetY = 0f, pivotX = 0f, pivotY = 0f, gunData = BasicAITestShips.standardGun),
+            ),
+        )
+    }
+
+    @Test
+    fun repositioningMultiShipWithCruiseAndTarget_translatesTowardPerpendicularPoint() {
+        // Live-like conditions: 3 ships cruising +x (Unit 9 opening velocity), an enemy in range (so
+        // fire-control sets combatTarget during repositioning), ordered to reposition PERPENDICULAR
+        // (toward +y). Asserts the cluster anchor actually progresses toward the point.
+        val enemy = thrustShip(point(0f, -4000f)) // far enemy so it stays a target but out of the way
+        val provider = { listOf(enemy) }
+        val ships = listOf(
+            thrustShip(point(0f, 0f), initialVelocity = point(40f, 0f), targetProvider = provider),
+            thrustShip(point(150f, 0f), initialVelocity = point(40f, 0f), targetProvider = provider),
+            thrustShip(point(75f, 130f), initialVelocity = point(40f, 0f), targetProvider = provider),
+        )
+        val members = ships.mapIndexed { i, s -> s.asSquadronMember("m$i") }
+        val squadron = Squadron("sq", "frigate", members)
+        val target = point(75f, 6000f) // far in +y
+        squadron.issue(SquadronOrder.Reposition(target))
+        val binding = SquadronBinding(squadron, ships)
+
+        val startAnchorY = squadron.anchor()!!.y.raw
+        repeat(600) {
+            applySquadronTick(binding)
+            ships.forEach { it.update(16) }
+        }
+        val movedY = (squadron.anchor()?.y?.raw ?: startAnchorY) - startAnchorY
+        assertTrue(movedY > 300f, "cluster should progress toward the +y point, moved only $movedY")
+    }
+
+    @Test
+    fun repositioningSquadron_actuallyTranslatesTowardTarget_overFrames() {
+        // End-to-end MOVEMENT: drive the real per-frame pipeline (squadron tick pushes the
+        // destination, THEN the ship integrates navigation/thrust) and assert the ship makes
+        // real progress toward the order's point — the regression for "panel says repositioning
+        // but ships hold station".
+        val ship = thrustShip(point(0f, 0f))
+        val squadron = Squadron("sq", "frigate", listOf(ship.asSquadronMember("m0")))
+        val target = point(5000f, 0f)
+        squadron.issue(SquadronOrder.Reposition(target))
+        val binding = SquadronBinding(squadron, listOf(ship))
+
+        val startX = ship.body.position.x.raw
+        repeat(600) {
+            applySquadronTick(binding) // gameStateManager pass: push destination + command
+            ship.update(16)            // actorManager pass: AI + navigate + integrate
+        }
+
+        val movedX = ship.body.position.x.raw - startX
+        assertTrue(movedX > 300f, "ship should travel toward target (accel ~thrust/mass), moved only $movedX")
+    }
+
     @Test
     fun anchorReachingPoint_transitionsToIdle() {
         // Place a single ship right on the target so the anchor is within ARRIVAL_RADIUS_M.

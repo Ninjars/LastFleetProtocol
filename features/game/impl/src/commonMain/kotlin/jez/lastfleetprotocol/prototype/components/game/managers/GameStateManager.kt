@@ -1003,7 +1003,33 @@ class GameStateManager(
         // designation (Unit 5, R7) to concrete enemy ships.
         for (binding in playerBindings) applySquadronTick(binding, opposingBindings = enemyBindings)
         for (binding in enemyBindings) applySquadronTick(binding, opposingBindings = playerBindings)
+
+        // TEMP movement diagnostic (remove after diagnosis): once/sec, dump each player squadron's
+        // state + first active member's destination/position/velocity so we can see whether ordered
+        // ships are being driven toward their target in the live loop.
+        moveDebugAccumMs += deltaTimeInMilliseconds
+        if (moveDebugAccumMs >= 1000) {
+            moveDebugAccumMs = 0
+            fun dump(side: String, bindings: List<SquadronBinding>) {
+                for (binding in bindings) {
+                    val sq = binding.squadron
+                    val m0 = binding.ships.firstOrNull { it != null && it.lifecycle is ShipLifecycle.Active }
+                    println(
+                        "[move-debug] $side sq=${sq.squadronId} state=${sq.state} verb=${sq.order} " +
+                            "anchor=${sq.anchor()} target=${sq.movementTarget()} | " +
+                            "m0 dest=${m0?.destination} pos=${m0?.body?.position} vel=${m0?.velocity}",
+                    )
+                }
+            }
+            // Enemy squadrons move under RandomAdmiral with NO player input — they reveal whether the
+            // movement path works at all. Player squadrons reveal whether ordered repositions execute.
+            dump("ENEMY", enemyBindings)
+            dump("PLAYER", playerBindings)
+        }
     }
+
+    /** TEMP: throttle accumulator for the [move-debug] log. Remove after diagnosis. */
+    private var moveDebugAccumMs = 0
 
     /**
      * Publish [result]. Detection ([_gameResult]) and the [onGameResult] callback
