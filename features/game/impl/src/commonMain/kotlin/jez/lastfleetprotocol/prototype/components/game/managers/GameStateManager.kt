@@ -44,6 +44,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import jez.lastfleetprotocol.prototype.di.Singleton
 import me.tatarka.inject.annotations.Inject
 
 /**
@@ -516,6 +517,7 @@ internal object BattleStart {
     const val FALLBACK_CRUISING_SPEED_M = 50f
 }
 
+@Singleton
 @Inject
 class GameStateManager(
     private val stateManager: StateManager,
@@ -956,16 +958,6 @@ class GameStateManager(
      * the clock.
      */
     override fun onUpdate(deltaTimeInMilliseconds: Int) {
-        // TEMP diagnostic (remove after diagnosis): is onUpdate even called, and is the sim "running"?
-        // Throttled to once/sec. If this never prints, GameStateManager.onUpdate is not being driven
-        // by the engine (the whole squadron tick + RandomAdmiral are dead). If it prints with
-        // running=false, the isRunning gate is what's suppressing the squadron tick.
-        moveDebugAccumMs += deltaTimeInMilliseconds
-        val emitDebug = moveDebugAccumMs >= 1000
-        if (emitDebug) {
-            moveDebugAccumMs = 0
-            println("[move-debug] onUpdate FIRED running=${stateManager.isRunning.value} playerSquads=${playerBindings.size} enemySquads=${enemyBindings.size}")
-        }
         // INTRA-FRAME ORDERING (Unit 4): this manager is registered BEFORE the ActorManager
         // in AppComponent's KUBRIKO_GAME manager list, and Kubriko ticks managers in list
         // order (KubrikoImpl.onTick → managers.forEach { onUpdateInternal }). The ActorManager
@@ -981,7 +973,6 @@ class GameStateManager(
             // under selection clears, and the bar's readout (state / posture / focus) tracks live
             // changes such as a Reposition completing → Idle. Cheap; allocation-light.
             commandManager.syncFromModel()
-            if (emitDebug) dumpMoveDebug() // TEMP
         }
 
         if (_gameResult.value != null) return
@@ -1014,26 +1005,6 @@ class GameStateManager(
         // designation (Unit 5, R7) to concrete enemy ships.
         for (binding in playerBindings) applySquadronTick(binding, opposingBindings = enemyBindings)
         for (binding in enemyBindings) applySquadronTick(binding, opposingBindings = playerBindings)
-    }
-
-    /** TEMP: throttle accumulator for the [move-debug] log. Remove after diagnosis. */
-    private var moveDebugAccumMs = 0
-
-    /** TEMP: dump each squadron's state + lead ship motion. Remove after diagnosis. */
-    private fun dumpMoveDebug() {
-        fun dump(side: String, bindings: List<SquadronBinding>) {
-            for (binding in bindings) {
-                val sq = binding.squadron
-                val m0 = binding.ships.firstOrNull { it != null && it.lifecycle is ShipLifecycle.Active }
-                println(
-                    "[move-debug] $side sq=${sq.squadronId} state=${sq.state} verb=${sq.order} " +
-                        "anchor=${sq.anchor()} target=${sq.movementTarget()} | " +
-                        "m0 dest=${m0?.destination} pos=${m0?.body?.position} vel=${m0?.velocity}",
-                )
-            }
-        }
-        dump("ENEMY", enemyBindings)
-        dump("PLAYER", playerBindings)
     }
 
     /**
