@@ -79,27 +79,40 @@ fun GameScreen(
 
     // Manual-tick frame loop (Radar View Phase 1 / U6, R15). The game Kubriko uses
     // a ManualTickSource the engine does NOT auto-drive, so we pump a tick every
-    // frame for the WHOLE screen lifecycle (loading → battle → result → pause).
-    // The source is already started in GameVM.init (synchronously, before this
-    // composition's viewport mounts — see GameVM); this loop only drives tick().
-    // Pause is the StateManager.isRunning gate inside the engine, NOT the absence
-    // of ticks — ticking through pause keeps the plot rendering (frozen) rather
-    // than going black. The per-frame delta is scaled by the sim-rate multiplier,
-    // then split into sub-ticks no larger than a normal frame (see [simTickDeltas])
-    // so fast-forward stays a faithful speed-up — handing actors one big 4× delta
-    // desyncs lead-aim/turret/bullet integration and makes turrets misfire.
-    // Sub-millisecond scaled deltas yield no sub-ticks (tick(0) is a no-op).
+    // frame while the game is actively playing. The source is already started in
+    // GameVM.init (synchronously, before this composition's viewport mounts — see
+    // GameVM); this loop only drives tick().
+    //
+    // We DON'T tick while paused or while the window is unfocused: the engine is
+    // only advanced when it should advance. Rendering does NOT depend on ticks —
+    // KubrikoViewport redraws the current actor state every Compose frame, so a
+    // gated tick simply freezes the plot on its last state (it does NOT go black;
+    // the prior "tick through pause or it goes black" claim was incorrect — the
+    // only one-time requirement is *starting* the source, done in GameVM.init).
+    // Gating here (rather than relying solely on the reactive onWindowFocusLost →
+    // pause round-trip + the engine isRunning actor-gate) makes pause/blur stop
+    // the sim at the source, with no race that lets projectiles drift on while the
+    // pause state catches up. `lastFrameNanos` keeps advancing while gated so
+    // resuming continues with a normal one-frame delta instead of a huge jump.
+    //
+    // The per-frame delta is scaled by the sim-rate multiplier, then split into
+    // sub-ticks no larger than a normal frame (see [simTickDeltas]) so fast-forward
+    // stays a faithful speed-up — handing actors one big 4× delta desyncs
+    // lead-aim/turret/bullet integration and makes turrets misfire. Sub-millisecond
+    // scaled deltas yield no sub-ticks (tick(0) is a no-op).
     val manualTickSource = viewModel.manualTickSource
     val simSpeed = rememberUpdatedState(state.simSpeedMultiplier)
+    val isPaused = rememberUpdatedState(state.isPaused)
     LaunchedEffect(manualTickSource) {
         var lastFrameNanos = -1L
         while (isActive) {
             withFrameNanos { now ->
-                if (lastFrameNanos >= 0L) {
+                val shouldTick = !isPaused.value && windowInfo.isWindowFocused
+                if (lastFrameNanos >= 0L && shouldTick) {
                     val deltaMs = (now - lastFrameNanos) / NANOS_PER_MILLI
                     simTickDeltas(deltaMs, simSpeed.value).forEach { manualTickSource.tick(it) }
                 }
-                lastFrameNanos = now
+                lastFrameNanos = now // advance even while gated, so resume doesn't jump
             }
         }
     }
