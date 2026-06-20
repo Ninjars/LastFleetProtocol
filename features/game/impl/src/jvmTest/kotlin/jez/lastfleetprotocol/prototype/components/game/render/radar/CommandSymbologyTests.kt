@@ -1,13 +1,13 @@
 package jez.lastfleetprotocol.prototype.components.game.render.radar
 
+import jez.lastfleetprotocol.prototype.components.game.squadron.CombatState
 import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture
 import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementRange
 import jez.lastfleetprotocol.prototype.components.game.squadron.FakeSquadronMember
-import jez.lastfleetprotocol.prototype.components.game.squadron.FocusFire
 import jez.lastfleetprotocol.prototype.components.game.squadron.MovementBehaviour
+import jez.lastfleetprotocol.prototype.components.game.squadron.OrbitDirection
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
-import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronOrder
-import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronState
+import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
 import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronStateRecord
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,95 +18,81 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Tests the PURE command-symbology derivation (Unit 8) — the mapping from a canonical
- * [SquadronStateRecord] to a [SquadronMarkerSpec]. Pixel output is verified manually on
- * Android + Desktop; only the derivation is unit-tested.
+ * Tests the PURE command-symbology derivation — the mapping from a canonical [SquadronStateRecord]
+ * (order × combat-state) to a [SquadronMarkerSpec]. Pixel output is verified manually.
  */
 class CommandSymbologyTests {
 
     private fun record(
-        state: SquadronState,
-        verb: SquadronOrder = SquadronOrder.Idle,
+        order: StandingOrder = StandingOrder.Ready,
+        combatState: CombatState = CombatState.Unengaged,
         posture: EngagementPosture = EngagementPosture.Default,
-        focus: FocusFire = FocusFire.None,
         surviving: Int = 3,
+        eliminated: Boolean = false,
         id: String = "alpha",
     ) = SquadronStateRecord(
         squadronId = id,
-        state = state,
-        verb = verb,
+        order = order,
+        combatState = combatState,
         posture = posture,
-        focusTarget = focus,
         survivingMemberCount = surviving,
+        eliminated = eliminated,
     )
 
-    // ---- Each canonical state → a distinct spec; Idle ≠ Held ----------------
+    private val engaged = CombatState.Engaged("enemy-sq", OrbitDirection.CounterClockwise)
 
     @Test
-    fun eachState_mapsToDistinctRingStyle() {
-        val idle = markerSpecFor(record(SquadronState.Idle), selected = false)!!
-        val held = markerSpecFor(record(SquadronState.Held), selected = false)!!
-        val repositioning = markerSpecFor(record(SquadronState.Repositioning), selected = false)!!
-        val committed = markerSpecFor(record(SquadronState.Committed), selected = false)!!
-
-        val styles = setOf(idle.ringStyle, held.ringStyle, repositioning.ringStyle, committed.ringStyle)
-        assertEquals(4, styles.size, "all four states must map to distinct ring styles")
+    fun unengagedOrders_mapToDistinctRingStyles_readyVsHold() {
+        val ready = markerSpecFor(record(StandingOrder.Ready), selected = false)!!
+        val hold = markerSpecFor(record(StandingOrder.Hold), selected = false)!!
+        assertEquals(RingStyle.ReadyHollow, ready.ringStyle)
+        assertEquals(RingStyle.HeldSolidDim, hold.ringStyle)
+        assertNotEquals(ready.ringStyle, hold.ringStyle)
+        assertFalse(ready.holdTick)
+        assertTrue(hold.holdTick)
+        assertNotEquals(ready, hold)
     }
 
     @Test
-    fun idleAndHeld_areDistinguishable() {
-        val idle = markerSpecFor(record(SquadronState.Idle), selected = false)!!
-        val held = markerSpecFor(record(SquadronState.Held), selected = false)!!
-
-        // The load-bearing R17 cue: distinct ring styles.
-        assertEquals(RingStyle.IdleHollow, idle.ringStyle)
-        assertEquals(RingStyle.HeldSolidDim, held.ringStyle)
-        assertNotEquals(idle.ringStyle, held.ringStyle)
-        // And the secondary cue: only Held draws the hold tick.
-        assertFalse(idle.holdTick)
-        assertTrue(held.holdTick)
-        // Whole specs differ.
-        assertNotEquals(idle, held)
+    fun movingOrders_drawIntentVector_noPostureNoLock() {
+        for (order in listOf(StandingOrder.Assault, StandingOrder.AttackFlank, StandingOrder.Withdraw)) {
+            val spec = markerSpecFor(record(order), selected = false)!!
+            assertTrue(spec.drawIntentVector, "$order should draw an intent vector")
+            assertNull(spec.postureGlyph)
+            assertFalse(spec.drawLockLine)
+        }
     }
 
     @Test
-    fun repositioning_drawsIntentVector_andNoPostureOrLock() {
-        val spec = markerSpecFor(record(SquadronState.Repositioning), selected = false)!!
-        assertEquals(RingStyle.Travelling, spec.ringStyle)
-        assertTrue(spec.drawIntentVector)
-        assertNull(spec.postureGlyph)
-        assertFalse(spec.drawLockLine)
+    fun readyAndHold_drawNoIntentVector() {
+        assertFalse(markerSpecFor(record(StandingOrder.Ready), selected = false)!!.drawIntentVector)
+        assertFalse(markerSpecFor(record(StandingOrder.Hold), selected = false)!!.drawIntentVector)
     }
 
-    @Test
-    fun idleAndHeld_drawNoIntentVector() {
-        assertFalse(markerSpecFor(record(SquadronState.Idle), selected = false)!!.drawIntentVector)
-        assertFalse(markerSpecFor(record(SquadronState.Held), selected = false)!!.drawIntentVector)
-    }
-
-    // ---- Committed: posture glyph + range + lock-line gating -----------------
+    // ---- Engaged: bold ring + posture glyph + range + lock-line --------------
 
     @Test
-    fun committed_orbitEffective_noFocus_drawsGlyphRangeNoLock() {
+    fun engaged_orbitEffective_drawsGlyphRangeAndLockLine() {
         val spec = markerSpecFor(
             record(
-                SquadronState.Committed,
+                order = StandingOrder.Assault,
+                combatState = engaged,
                 posture = EngagementPosture(MovementBehaviour.Orbit, EngagementRange.Effective),
             ),
             selected = false,
         )!!
-        assertEquals(RingStyle.CommittedBold, spec.ringStyle)
+        assertEquals(RingStyle.EngagedBold, spec.ringStyle)
         assertEquals(PostureGlyph.OrbitArrow, spec.postureGlyph)
-        assertEquals(false, spec.closeRange) // Effective
-        // No focus-fire set → no lock-line even though committed.
-        assertFalse(spec.drawLockLine)
+        assertEquals(false, spec.closeRange)
+        assertTrue(spec.drawLockLine, "engaged always draws a lock-line to the locked squadron")
     }
 
     @Test
-    fun committed_chaseClose_mapsGlyphAndCloseRange() {
+    fun engaged_chaseClose_mapsGlyphAndCloseRange() {
         val spec = markerSpecFor(
             record(
-                SquadronState.Committed,
+                order = StandingOrder.Assault,
+                combatState = engaged,
                 posture = EngagementPosture(MovementBehaviour.Chase, EngagementRange.Close),
             ),
             selected = false,
@@ -116,48 +102,29 @@ class CommandSymbologyTests {
     }
 
     @Test
-    fun committed_withFocusFire_drawsLockLine() {
-        val shipFocus = markerSpecFor(
-            record(SquadronState.Committed, focus = FocusFire.Ship("enemy-1")),
-            selected = false,
-        )!!
-        val squadronFocus = markerSpecFor(
-            record(SquadronState.Committed, focus = FocusFire.Squadron("enemy-sq")),
-            selected = false,
-        )!!
-        assertTrue(shipFocus.drawLockLine)
-        assertTrue(squadronFocus.drawLockLine)
+    fun engagedDominatesOrderSymbology() {
+        // Even a Ready squadron that has locked on reads as Engaged (bold ring), not ReadyHollow.
+        val spec = markerSpecFor(record(StandingOrder.Ready, combatState = engaged), selected = false)!!
+        assertEquals(RingStyle.EngagedBold, spec.ringStyle)
     }
 
     @Test
-    fun nonCommittedWithFocusFire_drawsNoLockLine() {
-        // Focus-fire can persist on a held/idle squadron (carry-over), but a lock-line is a
-        // committed-only treatment.
-        val held = markerSpecFor(
-            record(SquadronState.Held, focus = FocusFire.Ship("enemy-1")),
-            selected = false,
-        )!!
-        val idle = markerSpecFor(
-            record(SquadronState.Idle, focus = FocusFire.Squadron("enemy-sq")),
-            selected = false,
-        )!!
-        assertFalse(held.drawLockLine)
-        assertFalse(idle.drawLockLine)
-        // And non-committed states carry no posture glyph.
-        assertNull(held.postureGlyph)
-        assertNull(idle.postureGlyph)
+    fun unengagedDrawsNoLockLineOrPostureGlyph() {
+        for (order in StandingOrder.entries) {
+            val spec = markerSpecFor(record(order), selected = false)!!
+            assertFalse(spec.drawLockLine, "$order unengaged ⇒ no lock-line")
+            assertNull(spec.postureGlyph, "$order unengaged ⇒ no posture glyph")
+        }
     }
 
     // ---- Selection ----------------------------------------------------------
 
     @Test
-    fun selectedSpec_differsFromUnselected() {
-        val unselected = markerSpecFor(record(SquadronState.Idle), selected = false)!!
-        val selected = markerSpecFor(record(SquadronState.Idle), selected = true)!!
+    fun selectedSpec_differsFromUnselected_butSameStateSymbology() {
+        val unselected = markerSpecFor(record(StandingOrder.Ready), selected = false)!!
+        val selected = markerSpecFor(record(StandingOrder.Ready), selected = true)!!
         assertFalse(unselected.selected)
         assertTrue(selected.selected)
-        assertNotEquals(unselected, selected)
-        // Selection does not change the underlying state symbology (plot ↔ bar agree).
         assertEquals(unselected.ringStyle, selected.ringStyle)
         assertEquals(unselected.copy(selected = true), selected)
     }
@@ -166,31 +133,8 @@ class CommandSymbologyTests {
 
     @Test
     fun eliminated_drawsNoCommandSymbology() {
-        assertNull(markerSpecFor(record(SquadronState.Eliminated, surviving = 0), selected = false))
-        // Even if (defensively) marked selected.
-        assertNull(markerSpecFor(record(SquadronState.Eliminated, surviving = 0), selected = true))
-    }
-
-    // ---- Mixed Active / LiftFailed: state derived from Active members only ---
-
-    @Test
-    fun mixedActiveAndLiftFailed_specReflectsActiveDerivedState() {
-        // A squadron whose members are a mix of Active + LiftFailed is NOT eliminated and its
-        // state record (derived from the runtime squadron) still yields a drawable spec. The
-        // stateRecord already excludes LiftFailed from anchor/heading; here we assert a spec
-        // is produced and reflects the live (non-eliminated) state.
-        val a = FakeSquadronMember("m0", x = 0f, y = 0f)
-        val b = FakeSquadronMember("m1", x = 10f, y = 0f)
-        val c = FakeSquadronMember("m2", x = 20f, y = 0f)
-        val squadron = Squadron(squadronId = "alpha", role = "Frigate", members = listOf(a, b, c))
-        squadron.issue(SquadronOrder.Hold)
-        b.liftFail() // one member disabled, two still Active → not eliminated.
-
-        val spec = markerSpecFor(squadron.stateRecord(), selected = false)
-        assertNotNull(spec)
-        assertEquals(RingStyle.HeldSolidDim, spec.ringStyle)
-        // Surviving count (Active + LiftFailed) is 3; not eliminated.
-        assertEquals(3, squadron.stateRecord().survivingMemberCount)
+        assertNull(markerSpecFor(record(eliminated = true, surviving = 0), selected = false))
+        assertNull(markerSpecFor(record(eliminated = true, surviving = 0), selected = true))
     }
 
     // ---- Integration: live state change flows into the derived spec ----------
@@ -201,22 +145,23 @@ class CommandSymbologyTests {
         val b = FakeSquadronMember("m1", x = 10f, y = 0f)
         val squadron = Squadron(squadronId = "alpha", role = "Frigate", members = listOf(a, b))
 
-        // Starts Idle.
-        assertEquals(RingStyle.IdleHollow, markerSpecFor(squadron.stateRecord(), false)!!.ringStyle)
+        // Starts Ready.
+        assertEquals(RingStyle.ReadyHollow, markerSpecFor(squadron.stateRecord(), false)!!.ringStyle)
 
-        // Reposition → Repositioning (intent vector). No selection involved.
-        squadron.issue(SquadronOrder.Reposition(FakeSquadronMember.sceneOffset(1000f, 0f)))
-        val repositioning = markerSpecFor(squadron.stateRecord(), false)!!
-        assertEquals(RingStyle.Travelling, repositioning.ringStyle)
-        assertTrue(repositioning.drawIntentVector)
+        // Assault → travelling intent vector.
+        squadron.issue(StandingOrder.Assault)
+        val moving = markerSpecFor(squadron.stateRecord(), false)!!
+        assertEquals(RingStyle.Travelling, moving.ringStyle)
+        assertTrue(moving.drawIntentVector)
 
-        // Engage → Committed (bold ring + posture glyph).
-        squadron.issue(SquadronOrder.Engage)
-        val committed = markerSpecFor(squadron.stateRecord(), false)!!
-        assertEquals(RingStyle.CommittedBold, committed.ringStyle)
-        assertNotNull(committed.postureGlyph)
+        // Engage → bold ring + posture glyph + lock-line.
+        squadron.engage("enemy-sq", OrbitDirection.Clockwise)
+        val engagedSpec = markerSpecFor(squadron.stateRecord(), false)!!
+        assertEquals(RingStyle.EngagedBold, engagedSpec.ringStyle)
+        assertNotNull(engagedSpec.postureGlyph)
+        assertTrue(engagedSpec.drawLockLine)
 
-        // Wipe out → Eliminated → no spec.
+        // Wipe out → eliminated → no spec.
         a.destroy()
         b.destroy()
         assertNull(markerSpecFor(squadron.stateRecord(), false))
@@ -224,52 +169,46 @@ class CommandSymbologyTests {
 }
 
 /**
- * Tests the into-Idle completion-pulse logic ([IdlePulseTracker], Unit 8) — pure transition
- * detection + suppression of the battle-open batch; no pixel rendering.
+ * Tests the into-Ready pulse logic ([IdlePulseTracker]) — pure transition detection + suppression
+ * of the battle-open batch; no pixel rendering. (Maps the old into-Idle pulse to into-Ready.)
  */
 class IdlePulseTrackerTests {
 
-    private fun record(id: String, state: SquadronState) = SquadronStateRecord(
+    private fun record(id: String, order: StandingOrder) = SquadronStateRecord(
         squadronId = id,
-        state = state,
-        verb = SquadronOrder.Idle,
+        order = order,
+        combatState = CombatState.Unengaged,
         posture = EngagementPosture.Default,
-        focusTarget = FocusFire.None,
         survivingMemberCount = 3,
+        eliminated = false,
     )
 
     @Test
-    fun squadronStartingIdleAtBattleOpen_doesNotPulse() {
+    fun squadronStartingReadyAtBattleOpen_doesNotPulse() {
         val tracker = IdlePulseTracker(pulseTtlMs = 1000)
-        // First observation is Idle → only seeds previous-state; no pulse (opening-batch suppressed).
-        tracker.advance(16, listOf(record("a", SquadronState.Idle), record("b", SquadronState.Idle)))
+        tracker.advance(16, listOf(record("a", StandingOrder.Ready), record("b", StandingOrder.Ready)))
         assertEquals(0f, tracker.pulseFade("a"))
         assertEquals(0f, tracker.pulseFade("b"))
-        // Staying Idle frame-over-frame is not a transition either.
-        tracker.advance(16, listOf(record("a", SquadronState.Idle)))
+        tracker.advance(16, listOf(record("a", StandingOrder.Ready)))
         assertEquals(0f, tracker.pulseFade("a"))
     }
 
     @Test
-    fun completionTransitionIntoIdle_firesPulse() {
+    fun transitionIntoReady_firesPulse() {
         val tracker = IdlePulseTracker(pulseTtlMs = 1000)
-        // Seen first as Repositioning (no pulse).
-        tracker.advance(16, listOf(record("a", SquadronState.Repositioning)))
+        tracker.advance(16, listOf(record("a", StandingOrder.Assault)))
         assertEquals(0f, tracker.pulseFade("a"))
-        // Completes → Idle: a transition into Idle → pulse fires at full.
-        tracker.advance(16, listOf(record("a", SquadronState.Idle)))
+        tracker.advance(16, listOf(record("a", StandingOrder.Ready)))
         assertTrue(tracker.pulseFade("a") > 0f)
     }
 
     @Test
     fun pulse_decaysToZeroOverTtl() {
         val tracker = IdlePulseTracker(pulseTtlMs = 100)
-        tracker.advance(16, listOf(record("a", SquadronState.Committed)))
-        tracker.advance(16, listOf(record("a", SquadronState.Idle))) // fire
-        val initial = tracker.pulseFade("a")
-        assertTrue(initial > 0f)
-        // Age past the TTL → pulse gone.
-        tracker.advance(200, listOf(record("a", SquadronState.Idle)))
+        tracker.advance(16, listOf(record("a", StandingOrder.Assault)))
+        tracker.advance(16, listOf(record("a", StandingOrder.Ready)))
+        assertTrue(tracker.pulseFade("a") > 0f)
+        tracker.advance(200, listOf(record("a", StandingOrder.Ready)))
         assertEquals(0f, tracker.pulseFade("a"))
     }
 
@@ -277,22 +216,20 @@ class IdlePulseTrackerTests {
     fun pausedTracker_detectsNoTransitionAndAgesNothing() {
         var running = true
         val tracker = IdlePulseTracker(pulseTtlMs = 1000, isRunning = { running })
-        tracker.advance(16, listOf(record("a", SquadronState.Committed)))
+        tracker.advance(16, listOf(record("a", StandingOrder.Assault)))
         running = false
-        // While paused, the completion is not detected (frozen).
-        tracker.advance(16, listOf(record("a", SquadronState.Idle)))
+        tracker.advance(16, listOf(record("a", StandingOrder.Ready)))
         assertEquals(0f, tracker.pulseFade("a"))
     }
 
     @Test
-    fun reEnteringIdleAfterAnotherOrder_firesAgain() {
+    fun reEnteringReadyAfterAnotherOrder_firesAgain() {
         val tracker = IdlePulseTracker(pulseTtlMs = 1000)
-        tracker.advance(16, listOf(record("a", SquadronState.Repositioning)))
-        tracker.advance(16, listOf(record("a", SquadronState.Idle))) // pulse 1
+        tracker.advance(16, listOf(record("a", StandingOrder.Assault)))
+        tracker.advance(16, listOf(record("a", StandingOrder.Ready)))
         assertTrue(tracker.pulseFade("a") > 0f)
-        // New order → leaves Idle, then completes back into Idle → pulse again.
-        tracker.advance(16, listOf(record("a", SquadronState.Repositioning)))
-        tracker.advance(16, listOf(record("a", SquadronState.Idle))) // pulse 2
+        tracker.advance(16, listOf(record("a", StandingOrder.Assault)))
+        tracker.advance(16, listOf(record("a", StandingOrder.Ready)))
         assertTrue(tracker.pulseFade("a") > 0f)
     }
 }

@@ -9,9 +9,8 @@ import jez.lastfleetprotocol.prototype.components.game.GameStateHolder
 import jez.lastfleetprotocol.prototype.components.game.managers.CommandUiState
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.GameResult
-import jez.lastfleetprotocol.prototype.components.game.managers.ImmediateVerb
-import jez.lastfleetprotocol.prototype.components.game.managers.PositionalVerb
 import jez.lastfleetprotocol.prototype.components.game.managers.PostureAxis
+import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.PendingScenario
 import jez.lastfleetprotocol.prototype.ui.common.ViewModelContract
 import jez.lastfleetprotocol.prototype.utils.export.DevToolsGate
@@ -41,20 +40,11 @@ sealed interface GameIntent {
     /** Select a player squadron by its stable id (from a bar list or a resolved plot tap). */
     data class SelectSquadron(val squadronId: String) : GameIntent
 
-    /** Arm a positional verb (Advance/Reposition) → awaiting-point; next empty tap is the point. */
-    data class ArmPositionalVerb(val verb: PositionalVerb) : GameIntent
-
-    /** Issue an immediate verb (Hold/Withdraw/Engage) on the selected squadron. */
-    data class IssueVerb(val verb: ImmediateVerb) : GameIntent
+    /** Issue an immediate standing order (Ready/Hold/Assault/AttackFlank/Withdraw) on the selection. */
+    data class IssueOrder(val order: StandingOrder) : GameIntent
 
     /** Toggle a posture axis (Movement Orbit↔Chase / Range Effective↔Close) on the selection. */
     data class TogglePosture(val axis: PostureAxis) : GameIntent
-
-    /** Arm focus-fire mode (next enemy tap designates), or clear it if already set. */
-    data object DesignateFocusFire : GameIntent
-
-    /** Cancel the current arm (re-tap armed verb / Cancel affordance / Esc) without issuing. */
-    data object Cancel : GameIntent
 }
 
 data class GameState(
@@ -186,11 +176,8 @@ class GameVM(
             // Squadron command (Unit 7) — forwarded to the manager, which owns the state machine
             // (mirrors the showRangeRings round-trip; the composable holds no business logic).
             is GameIntent.SelectSquadron -> gameStateManager.selectSquadron(intent.squadronId)
-            is GameIntent.ArmPositionalVerb -> gameStateManager.armPositionalVerb(intent.verb)
-            is GameIntent.IssueVerb -> gameStateManager.issueImmediateVerb(intent.verb)
+            is GameIntent.IssueOrder -> gameStateManager.issueOrder(intent.order)
             is GameIntent.TogglePosture -> gameStateManager.togglePosture(intent.axis)
-            GameIntent.DesignateFocusFire -> gameStateManager.toggleFocusFire()
-            GameIntent.Cancel -> gameStateManager.cancelCommand()
         }
     }
 

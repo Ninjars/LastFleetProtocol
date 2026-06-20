@@ -11,6 +11,7 @@ import jez.lastfleetprotocol.prototype.components.game.managers.applySquadronTic
 import jez.lastfleetprotocol.prototype.components.game.managers.resolveFocusFire
 import jez.lastfleetprotocol.prototype.components.game.squadron.FocusFire
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
+import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
 import jez.lastfleetprotocol.prototype.components.game.squadron.asSquadronMember
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType
 import kotlin.test.Test
@@ -107,110 +108,61 @@ class FocusFireTargetingTests {
         assertNull(shooter.combatTarget, "no admissible target under the filter ⇒ no target")
     }
 
-    // ---- Layer 2: end-to-end through applySquadronTick -----------------------
+    // ---- Layer 2: end-to-end through applySquadronTick (the engagement lock seam) -----
 
     @Test
-    fun focusFireOnEnemyShip_redirectsAllMembersSetTarget() {
-        // R7 happy path, end-to-end: focus on a single enemy ship → every focusing member's turret
-        // target is that ship (when in range), even though a nearer enemy exists.
+    fun contactLocksOntoEnemySquadron_andFiltersMembersToItsShips() {
+        // The engagement lock reuses the target-filter seam: an in-range enemy makes the player
+        // squadron lock onto that enemy SQUADRON, and each member's target is constrained to that
+        // squadron's live ships.
         lateinit var enemies: List<Ship>
         val attacker0 = playerShip(point(0f, 0f)) { enemies }
         val attacker1 = playerShip(point(50f, 0f)) { enemies }
-        val nearEnemy = armedShip(point(300f, 0f), teamId = Ship.TEAM_ENEMY)
-        val targetEnemy = armedShip(point(700f, 0f), teamId = Ship.TEAM_ENEMY)
-        enemies = listOf(nearEnemy, targetEnemy)
+        val enemyA = armedShip(point(300f, 0f), teamId = Ship.TEAM_ENEMY)
+        val enemyB = armedShip(point(700f, 0f), teamId = Ship.TEAM_ENEMY)
+        enemies = listOf(enemyA, enemyB)
 
         val player = squadronOf("pl", listOf(attacker0, attacker1))
-        val enemy = squadronOf("en", listOf(nearEnemy, targetEnemy))
-        // Designate the SECOND enemy member ("en#1") — autonomous would pick nearEnemy ("en#0").
-        player.squadron.designateFocusFire(FocusFire.Ship("en#1"))
+        val enemy = squadronOf("en", listOf(enemyA, enemyB))
 
-        // Tick (resolves focus), then run each member's AI so setTarget actually fires.
         applySquadronTick(player, opposingBindings = listOf(enemy))
-        listOf(attacker0, attacker1).forEach { ai(it).update(it, deltaMs = 600) }
-
-        assertSame(targetEnemy, attacker0.combatTarget, "member 0 redirected to the focus target")
-        assertSame(targetEnemy, attacker1.combatTarget, "member 1 redirected to the focus target")
+        assertTrue(player.squadron.isEngaged, "in-range contact locks the squadron on")
+        listOf(attacker0, attacker1).forEach {
+            assertTrue(it.targetFilter is TargetFilter.OnlyTheseShips, "members filtered to the locked squadron")
+            ai(it).update(it, deltaMs = 600)
+        }
+        // Each member fires at a member of the locked enemy squadron (nearest among them).
+        assertSame(enemyA, attacker0.combatTarget)
+        assertSame(enemyA, attacker1.combatTarget)
     }
 
     @Test
-    fun focusFireOnEnemySquadron_picksNearestSurvivingMember_thenRePicksWhenItDies() {
-        // R7 squadron focus: filter is the whole enemy squadron's live members; BasicAI picks the
-        // nearest among them, and re-picks the next-nearest when that one dies.
+    fun lockRePicksSurvivingMember_whenTheCurrentTargetDies() {
         lateinit var enemies: List<Ship>
         val attacker = playerShip(point(0f, 0f)) { enemies }
         val enemyNear = armedShip(point(300f, 0f), teamId = Ship.TEAM_ENEMY)
-        val enemyFar = armedShip(point(800f, 0f), teamId = Ship.TEAM_ENEMY)
+        val enemyFar = armedShip(point(700f, 0f), teamId = Ship.TEAM_ENEMY)
         enemies = listOf(enemyNear, enemyFar)
 
         val player = squadronOf("pl", listOf(attacker))
         val enemy = squadronOf("en", listOf(enemyNear, enemyFar))
-        player.squadron.designateFocusFire(FocusFire.Squadron("en"))
 
         applySquadronTick(player, opposingBindings = listOf(enemy))
         ai(attacker).update(attacker, deltaMs = 600)
-        assertSame(enemyNear, attacker.combatTarget, "squadron focus ⇒ nearest surviving member")
+        assertSame(enemyNear, attacker.combatTarget, "locked squadron ⇒ nearest surviving member")
 
-        // Kill the near member → re-tick → re-target should pick the far survivor.
+        // Kill the near member → still locked on the squadron → re-targets the far survivor.
         enemyNear.shipSystems.applyDamage(InternalSystemType.REACTOR, damage = 10_000f, armourPiercing = 100f)
         enemyNear.updateLifecycle(16)
         applySquadronTick(player, opposingBindings = listOf(enemy))
         ai(attacker).update(attacker, deltaMs = 600)
-        assertSame(enemyFar, attacker.combatTarget, "re-picks the next surviving member when the first dies")
+        assertSame(enemyFar, attacker.combatTarget, "re-picks the next surviving member of the locked squadron")
     }
 
     @Test
-    fun focusTargetDestroyed_fallsBackToAutonomousNearest_R10() {
-        lateinit var enemies: List<Ship>
-        val attacker = playerShip(point(0f, 0f)) { enemies }
-        val nearEnemy = armedShip(point(300f, 0f), teamId = Ship.TEAM_ENEMY)
-        val focusEnemy = armedShip(point(700f, 0f), teamId = Ship.TEAM_ENEMY)
-        enemies = listOf(nearEnemy, focusEnemy)
-
-        val player = squadronOf("pl", listOf(attacker))
-        val enemy = squadronOf("en", listOf(nearEnemy, focusEnemy))
-        player.squadron.designateFocusFire(FocusFire.Ship("en#1"))
-
-        applySquadronTick(player, opposingBindings = listOf(enemy))
-        ai(attacker).update(attacker, deltaMs = 600)
-        assertSame(focusEnemy, attacker.combatTarget)
-
-        // Designated target destroyed → filter resolves empty → tick resets to All → autonomous nearest.
-        focusEnemy.shipSystems.applyDamage(InternalSystemType.REACTOR, damage = 10_000f, armourPiercing = 100f)
-        focusEnemy.updateLifecycle(16)
-        applySquadronTick(player, opposingBindings = listOf(enemy))
-        assertSame(TargetFilter.All, attacker.targetFilter, "dead focus target ⇒ filter resets to autonomous (R10)")
-        ai(attacker).update(attacker, deltaMs = 600)
-        assertSame(nearEnemy, attacker.combatTarget, "falls back to the autonomous nearest survivor")
-    }
-
-    @Test
-    fun heldSquadronFocusTargetOutOfRange_noChase_firesNothingWhenOutOfRange() {
-        // R12 / focus-fire termination: a held squadron never gets a cluster move-to, so it cannot
-        // chase a focus target out of range. The turret simply does not fire when out of effective
-        // range (turret gating); the AI never issues a moveTo. We assert: no move-to-engage at all,
-        // and the held command stands.
-        lateinit var enemies: List<Ship>
-        val attacker = playerShip(point(0f, 0f)) { enemies }
-        // Place the focus target far beyond turret effective range.
-        val farEnemy = armedShip(point(50_000f, 0f), teamId = Ship.TEAM_ENEMY)
-        enemies = listOf(farEnemy)
-
-        val player = squadronOf("pl", listOf(attacker))
-        val enemy = squadronOf("en", listOf(farEnemy))
-        player.squadron.issue(jez.lastfleetprotocol.prototype.components.game.squadron.SquadronOrder.Hold)
-        player.squadron.designateFocusFire(FocusFire.Ship("en#0"))
-
-        applySquadronTick(player, opposingBindings = listOf(enemy))
-        assertEquals(SquadronCommand.HoldAndFire, ai(attacker).command, "held ⇒ HoldAndFire, never chases")
-        ai(attacker).update(attacker, deltaMs = 600)
-        assertNull(attacker.destination, "held squadron never issues a move-to-engage to chase the focus target")
-    }
-
-    @Test
-    fun focusOnFriendlyOrUnknown_isNoOpResolution_keepsAutonomous() {
-        // Error path: focus designation that resolves to no live enemy (friendly id / unknown id /
-        // already-dead) ⇒ filter stays All ⇒ autonomous selection intact (no-op, no crash).
+    fun lockSurvivesTargetLeavingRange_heldUntilSquadronEliminated() {
+        // Lock is latched: once engaged, no per-frame re-evaluation — it stays Engaged even if the
+        // single in-range enemy is the only one, and disengages only when the squadron is wiped out.
         lateinit var enemies: List<Ship>
         val attacker = playerShip(point(0f, 0f)) { enemies }
         val enemyShip = armedShip(point(300f, 0f), teamId = Ship.TEAM_ENEMY)
@@ -218,13 +170,38 @@ class FocusFireTargetingTests {
 
         val player = squadronOf("pl", listOf(attacker))
         val enemy = squadronOf("en", listOf(enemyShip))
-        // Designate a member id that does NOT exist on the enemy side (e.g. a friendly/own id).
-        player.squadron.designateFocusFire(FocusFire.Ship("pl#0"))
 
         applySquadronTick(player, opposingBindings = listOf(enemy))
-        assertSame(TargetFilter.All, attacker.targetFilter, "unresolvable focus ⇒ no constraint (no-op)")
+        assertTrue(player.squadron.isEngaged)
+
+        // Target squadron eliminated → tick disengages → resumes order → filter resets to All.
+        enemyShip.shipSystems.applyDamage(InternalSystemType.REACTOR, damage = 10_000f, armourPiercing = 100f)
+        enemyShip.updateLifecycle(16)
+        applySquadronTick(player, opposingBindings = listOf(enemy))
+        assertTrue(!player.squadron.isEngaged, "target squadron dead ⇒ disengage + resume order")
+        assertSame(TargetFilter.All, attacker.targetFilter, "disengaged ⇒ filter resets to autonomous (R10)")
+    }
+
+    @Test
+    fun holdSquadronInRange_staysUnengagedAndFires() {
+        // Hold never locks on: turrets fire at in-range targets, but combat state stays Unengaged
+        // and no cluster move-to is issued.
+        lateinit var enemies: List<Ship>
+        val attacker = playerShip(point(0f, 0f)) { enemies }
+        val enemyShip = armedShip(point(300f, 0f), teamId = Ship.TEAM_ENEMY)
+        enemies = listOf(enemyShip)
+
+        val player = squadronOf("pl", listOf(attacker))
+        val enemy = squadronOf("en", listOf(enemyShip))
+        player.squadron.issue(StandingOrder.Hold)
+
+        applySquadronTick(player, opposingBindings = listOf(enemy))
+        assertTrue(!player.squadron.isEngaged, "Hold never engages even with an enemy in range")
+        assertEquals(SquadronCommand.HoldAndFire, ai(attacker).command)
+        assertSame(TargetFilter.All, attacker.targetFilter, "Hold fires at any in-range target (filter All)")
         ai(attacker).update(attacker, deltaMs = 600)
-        assertSame(enemyShip, attacker.combatTarget, "autonomous selection still works")
+        assertNull(attacker.destination, "Hold issues no move-to-engage")
+        assertSame(enemyShip, attacker.combatTarget, "Hold still fires at the in-range enemy")
     }
 
     // ---- resolveFocusFire direct unit coverage -------------------------------

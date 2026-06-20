@@ -8,7 +8,7 @@ import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture
 import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementRange
 import jez.lastfleetprotocol.prototype.components.game.squadron.MovementBehaviour
-import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronState
+import jez.lastfleetprotocol.prototype.components.game.squadron.OrbitDirection
 
 /**
  * Basic combat AI that selects the nearest valid target from the ship's
@@ -239,23 +239,21 @@ class BasicAI(
 
 /**
  * The AI-side projection of a squadron's command, consumed by [BasicAI] via one exhaustive `when`
- * (learnings Pattern A). This is the **commit seam** (R12): the squadron tick (Unit 4) translates a
- * [SquadronState] + [EngagementPosture] into one of these and pushes it to each member's
+ * (learnings Pattern A). This is the **engagement seam**: the squadron tick translates a squadron's
+ * `(order, combatState, posture)` into one of these and pushes it to each member's
  * [BasicAI.setCommand] each frame, *before* the per-ship update runs.
  *
- * Deliberately a small AI-local sealed type rather than the full squadron `SquadronState`/`Squadron`:
- * `BasicAI` only needs to know *whether to move-to-engage* and *with what posture*, not the whole
- * squadron lifecycle. This keeps the AI's dependency one-directional (AI knows nothing of `Squadron`)
- * and collapses the behaviourally-identical Idle/Held states into one [HoldAndFire] case.
+ * Deliberately a small AI-local sealed type rather than the full `Squadron`: `BasicAI` only needs to
+ * know *whether to move-to-engage* and *with what posture/direction*, not the whole command model.
  *
- * | SquadronCommand | maps from SquadronState | move-to-engage |
+ * | SquadronCommand | driven by | move-to-engage |
  * |---|---|---|
- * | [HoldAndFire]   | Idle, Held              | no  |
- * | [Repositioning] | Repositioning           | no (squadron tick owns the destination) |
- * | [Committed]     | Committed               | yes (Phase-1 orbit, [posture]-driven later) |
+ * | [HoldAndFire]   | Unengaged + halt (Ready/Hold) | no  |
+ * | [Repositioning] | Unengaged + a movement target | no (squadron tick owns the destination) |
+ * | [Committed]     | Engaged                       | yes (orbit, [posture]/[orbitDirection]-driven) |
  *
- * Eliminated squadrons issue no command (their members are LiftFailed/Destroyed and run no AI per the
- * `Ship.update` lifecycle gate), so there is no `Eliminated` case here.
+ * Eliminated squadrons issue no command (their members run no AI per the `Ship.update` lifecycle
+ * gate), so there is no eliminated case here.
  */
 sealed interface SquadronCommand {
 
@@ -272,22 +270,15 @@ sealed interface SquadronCommand {
     data object Repositioning : SquadronCommand
 
     /**
-     * Explicitly committed (Engage) — release the Phase-1 target-relative orbit. [posture] is the
-     * standing engagement posture; in Unit 3 it is carried-but-not-yet-applied (default posture
-     * reproduces the exact Phase-1 orbit), and Unit 4 wires orbit/chase × effective/close.
+     * Engaged — release the Phase-1 target-relative orbit and close on the locked target. [posture]
+     * is the standing engagement posture; [orbitDirection] is the latched sweep direction
+     * (CW/CCW per the squadron's side of the inter-fleet axis). For U1 the orbit math is unchanged
+     * (default posture reproduces the exact Phase-1 orbit); a later unit (U4) applies the
+     * direction + posture range to the geometry.
      */
-    data class Committed(val posture: EngagementPosture = EngagementPosture.Default) : SquadronCommand
-}
-
-/**
- * Translate a squadron's [SquadronState] + standing [posture] into the [SquadronCommand] its members'
- * [BasicAI]s consume. The single mapping point for the commit seam, used by the Unit 4 squadron tick.
- * [SquadronState.Eliminated] maps to [SquadronCommand.HoldAndFire] defensively (its members run no AI
- * anyway via the `Ship.update` lifecycle gate, so the command is never acted on).
- */
-fun SquadronState.toCommand(posture: EngagementPosture): SquadronCommand = when (this) {
-    SquadronState.Idle, SquadronState.Held -> SquadronCommand.HoldAndFire
-    SquadronState.Repositioning -> SquadronCommand.Repositioning
-    SquadronState.Committed -> SquadronCommand.Committed(posture)
-    SquadronState.Eliminated -> SquadronCommand.HoldAndFire
+    data class Committed(
+        val posture: EngagementPosture = EngagementPosture.Default,
+        // TODO(U4): consume orbitDirection in calculateEngagementPosition (CW/CCW sweep).
+        @Suppress("unused") val orbitDirection: OrbitDirection = OrbitDirection.CounterClockwise,
+    ) : SquadronCommand
 }

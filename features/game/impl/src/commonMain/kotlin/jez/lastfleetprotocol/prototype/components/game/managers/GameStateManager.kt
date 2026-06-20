@@ -24,12 +24,14 @@ import jez.lastfleetprotocol.prototype.components.game.debug.DebugVisualiser
 import jez.lastfleetprotocol.prototype.components.game.input.InputController
 import jez.lastfleetprotocol.prototype.components.game.render.radar.RadarOverlay
 import jez.lastfleetprotocol.prototype.components.game.render.radar.SquadronCommandSnapshot
+import jez.lastfleetprotocol.prototype.components.game.squadron.CombatState
+import jez.lastfleetprotocol.prototype.components.game.squadron.OrbitDirection
 import jez.lastfleetprotocol.prototype.components.game.squadron.RandomAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
 import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronController
-import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronState
+import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
 import jez.lastfleetprotocol.prototype.components.game.squadron.asSquadronMember
-import jez.lastfleetprotocol.prototype.components.game.ai.toCommand
+import jez.lastfleetprotocol.prototype.components.game.ai.SquadronCommand
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ShipConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.data.effectiveRangeM
@@ -103,49 +105,185 @@ internal class SquadronBinding(
 }
 
 /**
- * Apply one squadron's per-frame tick to its concrete ships (Unit 4). Pure of Kubriko (only
- * touches `Ship.moveTo` / `BasicAI.setCommand`, none of `Ship`'s `lateinit` managers), so the
- * order-translation + cluster geometry is unit-testable with real ships outside a harness.
+ * Per-frame fleet geometry shared into the squadron tick (fleet-relative command model). Computed
+ * ONCE per frame in [GameStateManager.tickSquadrons], before any per-squadron work, from the live
+ * squadron anchors. Carries the own-side and enemy-side fleet centres so each squadron can derive
+ * its movement target + side-of-axis.
+ *
+ * U1 placeholder: flank geometry is a simple perpendicular offset; a later unit refines it.
+ *
+ * @property ownCenter centroid of this side's live squadron anchors, or `null` if none.
+ * @property enemyCenter centroid of the enemy side's live squadron anchors, or `null` if none.
+ */
+internal data class FleetGeometry(
+    val ownCenter: SceneOffset?,
+    val enemyCenter: SceneOffset?,
+) {
+    /** Unit vector own→enemy (the "forward" axis), or `null` when either centre is absent/coincident. */
+    fun axis(): Pair<Float, Float>? {
+        val o = ownCenter ?: return null
+        val e = enemyCenter ?: return null
+        val dx = e.x.raw - o.x.raw
+        val dy = e.y.raw - o.y.raw
+        val len = kotlin.math.sqrt(dx * dx + dy * dy)
+        if (len < 1e-3f) return null
+        return (dx / len) to (dy / len)
+    }
+
+    /**
+     * The [OrbitDirection] / flank side for a squadron at [squadronAnchor]: sign of cross(axis,
+     * anchor − ownCenter). Left → Clockwise, right → CounterClockwise, on-axis/degenerate ties to
+     * CounterClockwise.
+     */
+    fun sideFor(squadronAnchor: SceneOffset?): OrbitDirection {
+        val a = squadronAnchor ?: return OrbitDirection.CounterClockwise
+        val o = ownCenter ?: return OrbitDirection.CounterClockwise
+        val axis = axis() ?: return OrbitDirection.CounterClockwise
+        val rx = a.x.raw - o.x.raw
+        val ry = a.y.raw - o.y.raw
+        val cross = axis.first * ry - axis.second * rx
+        return if (cross < 0f) OrbitDirection.Clockwise else OrbitDirection.CounterClockwise
+    }
+}
+
+/** Placeholder geometry constants for fleet-relative movement targets (U1). */
+internal object FleetCommand {
+    // TODO(U2): proper flank-from-gun-overlap geometry; this is a flat perpendicular offset.
+    const val FLANK_OFFSET_M = 1500f
+
+    /** Withdraw fall-back distance (m) away from the nearest enemy squadron. */
+    const val WITHDRAW_DISTANCE_M = 1500f
+}
+
+/**
+ * The world point an **Unengaged** squadron with [order] steers its cluster toward, or `null` to
+ * halt (Ready/Hold). Computed from the per-frame [geometry] (U1 placeholder geometry):
+ * - Ready/Hold → null (halt).
+ * - Assault → enemy fleet centre.
+ * - AttackFlank → enemy centre + perpendicular-to-axis offset toward the squadron's side.
+ * - Withdraw → own anchor pushed away from the nearest enemy squadron anchor.
+ */
+internal fun movementTargetFor(
+    order: StandingOrder,
+    ownAnchor: SceneOffset?,
+    geometry: FleetGeometry,
+    nearestEnemyAnchor: SceneOffset?,
+): SceneOffset? = when (order) {
+    StandingOrder.Ready, StandingOrder.Hold -> null
+
+    StandingOrder.Assault -> geometry.enemyCenter
+
+    StandingOrder.AttackFlank -> {
+        val center = geometry.enemyCenter
+        val axis = geometry.axis()
+        if (center == null || axis == null) {
+            center
+        } else {
+            // Perpendicular to the axis. Side: Clockwise (left) offsets one way, CCW (right) the other.
+            // TODO(U2): proper flank-from-gun-overlap.
+            val px = -axis.second
+            val py = axis.first
+            val sign = if (geometry.sideFor(ownAnchor) == OrbitDirection.Clockwise) 1f else -1f
+            SceneOffset(
+                (center.x.raw + px * FleetCommand.FLANK_OFFSET_M * sign).sceneUnit,
+                (center.y.raw + py * FleetCommand.FLANK_OFFSET_M * sign).sceneUnit,
+            )
+        }
+    }
+
+    StandingOrder.Withdraw -> {
+        if (ownAnchor == null || nearestEnemyAnchor == null) {
+            null
+        } else {
+            val dx = ownAnchor.x.raw - nearestEnemyAnchor.x.raw
+            val dy = ownAnchor.y.raw - nearestEnemyAnchor.y.raw
+            val len = kotlin.math.sqrt(dx * dx + dy * dy)
+            if (len < 1e-3f) {
+                null
+            } else {
+                val s = FleetCommand.WITHDRAW_DISTANCE_M / len
+                SceneOffset(
+                    (ownAnchor.x.raw + dx * s).sceneUnit,
+                    (ownAnchor.y.raw + dy * s).sceneUnit,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Apply one squadron's per-frame tick to its concrete ships (fleet-relative command model). Pure of
+ * Kubriko (only touches `Ship.moveTo` / `BasicAI.setCommand`, none of `Ship`'s `lateinit`
+ * managers), so the lock-on + cluster geometry is unit-testable with real ships outside a harness.
  *
  * Each frame, for the [binding]'s squadron:
- * 1. Advance the order→state machine (`tickCompletion` — movement verbs complete → Idle when
- *    the anchor reaches its target).
- * 2. Push every **Active** member its [SquadronCommand] (the Unit 3 commit seam — gates
- *    move-to-engage on Committed).
- * 3. While **Repositioning**, re-push each member its cluster destination (`movementTarget +
- *    heading-rotated station offset` — the cluster forms up ON the order's destination point, so
- *    it actually advances there) via `ship.moveTo` *every frame* (the navigator clears the
- *    destination on arrival; BasicAI no longer re-issues for non-committed branches, so without
- *    a per-frame re-push a member strands at its last arrival point).
- *
- * Committed squadrons get the command but **no** cluster `moveTo` — BasicAI owns the orbit, and
- * a cluster destination would fight it (Unit 3 contract). Idle/Held hold station (no push).
- * Offsets pack the **Active** survivors, so a member death mid-move re-tightens the cluster.
+ * 1. Eliminated → return.
+ * 2. **Resolve combat state** (contact-driven lock-on):
+ *    - Hold/Withdraw → force [CombatState.Unengaged].
+ *    - Ready/Assault/AttackFlank: keep an existing lock unless its target is eliminated (then
+ *      `disengage()` → resume order); when Unengaged, scan for an enemy ship in any active member's
+ *      effective weapon range and lock onto that enemy's squadron, latching the orbit direction
+ *      from this squadron's side.
+ * 3. **Drive movement + targeting:**
+ *    - Engaged → filter each member to the locked enemy squadron's live ships; command Committed;
+ *      push NO cluster moveTo (BasicAI owns the orbit).
+ *    - Unengaged + movement target → filter All; command Repositioning; push cluster moveTo.
+ *    - Unengaged + halt → filter All; command HoldAndFire; no moveTo.
  */
 internal fun applySquadronTick(
     binding: SquadronBinding,
     opposingBindings: List<SquadronBinding> = emptyList(),
+    geometry: FleetGeometry = FleetGeometry(ownCenter = null, enemyCenter = null),
 ) {
     val squadron = binding.squadron
-
-    val state = squadron.tickCompletion()
-    if (state == SquadronState.Eliminated) return
-
-    val command = state.toCommand(squadron.posture)
+    if (squadron.isEliminated()) return
 
     val anchor = squadron.anchor()
-    val heading = squadron.heading()
-    val movementTarget = squadron.movementTarget()
-    val repositioning = state == SquadronState.Repositioning
 
-    // Resolve the focus-fire designation to a concrete set of LIVE enemy ships, then push the
-    // corresponding TargetFilter to each member (Unit 5, R7). resolveFocusFire returns:
-    //   - null            ⇒ no focus / unresolvable / target dead ⇒ TargetFilter.All (autonomous nearest, R10)
-    //   - a non-empty set ⇒ TargetFilter.OnlyTheseShips (focus-fire constrains selection)
-    // We build the filter ONCE per squadron per frame (not per member, not per candidate) so the
-    // per-frame fire-control loop stays allocation-free in its hot path.
-    val resolved = resolveFocusFire(squadron.focusFire, opposingBindings)
-    val filter: TargetFilter = if (resolved.isNullOrEmpty()) TargetFilter.All else TargetFilter.OnlyTheseShips(resolved)
+    // --- Resolve combat state (lock-on) ---------------------------------------
+    if (!squadron.order.autoEngages) {
+        // Hold / Withdraw never engage — clear any lock.
+        squadron.disengage()
+    } else {
+        when (val cs = squadron.combatState) {
+            is CombatState.Engaged -> {
+                // Keep the lock (no re-evaluation → no flicker) unless the target squadron is gone.
+                val target = opposingBindings.firstOrNull { it.squadron.squadronId == cs.targetSquadronId }
+                if (target == null || target.squadron.isEliminated()) {
+                    squadron.disengage() // resume standing order; re-locks on next contact.
+                }
+            }
+            CombatState.Unengaged -> {
+                val contact = findContactSquadron(squadron, binding, opposingBindings)
+                if (contact != null) {
+                    squadron.engage(contact, geometry.sideFor(anchor))
+                }
+            }
+        }
+    }
+
+    // --- Drive movement + targeting -------------------------------------------
+    val engaged = squadron.combatState as? CombatState.Engaged
+
+    val command: SquadronCommand
+    val filter: TargetFilter
+    val moveTarget: SceneOffset?
+
+    if (engaged != null) {
+        val lockedShips = opposingBindings
+            .firstOrNull { it.squadron.squadronId == engaged.targetSquadronId }
+            ?.liveShips()
+        filter = if (lockedShips.isNullOrEmpty()) TargetFilter.All else TargetFilter.OnlyTheseShips(lockedShips)
+        command = SquadronCommand.Committed(squadron.posture, engaged.orbitDirection)
+        moveTarget = null // BasicAI orbits; no cluster moveTo.
+    } else {
+        val nearestEnemyAnchor = nearestEnemyAnchor(anchor, opposingBindings)
+        moveTarget = movementTargetFor(squadron.order, anchor, geometry, nearestEnemyAnchor)
+        filter = TargetFilter.All
+        command = if (moveTarget != null) SquadronCommand.Repositioning else SquadronCommand.HoldAndFire
+    }
+
+    val heading = squadron.headingToward(moveTarget)
 
     var activeIndex = 0
     val activeCount = squadron.members.count { it.lifecycle is ShipLifecycle.Active }
@@ -153,23 +291,14 @@ internal fun applySquadronTick(
         val ship = binding.ships.getOrNull(i) ?: continue
         if (ship.lifecycle !is ShipLifecycle.Active) continue
 
-        // BasicAI resolved once at spawn (PERF-02) — no per-frame filterIsInstance.
         binding.basicAis.getOrNull(i)?.setCommand(command)
         ship.targetFilter = filter
 
-        if (repositioning && movementTarget != null) {
-            // Cluster-and-move: members form up on the squadron's DESTINATION point
-            // (`movementTarget`), not the live centroid — otherwise each member is steered to
-            // `currentCentroid + offset` (≈ where it already is) and the cluster never advances
-            // toward the order's target. The heading (current anchor → target) orients the
-            // formation along its travel direction during the approach.
-            //
-            // Self-preservation drift (R11): a damaged member's station offset biases toward the
-            // disengaged (rear) side of the formation axis. Undamaged members are unaffected.
+        if (moveTarget != null) {
             val dest = SquadronController.repositionDestination(
                 index = activeIndex,
                 activeCount = activeCount,
-                anchor = movementTarget,
+                anchor = moveTarget,
                 heading = heading,
                 damaged = ship.shipSystems.isDamaged(),
             )
@@ -178,6 +307,67 @@ internal fun applySquadronTick(
 
         activeIndex++
     }
+}
+
+/**
+ * The nearest enemy squadron anchor to [ownAnchor], or `null` when there is no own anchor / no live
+ * enemy anchors. Used to compute the Withdraw target (fall back away from the nearest threat).
+ */
+internal fun nearestEnemyAnchor(
+    ownAnchor: SceneOffset?,
+    opposingBindings: List<SquadronBinding>,
+): SceneOffset? {
+    if (ownAnchor == null) return null
+    var nearest: SceneOffset? = null
+    var nearestSq = Float.MAX_VALUE
+    for (b in opposingBindings) {
+        val a = b.squadron.anchor() ?: continue
+        val dx = a.x.raw - ownAnchor.x.raw
+        val dy = a.y.raw - ownAnchor.y.raw
+        val d = dx * dx + dy * dy
+        if (d < nearestSq) {
+            nearestSq = d
+            nearest = a
+        }
+    }
+    return nearest
+}
+
+/**
+ * Contact scan (lock-on trigger). For [squadron] (Unengaged, auto-engaging), find whether any
+ * **active** member has an enemy ship within that member's effective weapon range; if so, return the
+ * **enemy squadron id** of the nearest such in-range enemy ship. `null` ⇒ no contact (stay Unengaged).
+ */
+internal fun findContactSquadron(
+    squadron: Squadron,
+    binding: SquadronBinding,
+    opposingBindings: List<SquadronBinding>,
+): String? {
+    var bestSquadronId: String? = null
+    var bestDistSq = Float.MAX_VALUE
+    for (i in squadron.members.indices) {
+        val ship = binding.ships.getOrNull(i) ?: continue
+        if (ship.lifecycle !is ShipLifecycle.Active) continue
+        val range = ship.maxTurretEffectiveRangeM()
+        if (range <= 0f) continue
+        val rangeSq = range * range
+        val px = ship.body.position.x.raw
+        val py = ship.body.position.y.raw
+        for (b in opposingBindings) {
+            for (j in b.squadron.members.indices) {
+                val enemy = b.ships.getOrNull(j) ?: continue
+                if (!enemy.isValidTarget()) continue
+                val dx = enemy.body.position.x.raw - px
+                val dy = enemy.body.position.y.raw - py
+                val distSq = dx * dx + dy * dy
+                if (distSq <= rangeSq && distSq < bestDistSq) {
+                    bestDistSq = distSq
+                    bestSquadronId = b.squadron.squadronId
+                }
+            }
+        }
+    }
+    return bestSquadronId
 }
 
 /**
@@ -577,17 +767,8 @@ class GameStateManager(
 
     /** Round-trip forwarders (mirrors [setRangeRingsVisible]); the VM calls these from `accept`. */
     fun selectSquadron(squadronId: String) = commandManager.selectSquadron(squadronId)
-    fun armPositionalVerb(verb: PositionalVerb) = commandManager.armPositionalVerb(verb)
-    fun issueImmediateVerb(verb: ImmediateVerb) = commandManager.issueImmediateVerb(verb)
+    fun issueOrder(order: StandingOrder) = commandManager.issueOrder(order)
     fun togglePosture(axis: PostureAxis) = commandManager.togglePosture(axis)
-    // U10 ablation lever (c): when DISABLE_FOCUS_FIRE is set, focus-fire designation is a no-op so a
-    // baseline run observes the agency read without R7's competing-agency confound. Baseline = false
-    // (focus-fire available; the player simply chooses whether to use it).
-    fun toggleFocusFire() {
-        if (Phase2AblationConfig.DISABLE_FOCUS_FIRE) return
-        commandManager.toggleFocusFire()
-    }
-    fun cancelCommand() = commandManager.cancel()
 
     /**
      * Build the per-frame command-layer render snapshots (Unit 8) for the **player** squadrons — the
@@ -603,22 +784,32 @@ class GameStateManager(
      */
     internal fun buildCommandSnapshots(): List<SquadronCommandSnapshot> {
         if (playerBindings.isEmpty()) return emptyList()
+        val playerCenter = playerBindings.mapNotNull { it.squadron.anchor() }.centroidOrNull()
+        val enemyCenter = enemyBindings.mapNotNull { it.squadron.anchor() }.centroidOrNull()
+        val geometry = FleetGeometry(ownCenter = playerCenter, enemyCenter = enemyCenter)
         return playerBindings.map { binding ->
             val squadron = binding.squadron
+            val anchor = squadron.anchor()
+            val moveTarget = if (squadron.isEngaged) {
+                null
+            } else {
+                movementTargetFor(squadron.order, anchor, geometry, nearestEnemyAnchor(anchor, enemyBindings))
+            }
             SquadronCommandSnapshot(
                 record = squadron.stateRecord(),
-                anchor = squadron.anchor(),
-                movementTarget = squadron.movementTarget(),
-                focusTargetAnchor = focusTargetAnchor(squadron),
+                anchor = anchor,
+                movementTarget = moveTarget,
+                focusTargetAnchor = lockedTargetAnchor(squadron),
             )
         }
     }
 
-    /** Centroid of the live enemy ships a squadron's focus-fire points at, or `null` if none. */
-    private fun focusTargetAnchor(squadron: Squadron): SceneOffset? {
-        val ships = resolveFocusFire(squadron.focusFire, opposingBindings = enemyBindings)
-        if (ships.isNullOrEmpty()) return null
-        return ships.map { it.body.position }.centroidOrNull()
+    /** Anchor of the enemy squadron a squadron is locked onto (for the radar lock-line), or `null`. */
+    private fun lockedTargetAnchor(squadron: Squadron): SceneOffset? {
+        val engaged = squadron.combatState as? CombatState.Engaged ?: return null
+        return enemyBindings
+            .firstOrNull { it.squadron.squadronId == engaged.targetSquadronId }
+            ?.squadron?.anchor()
     }
 
     /**
@@ -922,7 +1113,6 @@ class GameStateManager(
                 // showRangeRings, so the plot and the command bar agree on every squadron's state.
                 squadronSnapshots = ::buildCommandSnapshots,
                 commandState = commandState,
-                awaitingPointCursor = { inputController?.lastPointerScene() },
             ),
         )
 
@@ -1001,10 +1191,22 @@ class GameStateManager(
             deltaMs = deltaTimeInMilliseconds,
         )
 
-        // The opposing side's bindings are passed so each squadron can resolve its focus-fire
-        // designation (Unit 5, R7) to concrete enemy ships.
-        for (binding in playerBindings) applySquadronTick(binding, opposingBindings = enemyBindings)
-        for (binding in enemyBindings) applySquadronTick(binding, opposingBindings = playerBindings)
+        // Per-frame fleet geometry (fleet-relative command model): compute the two fleet centres
+        // ONCE before any per-squadron work, then derive each side's geometry (own/enemy centre)
+        // so movement targets + side-of-axis are consistent across the frame.
+        val playerCenter = playerBindings.mapNotNull { it.squadron.anchor() }.centroidOrNull()
+        val enemyCenter = enemyBindings.mapNotNull { it.squadron.anchor() }.centroidOrNull()
+        val playerGeometry = FleetGeometry(ownCenter = playerCenter, enemyCenter = enemyCenter)
+        val enemyGeometry = FleetGeometry(ownCenter = enemyCenter, enemyCenter = playerCenter)
+
+        // The opposing side's bindings are passed so each squadron can lock onto the enemy squadron
+        // its members make contact with, and filter its members' targets to that squadron's ships.
+        for (binding in playerBindings) {
+            applySquadronTick(binding, opposingBindings = enemyBindings, geometry = playerGeometry)
+        }
+        for (binding in enemyBindings) {
+            applySquadronTick(binding, opposingBindings = playerBindings, geometry = enemyGeometry)
+        }
     }
 
     /**

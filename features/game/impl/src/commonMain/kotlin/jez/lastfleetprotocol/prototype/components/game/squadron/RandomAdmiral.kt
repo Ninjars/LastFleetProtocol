@@ -1,9 +1,7 @@
 package jez.lastfleetprotocol.prototype.components.game.squadron
 
-import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
 import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.game.utils.centroidOrNull
-import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
@@ -30,11 +28,10 @@ import kotlin.random.Random
  *
  * ## Guard (R14, asymmetric with the player's free re-order R13)
  *
- * A **committed** squadron is never re-ordered until its manoeuvre completes: the admiral skips
- * any squadron whose [SquadronState] is [SquadronState.Committed]. The committed squadron stays
- * committed until something else moves it out of that state (its own later Withdraw, member
- * attrition). This is the only guard built in Phase 2; richer guards (e.g.
- * don't-withdraw-a-winning-squadron) are deferred (tuned in play).
+ * An **engaged** squadron is never re-ordered until it disengages (a new order would break the
+ * lock): the admiral skips any squadron whose [CombatState] is [CombatState.Engaged], up to a
+ * bounded max-engage window after which it re-tasks. This is the only guard built in Phase 2;
+ * richer guards are deferred (tuned in play).
  *
  * ## Randomised intervals
  *
@@ -62,6 +59,13 @@ class RandomAdmiral(
      */
     enum class Mode { AGGRESSION_WEIGHTED, PURE_RANDOM }
 
+    /**
+     * Per-squadron count of orders the admiral has issued (test observability). Incremented on every
+     * fire even when the rolled order equals the squadron's current order (so a same-value re-order
+     * is still detectable). Not used by production code.
+     */
+    val ordersIssued = HashMap<String, Int>()
+
     /** Per-squadron countdown to the next order, in milliseconds. Keyed by `squadronId`. */
     private val timers = HashMap<String, Float>()
 
@@ -69,10 +73,10 @@ class RandomAdmiral(
     private val seeded = HashSet<String>()
 
     /**
-     * Per-squadron elapsed time (ms) spent continuously in [SquadronState.Committed]. Reset to 0
-     * the moment a squadron is observed *not* committed. Drives the bounded max-commit window
-     * (A3): [SquadronState.Committed] is terminal, so without this an enemy squadron could lock
-     * Committed forever and never be re-tasked.
+     * Per-squadron elapsed time (ms) spent continuously [CombatState.Engaged]. Reset to 0 the
+     * moment a squadron is observed *not* engaged. Drives the bounded max-engage window: a locked
+     * squadron is not re-ordered (forcing a fresh order would break its lock) until the window
+     * elapses, so an engaged enemy squadron is eventually re-tasked rather than orbiting forever.
      */
     private val committedElapsedMs = HashMap<String, Float>()
 
@@ -110,26 +114,25 @@ class RandomAdmiral(
                 timers[id] = drawInterval()
             }
 
-            // The committed-guard (R14): do not re-order a committed squadron *within* the
-            // bounded max-commit window. Committed is a terminal SquadronState, so without an
-            // upper bound a committed enemy squadron would never be re-tasked (A3). We track how
-            // long it has been committed and, once it exceeds MAX_COMMITTED_MS, allow a fresh
-            // order so the admiral keeps generating forward pressure. The window resets whenever
-            // the squadron is observed leaving Committed.
-            if (squadron.state == SquadronState.Committed) {
+            // The engaged-guard: do not re-order an engaged squadron *within* the bounded
+            // max-engage window (a fresh order would break its lock). We track how long it has
+            // been engaged and, once it exceeds MAX_COMMITTED_MS, allow a fresh order so the
+            // admiral keeps generating forward pressure. The window resets whenever the squadron
+            // is observed leaving Engaged.
+            if (squadron.isEngaged) {
                 val committedFor = (committedElapsedMs[id] ?: 0f) + dt
                 committedElapsedMs[id] = committedFor
                 if (committedFor < MAX_COMMITTED_MS) {
                     // Within window: hold the guard, but let the order timer run down (clamped at
-                    // 0) so it fires promptly once its manoeuvre completes / it un-commits.
+                    // 0) so it fires promptly once it disengages.
                     timers[id] = (timers.getValue(id) - dt).coerceAtLeast(0f)
                     continue
                 }
                 // Past the window: re-task. Fall through to the normal timer/issue path below,
-                // and reset the commit window so the next commit starts a fresh window.
+                // and reset the engage window so the next engagement starts a fresh window.
                 committedElapsedMs[id] = 0f
             } else {
-                // Not committed this frame: reset the commit window.
+                // Not engaged this frame: reset the engage window.
                 committedElapsedMs.remove(id)
             }
 
@@ -141,6 +144,7 @@ class RandomAdmiral(
 
             // Timer elapsed — issue a weighted order, then re-arm with a fresh interval.
             issueOrderFor(squadron, opposingCentroid)
+            ordersIssued[id] = (ordersIssued[id] ?: 0) + 1
             timers[id] = drawInterval()
         }
     }
@@ -154,84 +158,29 @@ class RandomAdmiral(
     }
 
     /**
-     * Pick and issue one order for [squadron], skewed forward toward [opposingCentroid]. Posture
-     * (R6) is also (re-)rolled here so committed squadrons close in with a weighted Orbit/Chase ×
-     * Effective/Close standing posture; the posture persists across later movement re-orders (the
-     * carry-over table) until the next time this squadron fires.
+     * Pick and issue one [StandingOrder] for [squadron], skewed toward forward pressure (Assault /
+     * Attack Flank). Posture (R6) is also (re-)rolled here so an engaged squadron closes in with a
+     * weighted Orbit/Chase × Effective/Close standing posture; the posture persists across later
+     * re-orders until the next time this squadron fires. Orders are immediate — their movement
+     * targets are computed from fleet geometry by the squadron tick, so the admiral needs no
+     * geometry here.
      */
+    @Suppress("UNUSED_PARAMETER")
     private fun issueOrderFor(squadron: Squadron, opposingCentroid: SceneOffset?) {
-        // Set the standing posture first so a subsequent Engage commits with it already in place.
         squadron.setPosture(pickPosture())
-
-        val anchor = squadron.anchor()
-        val verb = pickVerb()
-        val order = materialise(verb, anchor, opposingCentroid)
-        squadron.issue(order)
+        squadron.issue(pickOrder())
     }
 
-    /** Resolve an abstract [Verb] into a concrete [SquadronOrder] using live geometry. */
-    private fun materialise(verb: Verb, anchor: SceneOffset?, opposingCentroid: SceneOffset?): SquadronOrder =
-        when (verb) {
-            Verb.HOLD -> SquadronOrder.Hold
-            Verb.ENGAGE -> SquadronOrder.Engage
-            Verb.ADVANCE_TO_ENEMY ->
-                if (opposingCentroid != null) SquadronOrder.Advance.ToEnemy(opposingCentroid)
-                // No enemy reference — closing is meaningless; commit on the current ground instead.
-                else SquadronOrder.Engage
-            Verb.REPOSITION_FORWARD -> {
-                val point = forwardPoint(anchor, opposingCentroid)
-                if (point != null) SquadronOrder.Reposition(point) else SquadronOrder.Engage
-            }
-            Verb.WITHDRAW -> {
-                val dir = awayDirection(anchor, opposingCentroid)
-                if (dir != null) SquadronOrder.Withdraw(dir) else SquadronOrder.Hold
-            }
-        }
-
-    /**
-     * A point part-way from [anchor] toward [opposingCentroid] ([REPOSITION_FORWARD_FRACTION] of
-     * the gap) — a forward bound rather than a charge all the way onto the enemy, so a
-     * reposition-forward reads as pressure, not a suicide rush. Null when either reference is
-     * absent or the squadron already sits on the enemy.
-     */
-    private fun forwardPoint(anchor: SceneOffset?, opposingCentroid: SceneOffset?): SceneOffset? {
-        if (anchor == null || opposingCentroid == null) return null
-        val dx = opposingCentroid.x.raw - anchor.x.raw
-        val dy = opposingCentroid.y.raw - anchor.y.raw
-        if (dx == 0f && dy == 0f) return null
-        return SceneOffset(
-            (anchor.x.raw + dx * REPOSITION_FORWARD_FRACTION).sceneUnit,
-            (anchor.y.raw + dy * REPOSITION_FORWARD_FRACTION).sceneUnit,
-        )
-    }
-
-    /**
-     * A fixed-magnitude offset vector pointing **away** from [opposingCentroid] (the Withdraw
-     * direction; magnitude [WITHDRAW_DISTANCE_M]). Null when there is no anchor/enemy reference.
-     */
-    private fun awayDirection(anchor: SceneOffset?, opposingCentroid: SceneOffset?): SceneOffset? {
-        if (anchor == null || opposingCentroid == null) return null
-        val dx = anchor.x.raw - opposingCentroid.x.raw
-        val dy = anchor.y.raw - opposingCentroid.y.raw
-        val len = sqrt(dx * dx + dy * dy)
-        if (len == 0f) return null
-        val scale = WITHDRAW_DISTANCE_M / len
-        return SceneOffset((dx * scale).sceneUnit, (dy * scale).sceneUnit)
-    }
-
-    /** Abstract forward-leaning movement vocabulary the admiral draws from. */
-    private enum class Verb { ADVANCE_TO_ENEMY, REPOSITION_FORWARD, ENGAGE, HOLD, WITHDRAW }
-
-    /** Pick a verb — weighted by [weights] in aggression mode, uniform in pure-random mode. */
-    private fun pickVerb(): Verb = when (mode) {
+    /** Pick a standing order — weighted by [weights] in aggression mode, uniform in pure-random mode. */
+    private fun pickOrder(): StandingOrder = when (mode) {
         Mode.AGGRESSION_WEIGHTED -> weightedPick(
-            Verb.ADVANCE_TO_ENEMY to weights.advanceToEnemy,
-            Verb.REPOSITION_FORWARD to weights.repositionForward,
-            Verb.ENGAGE to weights.engage,
-            Verb.HOLD to weights.hold,
-            Verb.WITHDRAW to weights.withdraw,
+            StandingOrder.Assault to weights.assault,
+            StandingOrder.AttackFlank to weights.attackFlank,
+            StandingOrder.Ready to weights.ready,
+            StandingOrder.Hold to weights.hold,
+            StandingOrder.Withdraw to weights.withdraw,
         )
-        Mode.PURE_RANDOM -> Verb.entries[random.nextInt(Verb.entries.size)]
+        Mode.PURE_RANDOM -> StandingOrder.entries[random.nextInt(StandingOrder.entries.size)]
     }
 
     /**
@@ -300,10 +249,10 @@ class RandomAdmiral(
      * posture over hold/withdraw, so contact and forward pressure keep coming.
      */
     data class OrderWeights(
-        // Movement verbs.
-        val advanceToEnemy: Int,
-        val repositionForward: Int,
-        val engage: Int,
+        // Standing orders.
+        val assault: Int,
+        val attackFlank: Int,
+        val ready: Int,
         val hold: Int,
         val withdraw: Int,
         // Posture axes.
@@ -314,13 +263,13 @@ class RandomAdmiral(
     ) {
         companion object {
             /**
-             * The production aggression profile. Forward/closing verbs (advance + reposition +
-             * engage = 80) dominate hold/withdraw (20); posture leans Chase/Close. Tune in play.
+             * The production aggression profile. Forward-pressure orders (assault + attackFlank =
+             * 60) dominate ready/hold/withdraw (40); posture leans Chase/Close. Tune in play.
              */
             val Aggressive = OrderWeights(
-                advanceToEnemy = 35,
-                repositionForward = 25,
-                engage = 20,
+                assault = 35,
+                attackFlank = 25,
+                ready = 20,
                 hold = 12,
                 withdraw = 8,
                 chase = 65,
@@ -340,25 +289,11 @@ class RandomAdmiral(
         const val DEFAULT_SEED = 0xA17E5L
 
         /**
-         * Bounded max-commit window (ms): the longest an enemy squadron may stay continuously
-         * [SquadronState.Committed] before the admiral is allowed to issue it a fresh order (A3).
-         * Committed is a terminal state, so without this an enemy squadron could lock Committed
-         * forever and never be re-tasked. **Placeholder — tunable.** ~12s lets a committed
-         * manoeuvre develop into a readable situation before the admiral re-asserts pressure.
+         * Bounded max-engage window (ms): the longest an enemy squadron may stay continuously
+         * [CombatState.Engaged] before the admiral is allowed to issue it a fresh order (which
+         * would break the lock). **Placeholder — tunable.** ~12s lets an engagement develop into a
+         * readable situation before the admiral re-asserts pressure.
          */
         const val MAX_COMMITTED_MS = 12_000f
-
-        /**
-         * Fraction of the anchor→enemy gap a reposition-forward closes (a forward bound, not a
-         * charge onto the enemy). **Placeholder — tunable.**
-         */
-        const val REPOSITION_FORWARD_FRACTION = 0.5f
-
-        /**
-         * Withdraw fall-back distance (metres) — the magnitude of the away-from-enemy direction
-         * vector. **Placeholder — tunable.** Same band as the squadron arrival radius so a
-         * withdraw reads as a real disengage, not a twitch.
-         */
-        const val WITHDRAW_DISTANCE_M = 1_500f
     }
 }

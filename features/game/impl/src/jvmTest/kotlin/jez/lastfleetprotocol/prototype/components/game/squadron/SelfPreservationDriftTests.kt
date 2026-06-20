@@ -71,17 +71,21 @@ class SelfPreservationDriftTests {
         val members = ships.mapIndexed { i, s -> s.asSquadronMember("m$i") }
         val squadron = Squadron("sq", "frigate", members)
         val target = point(3000f, 0f)
-        squadron.issue(SquadronOrder.Reposition(target))
+        squadron.issue(StandingOrder.Assault)
+        val geometry = jez.lastfleetprotocol.prototype.components.game.managers.FleetGeometry(
+            ownCenter = point(0f, 0f),
+            enemyCenter = target,
+        )
 
         // Damage ship index 1 below the damaged threshold (drop a chunk of every system).
         damageBelowThreshold(ships[1])
         assertTrue(ships[1].shipSystems.isDamaged(), "precondition: ship 1 reads as damaged")
         assertTrue(!ships[2].shipSystems.isDamaged(), "precondition: ship 2 is undamaged")
 
-        applySquadronTick(SquadronBinding(squadron, ships))
+        applySquadronTick(SquadronBinding(squadron, ships), geometry = geometry)
 
         // The cluster forms up on the DESTINATION point (not the live centroid) — see the movement fix.
-        val heading = squadron.heading()
+        val heading = squadron.headingToward(target)
         // Active index == roster index here (all alive). Member 1 is damaged, member 2 is not.
         val expectedDamaged = SquadronController.repositionDestination(1, 3, target, heading, damaged = true)
         val expectedClean = SquadronController.repositionDestination(2, 3, target, heading, damaged = false)

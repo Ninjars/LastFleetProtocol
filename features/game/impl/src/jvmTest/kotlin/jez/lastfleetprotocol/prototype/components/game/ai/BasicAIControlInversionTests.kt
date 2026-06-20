@@ -5,11 +5,10 @@ import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.ai.BasicAITestShips.armedShip
 import jez.lastfleetprotocol.prototype.components.game.ai.BasicAITestShips.makeSystems
 import jez.lastfleetprotocol.prototype.components.game.ai.BasicAITestShips.point
-import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture
+import jez.lastfleetprotocol.prototype.components.game.squadron.OrbitDirection
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
 import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronMember
-import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronOrder
-import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronState
+import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -220,31 +219,13 @@ class BasicAIControlInversionTests {
         assertNull(shooter.destination, "defensive default NEVER auto-commits / moves-to-engage")
     }
 
-    // --- toCommand mapping (the Unit 4 seam translator) ---
+    // --- Integration: a real Squadron drives a member's BasicAI via the lock seam ---
 
     @Test
-    fun toCommand_mapsStatesToCommands() {
-        val posture = EngagementPosture(
-            movement = jez.lastfleetprotocol.prototype.components.game.squadron.MovementBehaviour.Chase,
-            range = jez.lastfleetprotocol.prototype.components.game.squadron.EngagementRange.Close,
-        )
-        assertSame(SquadronCommand.HoldAndFire, SquadronState.Idle.toCommand(posture))
-        assertSame(SquadronCommand.HoldAndFire, SquadronState.Held.toCommand(posture))
-        assertSame(SquadronCommand.Repositioning, SquadronState.Repositioning.toCommand(posture))
-        assertSame(SquadronCommand.HoldAndFire, SquadronState.Eliminated.toCommand(posture))
-        val committed = SquadronState.Committed.toCommand(posture)
-        assertIs<SquadronCommand.Committed>(committed)
-        assertEquals(posture, committed.posture, "posture threaded through to the committed command")
-    }
-
-    // --- Integration: a real U1 Squadron drives a member's BasicAI via the seam ---
-
-    @Test
-    fun integration_squadronStateDrivesMemberBasicAI_gatesMoveToEngage() {
-        // Proves the consumption seam end-to-end with the real Unit 1 [Squadron]: the squadron's
-        // state (via toCommand) drives the member BasicAI's command, which gates whether moveTo is
-        // called. The full per-frame push is Unit 4's job; here we drive it explicitly to prove the
-        // field-gates-movement contract.
+    fun integration_squadronCombatStateDrivesMemberBasicAI_gatesMoveToEngage() {
+        // Proves the consumption seam end-to-end with the real [Squadron]: the squadron's combat
+        // state drives the member BasicAI's command, which gates whether moveTo is called. (The full
+        // per-frame push is the squadron tick's job; here we drive it explicitly.)
         lateinit var enemy: Ship
         val shooter = armedShip(position = point(0f, 0f)) { listOf(enemy) }
         enemy = armedShip(position = point(900f, 0f), teamId = Ship.TEAM_ENEMY)
@@ -257,20 +238,29 @@ class BasicAIControlInversionTests {
         val squadron = Squadron(squadronId = "sq-a", role = "frigate", members = listOf(member))
         val ai = BasicAI()
 
-        fun pushSquadronStateToAi() = ai.setCommand(squadron.state.toCommand(squadron.posture))
+        fun pushCombatStateToAi() {
+            val cs = squadron.combatState
+            ai.setCommand(
+                if (cs is jez.lastfleetprotocol.prototype.components.game.squadron.CombatState.Engaged) {
+                    SquadronCommand.Committed(squadron.posture, cs.orbitDirection)
+                } else {
+                    SquadronCommand.HoldAndFire
+                },
+            )
+        }
 
-        // Squadron starts Idle → member holds-and-fires, no move-to-engage.
-        squadron.issue(SquadronOrder.Hold)
-        pushSquadronStateToAi()
+        // Hold order → Unengaged → member holds-and-fires, no move-to-engage.
+        squadron.issue(StandingOrder.Hold)
+        pushCombatStateToAi()
         ai.update(shooter, deltaMs = 16)
-        assertSame(enemy, shooter.combatTarget, "held member fires")
-        assertNull(shooter.destination, "held member does not move-to-engage")
+        assertSame(enemy, shooter.combatTarget, "unengaged member fires")
+        assertNull(shooter.destination, "unengaged member does not move-to-engage")
 
-        // Player commits the squadron → member's command flips → move-to-engage runs.
-        squadron.issue(SquadronOrder.Engage)
-        assertEquals(SquadronState.Committed, squadron.state)
-        pushSquadronStateToAi()
+        // Squadron locks on → member's command flips to Committed → move-to-engage runs.
+        squadron.issue(StandingOrder.Assault)
+        squadron.engage("enemy-sq", OrbitDirection.CounterClockwise)
+        pushCombatStateToAi()
         ai.update(shooter, deltaMs = 16)
-        assertNotNull(shooter.destination, "commit at the squadron flips the member into move-to-engage")
+        assertNotNull(shooter.destination, "engaging flips the member into move-to-engage")
     }
 }

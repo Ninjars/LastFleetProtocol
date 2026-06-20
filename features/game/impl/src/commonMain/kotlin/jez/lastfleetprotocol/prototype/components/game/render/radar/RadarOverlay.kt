@@ -79,13 +79,8 @@ class RadarOverlay(
      * call-site that does not wire the command layer (and for tests).
      */
     private val squadronSnapshots: () -> List<SquadronCommandSnapshot> = { emptyList() },
-    /** The MVI-owned command surface — drives the selection bracket + awaiting-point reticle. */
+    /** The MVI-owned command surface — drives the selection bracket. */
     private val commandState: StateFlow<CommandUiState>? = null,
-    /**
-     * World position of the awaiting-point cursor / last touch, or `null` when not awaiting a
-     * point. Drives the ghost destination reticle in [CommandMode.AwaitingPoint].
-     */
-    private val awaitingPointCursor: () -> SceneOffset? = { null },
 ) : Overlay, Dynamic {
 
     /**
@@ -257,14 +252,6 @@ class RadarOverlay(
             val center = worldToScreen(anchor, cameraPosition, scaleFactor, viewportCenter)
             drawSquadronMarker(spec, snapshot, center, cameraPosition, scaleFactor, viewportCenter)
         }
-
-        // Awaiting-point ghost destination reticle at the cursor / last touch.
-        if (commandState?.value?.mode == jez.lastfleetprotocol.prototype.components.game.managers.CommandMode.AwaitingPoint) {
-            val cursorWorld = awaitingPointCursor()
-            if (cursorWorld != null) {
-                drawReticle(worldToScreen(cursorWorld, cameraPosition, scaleFactor, viewportCenter))
-            }
-        }
     }
 
     /** Draw one squadron marker from its derived [spec] + position [snapshot]. */
@@ -298,9 +285,9 @@ class RadarOverlay(
             }
         }
 
-        // The state ring — the primary cue (Idle ≠ Held).
+        // The state ring — the primary cue (Ready ≠ Hold ≠ Engaged).
         when (spec.ringStyle) {
-            RingStyle.IdleHollow -> drawCircle(
+            RingStyle.ReadyHollow -> drawCircle(
                 color = theme.commandIdleRing,
                 radius = COMMAND_RING_RADIUS_PX,
                 center = center,
@@ -332,7 +319,14 @@ class RadarOverlay(
                 style = Stroke(width = theme.commandRingStrokeWidth),
             )
 
-            RingStyle.CommittedBold -> {
+            RingStyle.Withdrawing -> drawCircle(
+                color = theme.commandHeldRing,
+                radius = COMMAND_RING_RADIUS_PX,
+                center = center,
+                style = Stroke(width = theme.commandRingStrokeWidth),
+            )
+
+            RingStyle.EngagedBold -> {
                 // Bold filled ring: a solid disc plus a heavier outline — unmistakably "engaged".
                 // Close range tints the fill warmer/denser via a larger filled core.
                 val coreRadius = if (spec.closeRange == true) {

@@ -107,17 +107,28 @@ class ClusterAndMoveTests {
 
     // ---- End-to-end tick seam (applySquadronTick on real ships) --------------
 
+    /**
+     * Geometry whose enemy-fleet centre is [target], so an Unengaged Assault squadron's computed
+     * movement target is exactly [target]. Own centre is irrelevant for Assault's target.
+     */
+    private fun assaultGeometry(target: SceneOffset) =
+        jez.lastfleetprotocol.prototype.components.game.managers.FleetGeometry(
+            ownCenter = point(0f, 0f),
+            enemyCenter = target,
+        )
+
     @Test
-    fun threeShipReposition_movesAsCluster_eachDestinationFormsUpOnTarget() {
+    fun threeShipAssault_movesAsCluster_eachDestinationFormsUpOnTarget() {
         val ships = listOf(aiShip(point(0f, 0f)), aiShip(point(100f, 0f)), aiShip(point(50f, 100f)))
         val members = ships.mapIndexed { i, s -> s.asSquadronMember("m$i") }
         val squadron = Squadron("sq", "frigate", members)
         val target = point(2000f, 0f)
-        squadron.issue(SquadronOrder.Reposition(target))
+        squadron.issue(StandingOrder.Assault)
 
-        applySquadronTick(SquadronBinding(squadron, ships))
+        // Empty opposing bindings ⇒ no contact ⇒ stays Unengaged ⇒ moves to enemyCenter (= target).
+        applySquadronTick(SquadronBinding(squadron, ships), geometry = assaultGeometry(target))
 
-        val heading = squadron.heading()
+        val heading = squadron.headingToward(target)
         // Each Active member is steered to TARGET + its rotated offset (the cluster forms up on the
         // destination point, not the live centroid). Active index == roster index here.
         ships.forEachIndexed { i, ship ->
@@ -165,26 +176,25 @@ class ClusterAndMoveTests {
     }
 
     @Test
-    fun repositioningMultiShipWithCruiseAndTarget_translatesTowardPerpendicularPoint() {
-        // Live-like conditions: 3 ships cruising +x (Unit 9 opening velocity), an enemy in range (so
-        // fire-control sets combatTarget during repositioning), ordered to reposition PERPENDICULAR
-        // (toward +y). Asserts the cluster anchor actually progresses toward the point.
-        val enemy = thrustShip(point(0f, -4000f)) // far enemy so it stays a target but out of the way
-        val provider = { listOf(enemy) }
+    fun assaultMultiShipWithCruiseAndTarget_translatesTowardPerpendicularPoint() {
+        // Live-like conditions: 3 ships cruising +x, ordered to ASSAULT a far +y enemy centre.
+        // Asserts the cluster anchor actually progresses toward the point. Empty opposing bindings
+        // keep it Unengaged so it forms up on the computed target rather than orbiting.
         val ships = listOf(
-            thrustShip(point(0f, 0f), initialVelocity = point(40f, 0f), targetProvider = provider),
-            thrustShip(point(150f, 0f), initialVelocity = point(40f, 0f), targetProvider = provider),
-            thrustShip(point(75f, 130f), initialVelocity = point(40f, 0f), targetProvider = provider),
+            thrustShip(point(0f, 0f), initialVelocity = point(40f, 0f)),
+            thrustShip(point(150f, 0f), initialVelocity = point(40f, 0f)),
+            thrustShip(point(75f, 130f), initialVelocity = point(40f, 0f)),
         )
         val members = ships.mapIndexed { i, s -> s.asSquadronMember("m$i") }
         val squadron = Squadron("sq", "frigate", members)
         val target = point(75f, 6000f) // far in +y
-        squadron.issue(SquadronOrder.Reposition(target))
+        squadron.issue(StandingOrder.Assault)
         val binding = SquadronBinding(squadron, ships)
+        val geometry = assaultGeometry(target)
 
         val startAnchorY = squadron.anchor()!!.y.raw
         repeat(600) {
-            applySquadronTick(binding)
+            applySquadronTick(binding, geometry = geometry)
             ships.forEach { it.update(16) }
         }
         val movedY = (squadron.anchor()?.y?.raw ?: startAnchorY) - startAnchorY
@@ -192,21 +202,21 @@ class ClusterAndMoveTests {
     }
 
     @Test
-    fun repositioningSquadron_actuallyTranslatesTowardTarget_overFrames() {
+    fun assaultSquadron_actuallyTranslatesTowardTarget_overFrames() {
         // End-to-end MOVEMENT: drive the real per-frame pipeline (squadron tick pushes the
         // destination, THEN the ship integrates navigation/thrust) and assert the ship makes
-        // real progress toward the order's point — the regression for "panel says repositioning
-        // but ships hold station".
+        // real progress toward the computed assault point.
         val ship = thrustShip(point(0f, 0f))
         val squadron = Squadron("sq", "frigate", listOf(ship.asSquadronMember("m0")))
         val target = point(5000f, 0f)
-        squadron.issue(SquadronOrder.Reposition(target))
+        squadron.issue(StandingOrder.Assault)
         val binding = SquadronBinding(squadron, listOf(ship))
+        val geometry = assaultGeometry(target)
 
         val startX = ship.body.position.x.raw
         repeat(600) {
-            applySquadronTick(binding) // gameStateManager pass: push destination + command
-            ship.update(16)            // actorManager pass: AI + navigate + integrate
+            applySquadronTick(binding, geometry = geometry)
+            ship.update(16)
         }
 
         val movedX = ship.body.position.x.raw - startX
@@ -214,19 +224,16 @@ class ClusterAndMoveTests {
     }
 
     @Test
-    fun anchorReachingPoint_transitionsToIdle() {
-        // Place a single ship right on the target so the anchor is within ARRIVAL_RADIUS_M.
-        val target = point(1000f, 1000f)
-        val ship = aiShip(target)
+    fun readySquadron_getsHoldAndFire_andNoMoveTo() {
+        // Ready halts in place: no movement target → HoldAndFire, no cluster moveTo.
+        val ship = aiShip(point(1000f, 1000f))
         val squadron = Squadron("sq", "frigate", listOf(ship.asSquadronMember("m0")))
-        squadron.issue(SquadronOrder.Reposition(target))
-        assertEquals(SquadronState.Repositioning, squadron.state)
+        // Default order is Ready.
 
         applySquadronTick(SquadronBinding(squadron, listOf(ship)))
 
-        assertEquals(SquadronState.Idle, squadron.state)
-        // Idle → HoldAndFire command, and no further reposition push for this frame.
         assertEquals(SquadronCommand.HoldAndFire, ai(ship).command)
+        assertNull(ship.destination)
     }
 
     @Test
@@ -234,19 +241,19 @@ class ClusterAndMoveTests {
         val ships = listOf(aiShip(point(0f, 0f)), aiShip(point(100f, 0f)), aiShip(point(50f, 100f)))
         val members = ships.mapIndexed { i, s -> s.asSquadronMember("m$i") }
         val squadron = Squadron("sq", "frigate", members)
-        squadron.issue(SquadronOrder.Reposition(point(3000f, 0f)))
+        squadron.issue(StandingOrder.Assault)
+        val target = point(3000f, 0f)
 
         // Kill the middle member: destroy its reactor → Destroyed on the next lifecycle tick,
         // dropping it out of the Active roster.
         ships[1].shipSystems.applyDamage(InternalSystemType.REACTOR, damage = 10_000f, armourPiercing = 100f)
         ships[1].updateLifecycle(16)
 
-        val target = point(3000f, 0f)
-        applySquadronTick(SquadronBinding(squadron, ships))
+        applySquadronTick(SquadronBinding(squadron, ships), geometry = assaultGeometry(target))
 
         // Now only 2 Active members → they re-pack as a 2-slot cluster (centre + one ring slot),
         // forming up on the target point.
-        val heading = squadron.heading()
+        val heading = squadron.headingToward(target)
         // Surviving members are ships[0] (activeIndex 0) and ships[2] (activeIndex 1).
         val expected0 = SquadronController.repositionDestination(0, 2, target, heading)
         val expected1 = SquadronController.repositionDestination(1, 2, target, heading)
@@ -257,27 +264,29 @@ class ClusterAndMoveTests {
     }
 
     @Test
-    fun committedSquadron_getsCommittedCommand_butNoClusterMoveTo() {
-        // Integration (R6/R12): committed squadron sets Committed command (BasicAI orbits) and
-        // the tick does NOT push a cluster moveTo (it would fight the orbit).
+    fun engagedSquadron_getsCommittedCommand_butNoClusterMoveTo() {
+        // Engaged squadron sets the Committed command (BasicAI orbits) and the tick does NOT push a
+        // cluster moveTo (it would fight the orbit). We supply an enemy binding it is locked onto.
         val ship = aiShip(point(0f, 0f))
         val squadron = Squadron("sq", "frigate", listOf(ship.asSquadronMember("m0")))
-        squadron.issue(SquadronOrder.Engage)
-        assertEquals(SquadronState.Committed, squadron.state)
+        squadron.issue(StandingOrder.Assault)
+        squadron.engage("enemy-sq", OrbitDirection.CounterClockwise)
+        val enemy = aiShip(point(50f, 0f))
+        val enemySquadron = Squadron("enemy-sq", "frigate", listOf(enemy.asSquadronMember("e0")))
+        val enemyBinding = SquadronBinding(enemySquadron, listOf(enemy))
 
-        applySquadronTick(SquadronBinding(squadron, listOf(ship)))
+        applySquadronTick(SquadronBinding(squadron, listOf(ship)), opposingBindings = listOf(enemyBinding))
 
         val cmd = ai(ship).command
         assertTrue(cmd is SquadronCommand.Committed, "expected Committed, was $cmd")
-        // No cluster destination pushed (BasicAI.update would set it via its own orbit when run).
-        assertNull(ship.destination, "committed tick must not push a cluster moveTo")
+        assertNull(ship.destination, "engaged tick must not push a cluster moveTo")
     }
 
     @Test
     fun heldSquadron_getsHoldAndFire_andNoMoveTo() {
         val ship = aiShip(point(0f, 0f))
         val squadron = Squadron("sq", "frigate", listOf(ship.asSquadronMember("m0")))
-        squadron.issue(SquadronOrder.Hold)
+        squadron.issue(StandingOrder.Hold)
 
         applySquadronTick(SquadronBinding(squadron, listOf(ship)))
 
@@ -291,8 +300,8 @@ class ClusterAndMoveTests {
             val ships = listOf(aiShip(point(0f, 0f)), aiShip(point(80f, 40f)), aiShip(point(-30f, 60f)))
             val members = ships.mapIndexed { i, s -> s.asSquadronMember("m$i") }
             val squadron = Squadron("sq", "frigate", members)
-            squadron.issue(SquadronOrder.Reposition(point(5000f, 2000f)))
-            applySquadronTick(SquadronBinding(squadron, ships))
+            squadron.issue(StandingOrder.Assault)
+            applySquadronTick(SquadronBinding(squadron, ships), geometry = assaultGeometry(point(5000f, 2000f)))
             return ships[2].destination!!
         }
         val a = run()
