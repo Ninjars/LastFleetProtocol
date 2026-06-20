@@ -1,8 +1,6 @@
 package jez.lastfleetprotocol.prototype.components.game.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,11 +16,9 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -31,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.isActive
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
@@ -40,9 +35,10 @@ import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager
 import jez.lastfleetprotocol.prototype.ui.common.HandleSideEffect
 import jez.lastfleetprotocol.prototype.ui.common.composables.LFIconButton
 import jez.lastfleetprotocol.prototype.ui.resources.LFRes
+import kotlinx.coroutines.isActive
 import me.tatarka.inject.annotations.Assisted
-import org.jetbrains.compose.resources.stringResource
 import me.tatarka.inject.annotations.Inject
+import org.jetbrains.compose.resources.stringResource
 import java.util.function.Consumer
 
 
@@ -83,17 +79,21 @@ fun GameScreen(
     // GameVM.init (synchronously, before this composition's viewport mounts — see
     // GameVM); this loop only drives tick().
     //
-    // We DON'T tick while paused or while the window is unfocused: the engine is
-    // only advanced when it should advance. Rendering does NOT depend on ticks —
-    // KubrikoViewport redraws the current actor state every Compose frame, so a
-    // gated tick simply freezes the plot on its last state (it does NOT go black;
-    // the prior "tick through pause or it goes black" claim was incorrect — the
-    // only one-time requirement is *starting* the source, done in GameVM.init).
-    // Gating here (rather than relying solely on the reactive onWindowFocusLost →
-    // pause round-trip + the engine isRunning actor-gate) makes pause/blur stop
-    // the sim at the source, with no race that lets projectiles drift on while the
-    // pause state catches up. `lastFrameNanos` keeps advancing while gated so
-    // resuming continues with a normal one-frame delta instead of a huge jump.
+    // We DON'T tick while paused: the engine is only advanced when it should
+    // advance. Pause is the single source of truth — focus loss feeds it via
+    // onWindowFocusLost → pause(), so we gate on isPaused alone rather than taking
+    // a separate dependency on window focus that could drift from the managers.
+    // Rendering does NOT depend on ticks — KubrikoViewport redraws the current
+    // actor state every Compose frame, so a gated tick simply freezes the plot on
+    // its last state (it does NOT go black; the prior "tick through pause or it
+    // goes black" claim was incorrect — the only one-time requirement is *starting*
+    // the source, done in GameVM.init).
+    //
+    // The effect is keyed on state.isPaused: when it flips, the effect cancels and
+    // relaunches. While paused it returns immediately (no ticking); on resume it
+    // relaunches with a fresh lastFrameNanos sentinel (-1), so the first resumed
+    // frame computes no delta — resume continues with a normal one-frame cadence,
+    // no huge catch-up jump.
     //
     // The per-frame delta is scaled by the sim-rate multiplier, then split into
     // sub-ticks no larger than a normal frame (see [simTickDeltas]) so fast-forward
@@ -102,17 +102,16 @@ fun GameScreen(
     // scaled deltas yield no sub-ticks (tick(0) is a no-op).
     val manualTickSource = viewModel.manualTickSource
     val simSpeed = rememberUpdatedState(state.simSpeedMultiplier)
-    val isPaused = rememberUpdatedState(state.isPaused)
-    LaunchedEffect(manualTickSource) {
+    LaunchedEffect(manualTickSource, state.isPaused) {
+        if (state.isPaused) return@LaunchedEffect
         var lastFrameNanos = -1L
         while (isActive) {
             withFrameNanos { now ->
-                val shouldTick = !isPaused.value && windowInfo.isWindowFocused
-                if (lastFrameNanos >= 0L && shouldTick) {
+                if (lastFrameNanos >= 0L) {
                     val deltaMs = (now - lastFrameNanos) / NANOS_PER_MILLI
                     simTickDeltas(deltaMs, simSpeed.value).forEach { manualTickSource.tick(it) }
                 }
-                lastFrameNanos = now // advance even while gated, so resume doesn't jump
+                lastFrameNanos = now
             }
         }
     }
