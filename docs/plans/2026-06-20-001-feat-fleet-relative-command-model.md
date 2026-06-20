@@ -102,18 +102,18 @@ resolve to: tie-break CCW for side, and orders with no valid target hold Ready i
 Sequenced; each reuses the existing cluster-and-move + commit-seam machinery — this is a re-trigger
 and re-target, not a rewrite.
 
-- [ ] **U1 — Order/combat-state model.** Replace `SquadronOrder` with `StandingOrder { Ready, Hold,
+- [x] **U1 — Order/combat-state model.** *(Done — see below; the type change forced migrating all consumers to green, so it also delivered U3/U5/U6 and partial U2/U7.)* Replace `SquadronOrder` with `StandingOrder { Ready, Hold,
   Assault, AttackFlank, Withdraw }` (default **Ready**); add sealed `CombatState { Unengaged,
   Engaged(targetSquadronId, orbitDirection) }`. Rework `Squadron` so its state is the
   `(order, combatState)` pair (+ `Eliminated` derived from membership). Drop the explicit `Engage`
   order and `Advance`/`Reposition`. Keep `EngagementPosture`. Update the canonical state record. Tests:
   order→combat-state transition table, Hold/Withdraw never Engaged, lock held until target gone / new
   order, resume-order-on-target-loss, orbit-direction latch.
-- [ ] **U2 — Per-frame fleet geometry service.** A `FleetGeometry` computed once per frame in
+- [~] **U2 — Per-frame fleet geometry service.** *(Partial — `FleetGeometry` is computed once/frame and shared; centres/axis/side done. **Flank target is still a flat `FLANK_OFFSET_M=1500` placeholder** — the gun-range-overlap derivation is the remaining work.)* A `FleetGeometry` computed once per frame in
   `GameStateManager` (centres, axis, per-squadron side, derived assault/flank/withdraw targets),
   shared into the squadron tick. Pure + unit-testable. Tests: axis/side math, flank-from-gun-overlap,
   withdraw-away-from-nearest, degenerate (coincident/empty) cases.
-- [ ] **U3 — Contact-driven engage seam (lock-on).** For Ready/Assault/Attack-Flank, the squadron tick
+- [x] **U3 — Contact-driven engage seam (lock-on).** *(Done in U1.)* For Ready/Assault/Attack-Flank, the squadron tick
   flips Unengaged → `Engaged(enemySquadronId, latchedDirection)` on first contact (enemy in a member's
   firing range), locking that enemy squadron; Hold/Withdraw stay Unengaged. The lock persists until the
   target squadron is Eliminated or a new order arrives — no per-frame re-evaluation. `BasicAI`'s
@@ -125,15 +125,15 @@ and re-target, not a rewrite.
   `calculateEngagementPosition`) to orbit CW/CCW per the latched direction; Chase unchanged. Preserve
   the characterization invariant for the default/equivalent case where feasible. Tests: CW vs CCW
   orbit geometry.
-- [ ] **U5 — Command surface rework.** Replace the bar's awaiting-point verbs with four immediate
+- [x] **U5 — Command surface rework.** *(Done in U1 — 5 immediate order buttons + posture toggles; awaiting-point removed.)* Replace the bar's awaiting-point verbs with four immediate
   order buttons (Assault, Attack Flank, Hold, Withdraw) + the posture toggles (live only when
   Engaged). Remove awaiting-point mode + tap-to-point from `SquadronCommandManager`/`InputController`
   (selection = tap squadron; cycling preserved). Strings updated. Tests: each order issues immediately;
   selection unaffected.
-- [ ] **U6 — RandomAdmiral on the new verbs.** Re-point the admiral's weighted picker at
+- [x] **U6 — RandomAdmiral on the new verbs.** *(Done in U1.)* Re-point the admiral's weighted picker at
   {Assault, Attack Flank, Hold, Withdraw}; aggression skews toward Assault/Attack-Flank. The
   committed-guard becomes "don't re-order while Engaged" (or keep the bounded window). Tests updated.
-- [ ] **U7 — Radar command layer.** Draw the computed order anchors (assault/flank/withdraw targets)
+- [~] **U7 — Radar command layer.** *(Partial — symbology rederived from `(order, combatState)` and compiles. **The fleet-relative order anchors from the sketch (assault/flank/withdraw target boxes) are not yet drawn**, nor the orbit-direction hint — remaining work.)* Draw the computed order anchors (assault/flank/withdraw targets)
   and the Engaged orbit direction; reflect the order × combat-state in symbology. Reuse
   `CommandSymbology`. Idle≠Hold legibility re-expressed as order + Ready/Engaged.
 - [ ] **U8 — Design-doc fold-back.** Record the contact-driven-commit reversal of C1, the order ×
