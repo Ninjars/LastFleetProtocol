@@ -4,7 +4,15 @@ type: feat
 status: active
 date: 2026-06-17
 origin: docs/brainstorms/2026-06-16-command-phase2-requirements.md
+command_model_superseded_by: docs/plans/2026-06-20-001-feat-fleet-relative-command-model.md
 ---
+
+> **Command-model note (2026-06-20):** The squadron/AI/spawn/radar foundation here shipped and stands.
+> The *command vocabulary* — tap-to-point movement (Advance/Reposition), the explicit Engage commit,
+> and the Unit 7/8 command-surface details — is **superseded** by
+> [`2026-06-20-001-feat-fleet-relative-command-model.md`](2026-06-20-001-feat-fleet-relative-command-model.md):
+> fleet-relative orders (Ready/Hold/Assault/Attack-Flank/Withdraw) × combat state (Unengaged/Engaged),
+> with contact-driven lock-on engagement. That reverses the C1 "explicit commit" decision recorded below.
 
 # The Admiral's Hand — Phase 2: Squadrons + Command
 
