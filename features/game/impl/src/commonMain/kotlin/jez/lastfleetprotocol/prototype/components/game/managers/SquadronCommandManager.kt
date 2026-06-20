@@ -247,13 +247,10 @@ class SquadronCommandManager(
         playerCandidates: List<String>,
         enemyCandidates: List<String>,
     ) {
-        // Tapping own squadron(s) always (re)selects, regardless of mode; repeated taps on the same
-        // overlapping set cycle through them.
-        if (playerCandidates.isNotEmpty()) {
-            selectOrCycle(playerCandidates)
-            return
-        }
-
+        // The MODE decides what a tap means — armed modes consume the tap as a destination/target
+        // even when it lands on (the generous selection radius of) a squadron, so you can reposition
+        // onto/near your own ships and designate a stacked enemy. Selection + cycling apply ONLY in
+        // the non-armed modes; to re-select while armed, cancel first.
         when (_state.value.mode) {
             CommandMode.AwaitingPoint -> {
                 val sq = selected()
@@ -287,13 +284,18 @@ class SquadronCommandManager(
                 }
             }
 
+            CommandMode.Idle,
             CommandMode.SelectedIdle -> {
-                // Empty-space tap with a selection = deselect (squadron move is the explicit
-                // Reposition verb — deliberate break from Phase 1 tap-to-move).
-                deselect()
+                // Non-armed: tapping own squadron(s) (re)selects; repeated taps on the same
+                // overlapping set cycle through them. An empty-space tap with a selection deselects
+                // (squadron move is the explicit Reposition/Advance verb — deliberate break from the
+                // Phase 1 tap-to-move). Empty tap with no selection is a no-op.
+                if (playerCandidates.isNotEmpty()) {
+                    selectOrCycle(playerCandidates)
+                } else if (_state.value.mode == CommandMode.SelectedIdle) {
+                    deselect()
+                }
             }
-
-            CommandMode.Idle -> Unit // empty-space tap with no selection = no-op.
         }
     }
 

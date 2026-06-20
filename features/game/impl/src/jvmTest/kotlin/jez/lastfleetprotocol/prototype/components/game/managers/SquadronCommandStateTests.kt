@@ -149,6 +149,24 @@ class SquadronCommandStateTests {
     }
 
     @Test
+    fun awaitingPoint_tapLandingOnOwnSquadron_issuesTheOrder_doesNotReselect() {
+        // Regression: the generous selection radius means a destination tap can resolve to the
+        // squadron's own candidate. While awaiting a point, the MODE wins — the tap is the
+        // destination, not a (re)selection.
+        val sq = squadron("alpha", FakeSquadronMember("alpha#0", 0f, 0f))
+        val mgr = manager(listOf(sq))
+        mgr.selectSquadron("alpha")
+        mgr.armPositionalVerb(PositionalVerb.Reposition)
+
+        mgr.onPlotTap(offset(120f, 0f), playerCandidates = listOf("alpha"), enemyCandidates = emptyList())
+
+        val order = assertIs<SquadronOrder.Reposition>(sq.order)
+        assertEquals(120f, order.point.x.raw)
+        assertEquals("alpha", mgr.state.value.selectedSquadronId)
+        assertEquals(CommandMode.SelectedIdle, mgr.state.value.mode)
+    }
+
+    @Test
     fun cancel_fromAwaitingPoint_returnsToSelectedIdleWithoutIssuing() {
         val sq = squadron("alpha", FakeSquadronMember("alpha#0"))
         val mgr = manager(listOf(sq))
