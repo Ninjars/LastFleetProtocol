@@ -183,7 +183,9 @@ internal fun movementTargetFor(
             // TODO(U2): proper flank-from-gun-overlap.
             val px = -axis.second
             val py = axis.first
-            val sign = if (geometry.sideFor(ownAnchor) == OrbitDirection.Clockwise) 1f else -1f
+            // Flank to the OPPOSITE side from naive side-of-axis: a squadron flanks toward the enemy's
+            // far flank, not the side it's already on.
+            val sign = if (geometry.sideFor(ownAnchor) == OrbitDirection.Clockwise) -1f else 1f
             SceneOffset(
                 (center.x.raw + px * FleetCommand.FLANK_OFFSET_M * sign).sceneUnit,
                 (center.y.raw + py * FleetCommand.FLANK_OFFSET_M * sign).sceneUnit,
