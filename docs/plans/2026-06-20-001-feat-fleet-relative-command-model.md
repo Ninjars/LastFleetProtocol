@@ -1,7 +1,7 @@
 ---
 title: "feat: Fleet-relative command model — orders × combat states"
 type: feat
-status: active
+status: completed
 date: 2026-06-20
 origin: in-session design (issue-3 deep dive) + sketch PXL_20260620_213421972
 supersedes_decisions:
@@ -153,6 +153,11 @@ and re-target, not a rewrite.
 
 ## Scope boundaries
 
+- **Order-UI redesign deferred — revisit later (Phase 2 checkpoint follow-up, 2026-06-21).** The
+  current bottom command bar works but costs eyes-off-plot focus. A gaze-preserving, **squadron-anchored
+  radial order menu** (buttons radiating from the selected squadron) that **hides once an order is
+  issued** is the intended direction — its own focused UX pass, not bolted on here. The on-plot intent
+  lines (engaged target, movement order) read well and stay.
 - **Switch Flank deferred** (the defensive cross-to-own-opposite-side reposition) — revisit later.
 - **Focus-fire (R7):** Engaged targets the nearest enemy squadron automatically. Manual focus-fire
   designation is **deferred / pending the R7 keep-cut judgement** — not wired into the new bar now;

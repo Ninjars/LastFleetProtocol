@@ -456,6 +456,13 @@ behaviour is deferred to Phase 3 (no directional armour until then, so nothing t
 - **Checkpoint:** if the game feels like a screensaver (too autonomous) or an RTS (too needy),
   iterate on the agency line (C1) before deepening damage.
 - Answers: C1–C4 (resolved in the brainstorm; see §8); validates decision-cadence contract.
+- **Outcome (checkpoint 2026-06-21, `docs/playtest-notes/2026-06-17-command-phase2-checkpoint.md`):**
+  **INCONCLUSIVE on agency.** The command layer is sound — orders produce the intended behaviours and
+  read legibly — but agency can't be *proven* yet: **passive play (stationary focus-fire) is viable**,
+  so commanding isn't demonstrably the reason you win. The blocking confounds are **carried-forward /
+  future-scope**: survivability/balance (nothing punishes passivity) and ship-AI competence
+  (whole-fleet aggro on first contact, auto-targeting). Not a fail — the command design ships; its
+  *sufficiency* re-tests once Phase 3 damage/weapons give the fleet tools to punish static play.
 
 ### Phase 3 — Damage tells stories (impact model)
 

@@ -1,7 +1,7 @@
 ---
 title: "feat: The Admiral's Hand — Phase 2: Squadrons + Command"
 type: feat
-status: active
+status: completed
 date: 2026-06-17
 origin: docs/brainstorms/2026-06-16-command-phase2-requirements.md
 command_model_superseded_by: docs/plans/2026-06-20-001-feat-fleet-relative-command-model.md
@@ -929,7 +929,9 @@ the "dead-stop at awkward range" feel from the Phase 1 checkpoint is gone; both 
 
 ---
 
-- [ ] **Unit 10: Phase 2 playable scenario + checkpoint playtest doc**
+- [x] **Unit 10: Phase 2 playable scenario + checkpoint playtest doc** *(Complete — checkpoint played
+  2026-06-21; verdict **INCONCLUSIVE on agency** in `docs/playtest-notes/2026-06-17-command-phase2-checkpoint.md`,
+  folded into `docs/game_design.md` §9. Phase 2 closed.)*
 
 **Goal:** Author the hand-authored squadron skirmish that exercises the command loop end-to-end, and
 create the checkpoint playtest-notes document with the R19 cause-attribution structure.
