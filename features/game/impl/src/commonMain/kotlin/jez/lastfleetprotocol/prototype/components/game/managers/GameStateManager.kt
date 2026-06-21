@@ -176,47 +176,44 @@ internal object FleetCommand {
  *   swung in within that radius (unengaged), advance to the nearest enemy to make contact.
  * - Withdraw → own anchor pushed away from the nearest enemy squadron anchor.
  */
+/**
+ * The flank point for a squadron at [ownAnchor]: perpendicular to the inter-fleet axis, offset toward
+ * the enemy's FAR flank (opposite the squadron's current side) at the heavy-gun stand-off distance
+ * ([FleetGeometry.flankDistance]). `null` when the geometry is degenerate (no centre/axis).
+ */
+internal fun flankPoint(geometry: FleetGeometry, ownAnchor: SceneOffset?): SceneOffset? {
+    val center = geometry.enemyCenter ?: return null
+    val axis = geometry.axis() ?: return null
+    val flankDist = geometry.flankDistance()
+    val px = -axis.second
+    val py = axis.first
+    val sign = if (geometry.sideFor(ownAnchor) == OrbitDirection.Clockwise) -1f else 1f
+    return SceneOffset(
+        (center.x.raw + px * flankDist * sign).sceneUnit,
+        (center.y.raw + py * flankDist * sign).sceneUnit,
+    )
+}
+
 internal fun movementTargetFor(
     order: StandingOrder,
     ownAnchor: SceneOffset?,
     geometry: FleetGeometry,
     nearestEnemyAnchor: SceneOffset?,
+    flankReached: Boolean = false,
 ): SceneOffset? = when (order) {
     StandingOrder.Ready, StandingOrder.Hold -> null
 
     StandingOrder.Assault -> geometry.enemyCenter
 
-    StandingOrder.AttackFlank -> {
-        val center = geometry.enemyCenter
-        val axis = geometry.axis()
-        if (center == null || axis == null) {
-            nearestEnemyAnchor ?: center
+    StandingOrder.AttackFlank ->
+        // Swing wide to the flank point first; only after reaching it (latched [flankReached]) advance
+        // to contact — so the flank is a genuine wide sweep, not a beeline that triggers the moment the
+        // squadron spawns near the stand-off radius.
+        if (flankReached) {
+            nearestEnemyAnchor ?: geometry.enemyCenter
         } else {
-            val flankDist = geometry.flankDistance()
-            // Once the squadron has swung in to within the flank stand-off radius of the enemy centre
-            // (and isn't yet engaged — Engaged squadrons never reach here), advance to contact instead
-            // of stalling at the flank point. The switch is monotonic — closing only decreases
-            // distance-to-centre — so it never snaps back to the flank point (no oscillation).
-            val ownDistToCenter = ownAnchor?.let {
-                val dx = it.x.raw - center.x.raw
-                val dy = it.y.raw - center.y.raw
-                kotlin.math.sqrt(dx * dx + dy * dy)
-            }
-            if (ownDistToCenter != null && ownDistToCenter <= flankDist) {
-                nearestEnemyAnchor ?: center
-            } else {
-                // Flank point: perpendicular to the axis, offset toward the enemy's FAR flank (opposite
-                // the squadron's current side), at the heavy-gun stand-off distance (U2).
-                val px = -axis.second
-                val py = axis.first
-                val sign = if (geometry.sideFor(ownAnchor) == OrbitDirection.Clockwise) -1f else 1f
-                SceneOffset(
-                    (center.x.raw + px * flankDist * sign).sceneUnit,
-                    (center.y.raw + py * flankDist * sign).sceneUnit,
-                )
-            }
+            flankPoint(geometry, ownAnchor) ?: nearestEnemyAnchor ?: geometry.enemyCenter
         }
-    }
 
     StandingOrder.Withdraw -> {
         if (ownAnchor == null || nearestEnemyAnchor == null) {
@@ -304,7 +301,19 @@ internal fun applySquadronTick(
         moveTarget = null // BasicAI orbits; no cluster moveTo.
     } else {
         val nearestEnemyAnchor = nearestEnemyAnchor(anchor, opposingBindings)
-        moveTarget = movementTargetFor(squadron.order, anchor, geometry, nearestEnemyAnchor)
+        // Attack-Flank: latch "reached the flank" once the cluster arrives at the flank point, so it
+        // then advances to contact instead of holding the stand-off (latched ⇒ no snap-back oscillation).
+        if (squadron.order == StandingOrder.AttackFlank && !squadron.flankReached && anchor != null) {
+            val fp = flankPoint(geometry, anchor)
+            if (fp != null) {
+                val dx = anchor.x.raw - fp.x.raw
+                val dy = anchor.y.raw - fp.y.raw
+                if (dx * dx + dy * dy <= Squadron.ARRIVAL_RADIUS_M * Squadron.ARRIVAL_RADIUS_M) {
+                    squadron.markFlankReached()
+                }
+            }
+        }
+        moveTarget = movementTargetFor(squadron.order, anchor, geometry, nearestEnemyAnchor, squadron.flankReached)
         filter = TargetFilter.All
         command = if (moveTarget != null) SquadronCommand.Repositioning else SquadronCommand.HoldAndFire
     }

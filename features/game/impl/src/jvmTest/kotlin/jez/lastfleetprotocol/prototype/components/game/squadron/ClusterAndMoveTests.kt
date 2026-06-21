@@ -162,20 +162,20 @@ class ClusterAndMoveTests {
     }
 
     @Test
-    fun attackFlank_offsetsLaterallyAtStandoff_thenAdvancesOnceWithinIt() {
+    fun attackFlank_swingsToFlankPoint_thenAdvancesOnceFlankReached() {
         // Enemy centre at (5000,0); axis = +x ⇒ the flank offset is purely lateral (±y).
         val g = FleetGeometry(point(0f, 0f), point(5000f, 0f), enemyHeavyGunRangeM = 2000f)
         val nearestEnemy = point(4800f, 0f)
+        val anchor = point(0f, 500f)
 
-        // Far from the enemy centre ⇒ steer to the flank point: x stays at the centre, |y| = stand-off.
-        val far = point(0f, 500f) // dist to centre ≈ 5025 > flankDistance (2600)
-        val flankTarget = movementTargetFor(StandingOrder.AttackFlank, far, g, nearestEnemy)!!
+        // Not yet reached the flank ⇒ steer to the flank point: x stays at centre, |y| = stand-off.
+        val flankTarget = movementTargetFor(StandingOrder.AttackFlank, anchor, g, nearestEnemy, flankReached = false)!!
         assertEquals(5000f, flankTarget.x.raw, 1f, "flank point is purely lateral (centre x)")
         assertEquals(g.flankDistance(), kotlin.math.abs(flankTarget.y.raw), 1f, "lateral offset = heavy-gun stand-off")
 
-        // Within the stand-off radius ⇒ advance to the nearest enemy (no stalling at the flank point).
-        val close = point(4000f, 0f) // dist to centre = 1000 < 2600
-        val advance = movementTargetFor(StandingOrder.AttackFlank, close, g, nearestEnemy)!!
+        // Once the flank is reached (latched) ⇒ advance to the nearest enemy — not before, so the flank
+        // is a genuine wide sweep rather than a beeline that triggers near the spawn stand-off radius.
+        val advance = movementTargetFor(StandingOrder.AttackFlank, anchor, g, nearestEnemy, flankReached = true)!!
         assertEquals(nearestEnemy.x.raw, advance.x.raw, 0.001f)
         assertEquals(nearestEnemy.y.raw, advance.y.raw, 0.001f)
     }

@@ -98,6 +98,16 @@ class Squadron(
     /** True iff the squadron is currently locked onto an enemy squadron. */
     val isEngaged: Boolean get() = combatState is CombatState.Engaged
 
+    /**
+     * Attack-Flank phase latch: false while still swinging out to the flank point, set once the
+     * squadron has reached it. After that the squadron advances to contact instead of holding the
+     * flank stand-off (avoids stalling). Latched (not re-evaluated each tick) so advancing in toward
+     * the enemy doesn't snap the target back to the flank point — no oscillation. Reset by [issue]
+     * (a new order restarts the flank).
+     */
+    var flankReached: Boolean = false
+        private set
+
     // ---- Membership-derived geometry (Active members only) -------------------
 
     /**
@@ -169,6 +179,12 @@ class Squadron(
         if (isEliminated()) return
         order = newOrder
         combatState = CombatState.Unengaged
+        flankReached = false
+    }
+
+    /** Mark that an Attack-Flank squadron has reached its flank point (latches advance-to-contact). */
+    fun markFlankReached() {
+        if (!isEliminated()) flankReached = true
     }
 
     /**
