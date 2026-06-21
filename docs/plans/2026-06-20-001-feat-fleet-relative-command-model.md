@@ -121,7 +121,7 @@ and re-target, not a rewrite.
   and consuming the latched orbit direction. Tests: contact locks & flips; lock survives target leaving
   range; Hold in range stays Unengaged+firing; target-squadron death → Unengaged + order resumes &
   re-locks on next contact; new order breaks the lock; orbit direction honoured.
-- [ ] **U4 — Orbit direction in the engagement movement.** Extend the committed orbit (`BasicAI`
+- [x] **U4 — Orbit direction in the engagement movement.** *(Done — CW/CCW applied to the Orbit perpendicular offset; posture range + Orbit/Chase already applied. Note: if a flanking squadron visually sweeps the wrong way, the CW↔CCW perpendicular mapping is a one-line flip.)* Extend the committed orbit (`BasicAI`
   `calculateEngagementPosition`) to orbit CW/CCW per the latched direction; Chase unchanged. Preserve
   the characterization invariant for the default/equivalent case where feasible. Tests: CW vs CCW
   orbit geometry.
