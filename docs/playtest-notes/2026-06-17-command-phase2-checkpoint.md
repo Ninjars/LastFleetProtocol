@@ -27,12 +27,12 @@ entry when no custom scenario is selected); `restartScene` replays it.
 
 Per side — **4 class-coherent squadrons (R2), 9 ships:**
 
-| Squadron   | Class           | Count | Role label     |
-|------------|-----------------|-------|----------------|
-| `strike`   | light gunship   | 3     | strike wing    |
-| `escort`   | light gunship   | 3     | escort wing    |
-| `line`     | medium frigate  | 2     | frigate line   |
-| `flagship` | heavy cruiser   | 1     | flagship       |
+| Squadron   | Class          | Count | Role label   |
+|------------|----------------|-------|--------------|
+| `strike`   | light gunship  | 3     | strike wing  |
+| `escort`   | light gunship  | 3     | escort wing  |
+| `line`     | medium frigate | 2     | frigate line |
+| `flagship` | heavy cruiser  | 1     | flagship     |
 
 - **Player side:** commandable (player input; squadrons selectable via the command bar / plot taps).
 - **Enemy side:** RandomAdmiral (aggression-weighted by default).
@@ -53,11 +53,10 @@ Per side — **4 class-coherent squadrons (R2), 9 ships:**
 All in `Phase2AblationConfig` (`features/game/impl/.../managers/Phase2AblationConfig.kt`). Flip ONE
 between runs; default all to baseline. (Reset before committing — dev-time toggles, not shipped config.)
 
-| Lever | Const | Baseline | Varied value | Isolates |
-|-------|-------|----------|--------------|----------|
-| (a) Coarse durability scalar | `DURABILITY_HP_SCALAR` | `1.0f` | e.g. `2.0f` / `3.0f` | survivability/balance + timing-window |
-| (b) RandomAdmiral mode | `ADMIRAL_MODE` | `AGGRESSION_WEIGHTED` | `PURE_RANDOM` | opponent legibility |
-| (c) Focus-fire hard-disable | `DISABLE_FOCUS_FIRE` | `false` | `true` | R7 competing-agency (keep/cut baseline) |
+| Lever                        | Const                  | Baseline              | Varied value         | Isolates                                |
+|------------------------------|------------------------|-----------------------|----------------------|-----------------------------------------|
+| (a) Coarse durability scalar | `DURABILITY_HP_SCALAR` | `1.0f`                | e.g. `2.0f` / `3.0f` | survivability/balance + timing-window   |
+| (b) RandomAdmiral mode       | `ADMIRAL_MODE`         | `AGGRESSION_WEIGHTED` | `PURE_RANDOM`        | opponent legibility                     |
 
 **Run-set rule (keeps this a feel-gate, not a factorial study):** **baseline + one varied dimension
 at a time, expanded reactively only when baseline is ambiguous.** A genuinely-infeasible lever →
@@ -71,7 +70,7 @@ blocks a pass, not just a weak result).
 ▢ Record at least **ONE observed moment where *when* the player committed changed the outcome** —
 e.g. an early commit that overextended, or a late commit that caught a squadron in disarray:
 
-- ▢ _Moment 1 (what happened, why timing was the cause):_ _TODO_
+- ▢ _Moment 1 (what happened, why timing was the cause):_ sending gunships to the flank
 - ▢ _Moment 2 (optional):_ _TODO_
 
 **Escape-hatch prompt:** if no such timing-driven moment can be produced **even with the durability
@@ -94,13 +93,13 @@ situation demanded it vs orders triggered by the idle completion-pulse cue): _TO
 Attribute any non-clean-pass to the right layer (built separable precisely so the failure mode is
 attributable). Mark which are **carried forward from Phase 1** vs **introduced by Phase 2**.
 
-| Confound | Carried-fwd? | Observation | Attribution |
-|----------|--------------|-------------|-------------|
-| Command-vocabulary / agency *(the thing under test)* | introduced (P2) | ▢ | ▢ |
-| Ship-AI competence (orders "look dumb"?) | P1 + P2 | ▢ | ▢ |
-| Opponent illegibility (RandomAdmiral noise?) | introduced (P2) | ▢ | ▢ |
-| Survivability / balance (coarse-TTK escape hatch, reactive-only) | **carried fwd (P1)** | ▢ | ▢ |
-| Presentation (radar/command surface legibility) | P1 + P2 | ▢ | ▢ |
+| Confound                                                         | Carried-fwd?         | Observation | Attribution |
+|------------------------------------------------------------------|----------------------|-------------|-------------|
+| Command-vocabulary / agency *(the thing under test)*             | introduced (P2)      | ▢           | ▢           |
+| Ship-AI competence (orders "look dumb"?)                         | P1 + P2              | ▢           | ▢           |
+| Opponent illegibility (RandomAdmiral noise?)                     | introduced (P2)      | ▢           | ▢           |
+| Survivability / balance (coarse-TTK escape hatch, reactive-only) | **carried fwd (P1)** | ▢           | ▢           |
+| Presentation (radar/command surface legibility)                  | P1 + P2              | ▢           | ▢           |
 
 _Note: survivability/tempo are **pre-existing Phase-1 confounds**, not introduced by Phase 2._
 
@@ -113,6 +112,7 @@ is inflated. ▢ _Read:_ _TODO_
 
 **(ii) Tempo vs autonomy** — pre-defined in-session signal (decide BEFORE play how you'll tell these
 apart so a low cadence isn't mis-attributed to the command design):
+
 - _"Real-time too fast → needs tactical-pause (T4)"_ signal: ▢ _(pre-define, e.g. "I knew the read
   but couldn't issue it in time / squadrons died before I could act")_ — _TODO_
 - _"Too autonomous → screensaver"_ signal: ▢ _(pre-define, e.g. "battle resolves fine whether or not
@@ -129,12 +129,12 @@ problem: a lighter, gaze-preserving plot-anchored surface — deferred, not buil
 
 Baseline first, then one varied dimension at a time (reactive expansion only).
 
-| # | Lever varied | Setting | What changed vs baseline | Confound conclusion |
-|---|--------------|---------|--------------------------|---------------------|
-| 0 | _baseline_   | all default | — | — |
-| ▢ | durability (a) | _TODO_ | ▢ | ▢ |
-| ▢ | admiral mode (b) | _TODO_ | ▢ | ▢ |
-| ▢ | focus-fire off (c) | _TODO_ | ▢ | ▢ |
+| # | Lever varied       | Setting     | What changed vs baseline | Confound conclusion |
+|---|--------------------|-------------|--------------------------|---------------------|
+| 0 | _baseline_         | all default | —                        | —                   |
+| ▢ | durability (a)     | _TODO_      | ▢                        | ▢                   |
+| ▢ | admiral mode (b)   | _TODO_      | ▢                        | ▢                   |
+| ▢ | focus-fire off (c) | _TODO_      | ▢                        | ▢                   |
 
 **Rule reminder:** an infeasible lever → INCONCLUSIVE for that confound (not a PASS).
 
@@ -151,7 +151,7 @@ Baseline first, then one varied dimension at a time (reactive expansion only).
 
 ## 9. VERDICT
 
-▢ **☐ PROCEED  ☐ INCONCLUSIVE  ☐ ITERATE  ☐ FAIL-AND-REFRAME**
+▢ **☐ PROCEED ☐ INCONCLUSIVE ☐ ITERATE ☐ FAIL-AND-REFRAME**
 
 - ▢ _Summary (1–3 lines tying the primary gate + cadence + attribution together):_ _TODO_
 - ▢ _If INCONCLUSIVE: which confound(s) blocked the read and which lever was infeasible:_ _TODO_
@@ -165,4 +165,4 @@ validation path), and mark Unit 10 `[x]` + close Phase 2 in the plan._
 - [ ] Mark Unit 10 `[x]` in the plan and close Phase 2
 - [ ] Reset `Phase2AblationConfig` to baseline defaults (if any lever left flipped)
 - [ ] Consider a `docs/solutions/` compounding note if the control-inversion / command-driving
-      surfaced a reusable Kubriko pattern
+  surfaced a reusable Kubriko pattern

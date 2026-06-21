@@ -8,7 +8,7 @@ import jez.lastfleetprotocol.prototype.components.game.squadron.RandomAdmiral
  * (`docs/playtest-notes/2026-06-17-command-phase2-checkpoint.md`).
  *
  * The v1 lesson is that a single hand-authored playtest cannot separate the five R19 confounds by
- * introspection. These three cheap toggles let the player attribute cause instead of narrating it.
+ * introspection. These two cheap toggles let the player attribute cause instead of narrating it.
  * They are intentionally tiny consts — NOT a configuration framework. The discipline that keeps this
  * a feel-gate (not a factorial study) lives in the doc's run-log rule: **baseline + one varied
  * dimension at a time, expanded reactively only when baseline is ambiguous.**
@@ -55,17 +55,4 @@ object Phase2AblationConfig {
      */
     val ADMIRAL_MODE: RandomAdmiral.Mode = RandomAdmiral.Mode.AGGRESSION_WEIGHTED
 
-    /**
-     * **(c) Focus-fire hard-disable — the R7 keep/cut baseline lever.** When `true`, the
-     * focus-fire designation path is a no-op (`GameStateManager.toggleFocusFire` does nothing), so a
-     * baseline run can observe the agency read *without* R7's competing-agency confound.
-     *
-     * Mostly a convenience: focus-fire is player-driven, so the behavioural baseline is simply "don't
-     * use it." The hard flag exists so the player can't accidentally lean on it mid-run and so the
-     * baseline is unambiguous. **Judge R7 keep/cut only AFTER the focus-fire-off baseline** (per the
-     * Unit 10 / R19 ordering): does focus-fire add a read the autonomous targeting did not?
-     *
-     * Baseline = `false` (focus-fire available; the player simply chooses whether to use it).
-     */
-    const val DISABLE_FOCUS_FIRE: Boolean = false
 }
