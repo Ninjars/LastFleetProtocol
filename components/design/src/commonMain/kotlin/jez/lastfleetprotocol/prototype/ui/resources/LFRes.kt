@@ -141,6 +141,10 @@ import lastfleetprotocol.components.design.generated.resources.command_posture_e
 import lastfleetprotocol.components.design.generated.resources.command_posture_close
 import lastfleetprotocol.components.design.generated.resources.command_posture_movement_label
 import lastfleetprotocol.components.design.generated.resources.command_posture_range_label
+import lastfleetprotocol.components.design.generated.resources.command_flank_label
+import lastfleetprotocol.components.design.generated.resources.command_flank_auto
+import lastfleetprotocol.components.design.generated.resources.command_flank_cw
+import lastfleetprotocol.components.design.generated.resources.command_flank_ccw
 import lastfleetprotocol.components.design.generated.resources.command_combat_unengaged
 import lastfleetprotocol.components.design.generated.resources.command_combat_engaged
 import lastfleetprotocol.components.design.generated.resources.command_identity_format
@@ -327,6 +331,10 @@ object LFRes {
         val command_posture_close: StringResource = Res.string.command_posture_close
         val command_posture_movement_label: StringResource = Res.string.command_posture_movement_label
         val command_posture_range_label: StringResource = Res.string.command_posture_range_label
+        val command_flank_label: StringResource = Res.string.command_flank_label
+        val command_flank_auto: StringResource = Res.string.command_flank_auto
+        val command_flank_cw: StringResource = Res.string.command_flank_cw
+        val command_flank_ccw: StringResource = Res.string.command_flank_ccw
         val command_combat_unengaged: StringResource = Res.string.command_combat_unengaged
         val command_combat_engaged: StringResource = Res.string.command_combat_engaged
         val command_identity_format: StringResource = Res.string.command_identity_format

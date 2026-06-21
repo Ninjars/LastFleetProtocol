@@ -22,6 +22,7 @@ import jez.lastfleetprotocol.prototype.components.game.managers.PostureAxis
 import jez.lastfleetprotocol.prototype.components.game.squadron.CombatState
 import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementRange
 import jez.lastfleetprotocol.prototype.components.game.squadron.MovementBehaviour
+import jez.lastfleetprotocol.prototype.components.game.squadron.OrbitDirection
 import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
 import jez.lastfleetprotocol.prototype.ui.resources.LFRes
 import org.jetbrains.compose.resources.stringResource
@@ -112,8 +113,28 @@ fun SquadronCommandBar(
                 dim = !engaged,
                 onToggle = { onIntent(GameIntent.TogglePosture(PostureAxis.Range)) },
             )
+            // Flank-side preference — Auto (side-of-axis) / CW / CCW. Lets the player steer a
+            // centrally-located squadron to a chosen flank so it doesn't split from its squadmates;
+            // the plot's flank intent-vector shows where it resolves. Cycles on tap.
+            FilledTonalButton(onClick = { onIntent(GameIntent.CycleFlankPreference) }) {
+                Text(
+                    text = stringResource(
+                        LFRes.String.command_posture_toggle_format,
+                        stringResource(LFRes.String.command_flank_label),
+                        flankLabel(record.flankOverride),
+                    ),
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun flankLabel(side: OrbitDirection?): String = when (side) {
+    null -> stringResource(LFRes.String.command_flank_auto)
+    OrbitDirection.Clockwise -> stringResource(LFRes.String.command_flank_cw)
+    OrbitDirection.CounterClockwise -> stringResource(LFRes.String.command_flank_ccw)
 }
 
 @Composable

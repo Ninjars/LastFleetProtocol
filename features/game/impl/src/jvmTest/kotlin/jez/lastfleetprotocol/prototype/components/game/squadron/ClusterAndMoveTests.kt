@@ -197,6 +197,28 @@ class ClusterAndMoveTests {
         assertEquals(nearestEnemy.y.raw, advance.y.raw, 0.001f)
     }
 
+    @Test
+    fun flankSide_choosesOppositeFlanks_forCwVsCcw() {
+        // Enemy centre (5000,0); axis +x ⇒ flank offset is lateral (±y). CW and CCW pick opposite sides.
+        val g = FleetGeometry(
+            point(0f, 0f),
+            point(5000f, 0f),
+            enemyUnits = listOf(FlankUnit(point(5000f, 0f), rangeM = 2000f, weight = 1f)),
+        )
+        val anchor = point(0f, 0f)
+        val cw = movementTargetFor(
+            StandingOrder.AttackFlank, anchor, g, nearestEnemyAnchor = null,
+            flankReached = false, flankSide = OrbitDirection.Clockwise,
+        )!!
+        val ccw = movementTargetFor(
+            StandingOrder.AttackFlank, anchor, g, nearestEnemyAnchor = null,
+            flankReached = false, flankSide = OrbitDirection.CounterClockwise,
+        )!!
+        assertEquals(5000f, cw.x.raw, 1f)
+        assertEquals(5000f, ccw.x.raw, 1f)
+        assertTrue(cw.y.raw * ccw.y.raw < 0f, "CW and CCW flank to opposite sides of the axis")
+    }
+
     /** A ship with REAL thrust so it can actually translate when driven over frames. */
     private fun thrustShip(
         position: SceneOffset = SceneOffset.Zero,

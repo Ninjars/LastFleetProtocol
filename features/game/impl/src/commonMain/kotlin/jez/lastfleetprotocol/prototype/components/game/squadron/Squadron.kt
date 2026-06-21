@@ -53,6 +53,8 @@ data class SquadronStateRecord(
     val posture: EngagementPosture,
     val survivingMemberCount: Int,
     val eliminated: Boolean,
+    /** Player flank-side override, or `null` for Auto (side-of-axis). Drives the command-bar toggle. */
+    val flankOverride: OrbitDirection? = null,
 )
 
 /**
@@ -107,6 +109,21 @@ class Squadron(
      */
     var flankReached: Boolean = false
         private set
+
+    /**
+     * Player override for which flank this squadron attacks / which way it orbits. `null` = **Auto**
+     * (use the side-of-axis the squadron is currently on — the default); otherwise the explicit side.
+     * Persists until changed (a standing preference), letting the player send a centrally-located
+     * squadron to a *chosen* flank so cruiser + frigates don't split to opposite sides. The resolved
+     * side (override ?: auto) feeds both the flank target and the engaged orbit direction.
+     */
+    var flankOverride: OrbitDirection? = null
+        private set
+
+    /** Set/clear the flank-side override (see [flankOverride]). `null` restores Auto. No-op if eliminated. */
+    fun setFlankOverride(side: OrbitDirection?) {
+        if (!isEliminated()) flankOverride = side
+    }
 
     // ---- Membership-derived geometry (Active members only) -------------------
 
@@ -233,6 +250,7 @@ class Squadron(
             posture = posture,
             survivingMemberCount = surviving,
             eliminated = surviving == 0,
+            flankOverride = flankOverride,
         )
     }
 

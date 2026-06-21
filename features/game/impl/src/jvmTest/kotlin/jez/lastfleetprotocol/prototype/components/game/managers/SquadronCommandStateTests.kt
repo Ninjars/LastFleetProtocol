@@ -73,6 +73,21 @@ class SquadronCommandStateTests {
     }
 
     @Test
+    fun cycleFlankPreference_cyclesAutoClockwiseCounterClockwise() {
+        val sq = squadron("alpha", FakeSquadronMember("alpha#0"))
+        val mgr = manager(listOf(sq))
+        mgr.selectSquadron("alpha")
+        assertNull(sq.flankOverride, "default is Auto (null)")
+
+        mgr.cycleFlankPreference()
+        assertEquals(OrbitDirection.Clockwise, sq.flankOverride)
+        mgr.cycleFlankPreference()
+        assertEquals(OrbitDirection.CounterClockwise, sq.flankOverride)
+        mgr.cycleFlankPreference()
+        assertNull(sq.flankOverride, "cycles back to Auto")
+    }
+
+    @Test
     fun postureToggle_whileSelected_changesPostureNotOrder() {
         val sq = squadron("alpha", FakeSquadronMember("alpha#0"))
         val mgr = manager(listOf(sq))

@@ -3,6 +3,7 @@ package jez.lastfleetprotocol.prototype.components.game.managers
 import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementRange
 import jez.lastfleetprotocol.prototype.components.game.squadron.MovementBehaviour
+import jez.lastfleetprotocol.prototype.components.game.squadron.OrbitDirection
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
 import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronStateRecord
 import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
@@ -141,6 +142,23 @@ class SquadronCommandManager(
             )
         }
         sq.setPosture(next)
+        refresh(_state.value.mode)
+    }
+
+    /**
+     * Cycle the selected squadron's flank-side preference: **Auto** (side-of-axis) → **Clockwise** →
+     * **Counter-clockwise** → Auto. Lets the player steer a centrally-located squadron to a chosen
+     * flank (so cruiser + frigates don't split). Immediate; persists until changed. No-op with no
+     * selection.
+     */
+    fun cycleFlankPreference() {
+        val sq = selected() ?: return
+        val next = when (sq.flankOverride) {
+            null -> OrbitDirection.Clockwise
+            OrbitDirection.Clockwise -> OrbitDirection.CounterClockwise
+            OrbitDirection.CounterClockwise -> null
+        }
+        sq.setFlankOverride(next)
         refresh(_state.value.mode)
     }
 

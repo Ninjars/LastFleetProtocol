@@ -53,10 +53,10 @@ Per side — **4 class-coherent squadrons (R2), 9 ships:**
 All in `Phase2AblationConfig` (`features/game/impl/.../managers/Phase2AblationConfig.kt`). Flip ONE
 between runs; default all to baseline. (Reset before committing — dev-time toggles, not shipped config.)
 
-| Lever                        | Const                  | Baseline              | Varied value         | Isolates                                |
-|------------------------------|------------------------|-----------------------|----------------------|-----------------------------------------|
-| (a) Coarse durability scalar | `DURABILITY_HP_SCALAR` | `1.0f`                | e.g. `2.0f` / `3.0f` | survivability/balance + timing-window   |
-| (b) RandomAdmiral mode       | `ADMIRAL_MODE`         | `AGGRESSION_WEIGHTED` | `PURE_RANDOM`        | opponent legibility                     |
+| Lever                        | Const                  | Baseline              | Varied value         | Isolates                              |
+|------------------------------|------------------------|-----------------------|----------------------|---------------------------------------|
+| (a) Coarse durability scalar | `DURABILITY_HP_SCALAR` | `1.0f`                | e.g. `2.0f` / `3.0f` | survivability/balance + timing-window |
+| (b) RandomAdmiral mode       | `ADMIRAL_MODE`         | `AGGRESSION_WEIGHTED` | `PURE_RANDOM`        | opponent legibility                   |
 
 **Run-set rule (keeps this a feel-gate, not a factorial study):** **baseline + one varied dimension
 at a time, expanded reactively only when baseline is ambiguous.** A genuinely-infeasible lever →
@@ -70,12 +70,16 @@ blocks a pass, not just a weak result).
 ▢ Record at least **ONE observed moment where *when* the player committed changed the outcome** —
 e.g. an early commit that overextended, or a late commit that caught a squadron in disarray:
 
-- ▢ _Moment 1 (what happened, why timing was the cause):_ sending gunships to the flank
-- ▢ _Moment 2 (optional):_ _TODO_
+- ▢ _Moment 1:_ commonly the entire fleet ended up aggroing on the first enemy gunship squadron, putting them at a disadvantage to the enemy
+  who would be able to engage the capital ships directly. I think at this point control over the outcome is limited by ship interactions and
+  automatic targeting improvements that are required for more intelligent engagements. These changes are beyond the scope of this unit.
 
 **Escape-hatch prompt:** if no such timing-driven moment can be produced **even with the durability
 lever (a) widening the timing window**, treat the **survivability confound as CONFIRMED** → verdict
-**INCONCLUSIVE on agency** (do not conclude the command design passed). ▢ _Outcome:_ _TODO_
+**INCONCLUSIVE on agency** (do not conclude the command design passed). ▢ _Outcome:_ sending gunships to the flank feels natural, but the
+inconsistency with which the central ships pick their flank can be frustrating. Perhaps, down the line, when constructing the fleet ships
+can be assigned a preferred flank that they will go to when they are close to the fleet axis, rather than it being a hard boolean based on
+current positioning.
 
 ## 4. Secondary signal — decision cadence
 
@@ -86,7 +90,10 @@ Target **8–15 decisions / 5 min**.
 | ▢   |        |              |                   |                                |         |
 
 ▢ **Distinguish battle-driven orders from prompt-driven orders** (orders you issued because the
-situation demanded it vs orders triggered by the idle completion-pulse cue): _TODO_
+situation demanded it vs orders triggered by the idle completion-pulse cue): Most of the time the initial flank/attack order is all that's
+required as there's not enough sophistication in the game to reward more than that. This is fine for now, but we do need to ensure that you
+don't get a better outcome by issuing an order than just sitting stationary at the start and waiting for enemy squadrons to approach one by
+one.
 
 ## 5. Cause attribution — the five R19 confounds
 
@@ -114,49 +121,46 @@ is inflated. ▢ _Read:_ _TODO_
 apart so a low cadence isn't mis-attributed to the command design):
 
 - _"Real-time too fast → needs tactical-pause (T4)"_ signal: ▢ _(pre-define, e.g. "I knew the read
-  but couldn't issue it in time / squadrons died before I could act")_ — _TODO_
-- _"Too autonomous → screensaver"_ signal: ▢ _(pre-define, e.g. "battle resolves fine whether or not
-  I issue orders; nothing I do changes the outcome")_ — _TODO_
-- ▢ _Which (if either) was observed:_ _TODO_
+  but couldn't issue it in time / squadrons died before I could act")_ — this is not a concern. Currently the time to kill is too long/too
+  many weapons are ineffective so there is plenty of time to command squadrons even under fire.
+- _"Too autonomous → screensaver"_ signal: x _(pre-define, e.g. "battle resolves fine whether or not
+  I issue orders; nothing I do changes the outcome")_ —
+- x _Which (if either) was observed:_ unfortunately given the current ship balance and interactions, leaving fleet
+  stationary to focus-fire down enemy squadrons as they approach is a viable strategy. This is something to improve on as we make the ship
+  models more sophisticated, introduce more weapons, and expand the "tools" available to the fleets to punish such static behaviour.
 
 **(iii) Command-surface attention cost** — the bottom command bar's eyes-off-plot / look-down-then-
 back loop per order. Watch (and ideally instrument) **time-to-issue**: a weak agency read traceable
 to the *surface* must not be blamed on the command *design*. (Staged fallback if the bar is the
 problem: a lighter, gaze-preserving plot-anchored surface — deferred, not built now.)
-▢ _Read / time-to-issue notes:_ _TODO_
+▢ _Read / time-to-issue notes:_ there is a lot of space for improvement on the command ui. Order buttons that radiate out of the squadron
+when selected rather than living in a big pane at the bottom immediately occurs to me, keeping focus in the right place. Hiding the order ui
+once an order is given, rather than leaving it obscuring the screen. The intention lines (engaged squadron, movement order) are good for
+understanding what the squadrons are doing.
 
 ## 7. Ablation run log
 
 Baseline first, then one varied dimension at a time (reactive expansion only).
 
-| # | Lever varied       | Setting     | What changed vs baseline | Confound conclusion |
-|---|--------------------|-------------|--------------------------|---------------------|
-| 0 | _baseline_         | all default | —                        | —                   |
-| ▢ | durability (a)     | _TODO_      | ▢                        | ▢                   |
-| ▢ | admiral mode (b)   | _TODO_      | ▢                        | ▢                   |
-| ▢ | focus-fire off (c) | _TODO_      | ▢                        | ▢                   |
+| # | Lever varied     | Setting     | What changed vs baseline | Confound conclusion |
+|---|------------------|-------------|--------------------------|---------------------|
+| 0 | _baseline_       | all default | —                        | —                   |
+| ▢ | durability (a)   | _TODO_      | ▢                        | ▢                   |
+| ▢ | admiral mode (b) | _TODO_      | ▢                        | ▢                   |
 
 **Rule reminder:** an infeasible lever → INCONCLUSIVE for that confound (not a PASS).
 
-## 8. R7 focus-fire — keep / cut verdict
+Ended up not experimenting with either of these; durability is already too high really, so will return to this sort of analysis as we work
+on the damage model in the future.
 
-> Judge **only AFTER** the focus-fire-off baseline run (lever c).
-
-- **Falsifiable bar:** does focus-fire **measurably redirect target priority in a way autonomous
-  nearest-target selection would not**, *and* does that redirection produce a read the player values
-  (not just a duplicate of what the ships already do)?
-- ▢ _Focus-fire-off baseline observation:_ _TODO_
-- ▢ _With focus-fire on — added value?:_ _TODO_
-- ▢ **Verdict: ☐ KEEP ☐ CUT** — _rationale:_ _TODO_
-
-## 9. VERDICT
+## 8. VERDICT
 
 ▢ **☐ PROCEED ☐ INCONCLUSIVE ☐ ITERATE ☐ FAIL-AND-REFRAME**
 
 - ▢ _Summary (1–3 lines tying the primary gate + cadence + attribution together):_ _TODO_
 - ▢ _If INCONCLUSIVE: which confound(s) blocked the read and which lever was infeasible:_ _TODO_
 
-## 10. Design-doc fold-back (per game_design.md §10 maintenance rule)
+## 9. Design-doc fold-back (per game_design.md §10 maintenance rule)
 
 ▢ _TODO — after the verdict, fold the outcome back into `docs/game_design.md` (§8 C1–C4 / §9
 validation path), and mark Unit 10 `[x]` + close Phase 2 in the plan._

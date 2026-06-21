@@ -45,6 +45,9 @@ sealed interface GameIntent {
 
     /** Toggle a posture axis (Movement Orbit↔Chase / Range Effective↔Close) on the selection. */
     data class TogglePosture(val axis: PostureAxis) : GameIntent
+
+    /** Cycle the selection's flank-side preference: Auto → Clockwise → Counter-clockwise → Auto. */
+    data object CycleFlankPreference : GameIntent
 }
 
 data class GameState(
@@ -178,6 +181,7 @@ class GameVM(
             is GameIntent.SelectSquadron -> gameStateManager.selectSquadron(intent.squadronId)
             is GameIntent.IssueOrder -> gameStateManager.issueOrder(intent.order)
             is GameIntent.TogglePosture -> gameStateManager.togglePosture(intent.axis)
+            GameIntent.CycleFlankPreference -> gameStateManager.cycleFlankPreference()
         }
     }
 

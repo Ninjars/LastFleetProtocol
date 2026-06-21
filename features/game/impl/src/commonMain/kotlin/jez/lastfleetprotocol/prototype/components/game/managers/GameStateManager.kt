@@ -217,12 +217,13 @@ internal object FleetCommand {
  * the enemy's FAR flank (opposite the squadron's current side) at the heavy-gun stand-off distance
  * ([FleetGeometry.flankDistance]). `null` when the geometry is degenerate (no centre/axis).
  */
-internal fun flankPoint(geometry: FleetGeometry, ownAnchor: SceneOffset?): SceneOffset? {
+internal fun flankPoint(geometry: FleetGeometry, ownAnchor: SceneOffset?, side: OrbitDirection): SceneOffset? {
     val center = geometry.enemyCenter ?: return null
     val axis = geometry.axis() ?: return null
-    // Flank direction: perpendicular to the axis, toward the enemy's FAR flank (opposite the
-    // squadron's current side). Unit vector → feeds the position-aware flank-distance weighting.
-    val sign = if (geometry.sideFor(ownAnchor) == OrbitDirection.Clockwise) -1f else 1f
+    // Flank direction: perpendicular to the axis, toward the enemy's FAR flank (opposite the squadron's
+    // [side] — its auto side-of-axis, or the player's override). Unit vector → feeds the
+    // position-aware flank-distance weighting.
+    val sign = if (side == OrbitDirection.Clockwise) -1f else 1f
     val dirX = -axis.second * sign
     val dirY = axis.first * sign
     val flankDist = geometry.flankDistance(dirX to dirY)
@@ -238,6 +239,7 @@ internal fun movementTargetFor(
     geometry: FleetGeometry,
     nearestEnemyAnchor: SceneOffset?,
     flankReached: Boolean = false,
+    flankSide: OrbitDirection = OrbitDirection.CounterClockwise,
 ): SceneOffset? = when (order) {
     StandingOrder.Ready, StandingOrder.Hold -> null
 
@@ -250,7 +252,7 @@ internal fun movementTargetFor(
         if (flankReached) {
             nearestEnemyAnchor ?: geometry.enemyCenter
         } else {
-            flankPoint(geometry, ownAnchor) ?: nearestEnemyAnchor ?: geometry.enemyCenter
+            flankPoint(geometry, ownAnchor, flankSide) ?: nearestEnemyAnchor ?: geometry.enemyCenter
         }
 
     StandingOrder.Withdraw -> {
@@ -301,6 +303,10 @@ internal fun applySquadronTick(
     if (squadron.isEliminated()) return
 
     val anchor = squadron.anchor()
+    // The squadron's flank side: the player's override, or the auto side-of-axis. Drives both the
+    // flank target and the engaged orbit direction, so a centrally-located squadron the player has
+    // steered to a chosen flank flanks AND orbits that way (no cruiser/frigate split).
+    val flankSide = squadron.flankOverride ?: geometry.sideFor(anchor)
 
     // --- Resolve combat state (engage the closest in-range squadron) ----------
     if (!squadron.order.autoEngages) {
@@ -318,7 +324,7 @@ internal fun applySquadronTick(
             squadron.disengage()
         } else {
             val latched = (squadron.combatState as? CombatState.Engaged)?.orbitDirection
-                ?: geometry.sideFor(anchor)
+                ?: flankSide
             squadron.engage(closest, latched)
         }
     }
@@ -342,7 +348,7 @@ internal fun applySquadronTick(
         // Attack-Flank: latch "reached the flank" once the cluster arrives at the flank point, so it
         // then advances to contact instead of holding the stand-off (latched ⇒ no snap-back oscillation).
         if (squadron.order == StandingOrder.AttackFlank && !squadron.flankReached && anchor != null) {
-            val fp = flankPoint(geometry, anchor)
+            val fp = flankPoint(geometry, anchor, flankSide)
             if (fp != null) {
                 val dx = anchor.x.raw - fp.x.raw
                 val dy = anchor.y.raw - fp.y.raw
@@ -351,7 +357,9 @@ internal fun applySquadronTick(
                 }
             }
         }
-        moveTarget = movementTargetFor(squadron.order, anchor, geometry, nearestEnemyAnchor, squadron.flankReached)
+        moveTarget = movementTargetFor(
+            squadron.order, anchor, geometry, nearestEnemyAnchor, squadron.flankReached, flankSide,
+        )
         filter = TargetFilter.All
         command = if (moveTarget != null) SquadronCommand.Repositioning else SquadronCommand.HoldAndFire
     }
@@ -864,6 +872,7 @@ class GameStateManager(
     fun selectSquadron(squadronId: String) = commandManager.selectSquadron(squadronId)
     fun issueOrder(order: StandingOrder) = commandManager.issueOrder(order)
     fun togglePosture(axis: PostureAxis) = commandManager.togglePosture(axis)
+    fun cycleFlankPreference() = commandManager.cycleFlankPreference()
 
     /**
      * Build the per-frame command-layer render snapshots (Unit 8) for the **player** squadrons — the
