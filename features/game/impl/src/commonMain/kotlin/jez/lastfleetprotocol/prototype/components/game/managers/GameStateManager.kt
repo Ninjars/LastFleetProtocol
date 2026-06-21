@@ -220,12 +220,12 @@ internal fun movementTargetFor(
  *
  * Each frame, for the [binding]'s squadron:
  * 1. Eliminated → return.
- * 2. **Resolve combat state** (contact-driven lock-on):
+ * 2. **Resolve combat state** (engage the closest in-range squadron, re-evaluated each tick):
  *    - Hold/Withdraw → force [CombatState.Unengaged].
- *    - Ready/Assault/AttackFlank: keep an existing lock unless its target is eliminated (then
- *      `disengage()` → resume order); when Unengaged, scan for an enemy ship in any active member's
- *      effective weapon range and lock onto that enemy's squadron, latching the orbit direction
- *      from this squadron's side.
+ *    - Ready/Assault/AttackFlank: engage the **closest** enemy squadron with a member in any active
+ *      member's effective weapon range; switch targets if a nearer one appears; disengage when none
+ *      is in range (resume order). Orbit direction is latched from this squadron's side on the first
+ *      engage and kept across target switches (only a new order, which clears engagement, re-latches).
  * 3. **Drive movement + targeting:**
  *    - Engaged → filter each member to the locked enemy squadron's live ships; command Committed;
  *      push NO cluster moveTo (BasicAI owns the orbit).
@@ -242,25 +242,24 @@ internal fun applySquadronTick(
 
     val anchor = squadron.anchor()
 
-    // --- Resolve combat state (lock-on) ---------------------------------------
+    // --- Resolve combat state (engage the closest in-range squadron) ----------
     if (!squadron.order.autoEngages) {
-        // Hold / Withdraw never engage — clear any lock.
+        // Hold / Withdraw never engage — clear any engagement.
         squadron.disengage()
     } else {
-        when (val cs = squadron.combatState) {
-            is CombatState.Engaged -> {
-                // Keep the lock (no re-evaluation → no flicker) unless the target squadron is gone.
-                val target = opposingBindings.firstOrNull { it.squadron.squadronId == cs.targetSquadronId }
-                if (target == null || target.squadron.isEliminated()) {
-                    squadron.disengage() // resume standing order; re-locks on next contact.
-                }
-            }
-            CombatState.Unengaged -> {
-                val contact = findContactSquadron(squadron, binding, opposingBindings)
-                if (contact != null) {
-                    squadron.engage(contact, geometry.sideFor(anchor))
-                }
-            }
+        // Engage the CLOSEST enemy squadron currently in firing range — re-evaluated each tick rather
+        // than hard-locking on the first contact. Avoids degenerate orbits around a distant
+        // first-contact while a nearer squadron is right there (and naturally drops a destroyed /
+        // out-of-range target). Disengage when nothing is in range → resume the standing order.
+        // Orbit direction stays LATCHED from the first engage across target switches; only a new
+        // order recomputes it (issue() clears the engagement, so the next engage re-latches).
+        val closest = findContactSquadron(squadron, binding, opposingBindings)
+        if (closest == null) {
+            squadron.disengage()
+        } else {
+            val latched = (squadron.combatState as? CombatState.Engaged)?.orbitDirection
+                ?: geometry.sideFor(anchor)
+            squadron.engage(closest, latched)
         }
     }
 

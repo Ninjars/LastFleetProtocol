@@ -136,6 +136,13 @@ and re-target, not a rewrite.
 - [~] **U7 — Radar command layer.** *(Partial — symbology rederived from `(order, combatState)` and compiles. **The fleet-relative order anchors from the sketch (assault/flank/withdraw target boxes) are not yet drawn**, nor the orbit-direction hint — remaining work.)* Draw the computed order anchors (assault/flank/withdraw targets)
   and the Engaged orbit direction; reflect the order × combat-state in symbology. Reuse
   `CommandSymbology`. Idle≠Hold legibility re-expressed as order + Ready/Engaged.
+- [x] **U9 — Engage the closest squadron (not a first-contact lock).** *(Done — added after play.)* The
+  engaged target is re-evaluated each tick to the **closest enemy squadron in firing range** (switch if
+  a nearer one appears; disengage when none in range), rather than hard-locking on the first contact —
+  avoids the degenerate orbit around a distant first-contact while a nearer squadron is ignored. Orbit
+  direction stays latched across switches (only a new order re-latches). *(Possible future polish: a
+  small switch-hysteresis if near-equidistant squadrons cause target thrash.)*
+
 - [ ] **U8 — Design-doc fold-back.** Record the contact-driven-commit reversal of C1, the order ×
   combat-state model, and the fleet-relative verb set in `docs/game_design.md`.
 

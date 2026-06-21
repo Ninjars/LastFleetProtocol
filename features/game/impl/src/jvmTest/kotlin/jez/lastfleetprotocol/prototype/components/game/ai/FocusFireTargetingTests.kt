@@ -9,6 +9,7 @@ import jez.lastfleetprotocol.prototype.components.game.ai.BasicAITestShips.point
 import jez.lastfleetprotocol.prototype.components.game.managers.SquadronBinding
 import jez.lastfleetprotocol.prototype.components.game.managers.applySquadronTick
 import jez.lastfleetprotocol.prototype.components.game.managers.resolveFocusFire
+import jez.lastfleetprotocol.prototype.components.game.squadron.CombatState
 import jez.lastfleetprotocol.prototype.components.game.squadron.FocusFire
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
 import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
@@ -160,9 +161,9 @@ class FocusFireTargetingTests {
     }
 
     @Test
-    fun lockSurvivesTargetLeavingRange_heldUntilSquadronEliminated() {
-        // Lock is latched: once engaged, no per-frame re-evaluation — it stays Engaged even if the
-        // single in-range enemy is the only one, and disengages only when the squadron is wiped out.
+    fun engagedSquadron_disengagesWhenNoEnemyInRange() {
+        // Engagement is re-evaluated each tick (closest in-range squadron), so when the only in-range
+        // enemy squadron is eliminated, the squadron disengages and resumes its order (filter → All).
         lateinit var enemies: List<Ship>
         val attacker = playerShip(point(0f, 0f)) { enemies }
         val enemyShip = armedShip(point(300f, 0f), teamId = Ship.TEAM_ENEMY)
@@ -174,12 +175,42 @@ class FocusFireTargetingTests {
         applySquadronTick(player, opposingBindings = listOf(enemy))
         assertTrue(player.squadron.isEngaged)
 
-        // Target squadron eliminated → tick disengages → resumes order → filter resets to All.
         enemyShip.shipSystems.applyDamage(InternalSystemType.REACTOR, damage = 10_000f, armourPiercing = 100f)
         enemyShip.updateLifecycle(16)
         applySquadronTick(player, opposingBindings = listOf(enemy))
-        assertTrue(!player.squadron.isEngaged, "target squadron dead ⇒ disengage + resume order")
+        assertTrue(!player.squadron.isEngaged, "no enemy in range ⇒ disengage + resume order")
         assertSame(TargetFilter.All, attacker.targetFilter, "disengaged ⇒ filter resets to autonomous (R10)")
+    }
+
+    @Test
+    fun engagement_switchesToTheCloserSquadron_notLockedToFirstContact() {
+        // Engage the CLOSEST in-range enemy squadron each tick, not a hard lock on first contact —
+        // so a nearer squadron is picked up instead of orbiting a distant first-contact (degenerate).
+        lateinit var enemies: List<Ship>
+        val attacker = playerShip(point(0f, 0f)) { enemies }
+        val enemyA = armedShip(point(300f, 0f), teamId = Ship.TEAM_ENEMY)
+        val enemyB = armedShip(point(600f, 0f), teamId = Ship.TEAM_ENEMY) // initially farther
+        enemies = listOf(enemyA, enemyB)
+
+        val player = squadronOf("pl", listOf(attacker))
+        val sqA = squadronOf("A", listOf(enemyA))
+        val sqB = squadronOf("B", listOf(enemyB))
+
+        applySquadronTick(player, opposingBindings = listOf(sqA, sqB))
+        assertEquals(
+            "A",
+            (player.squadron.combatState as CombatState.Engaged).targetSquadronId,
+            "engages the closer squadron A first",
+        )
+
+        // B moves closer than A → engagement switches to B (not locked to first contact).
+        enemyB.body.position = point(150f, 0f)
+        applySquadronTick(player, opposingBindings = listOf(sqA, sqB))
+        assertEquals(
+            "B",
+            (player.squadron.combatState as CombatState.Engaged).targetSquadronId,
+            "switches to the now-closer squadron B",
+        )
     }
 
     @Test
