@@ -109,7 +109,7 @@ and re-target, not a rewrite.
   order and `Advance`/`Reposition`. Keep `EngagementPosture`. Update the canonical state record. Tests:
   order→combat-state transition table, Hold/Withdraw never Engaged, lock held until target gone / new
   order, resume-order-on-target-loss, orbit-direction latch.
-- [~] **U2 — Per-frame fleet geometry service.** *(Partial — `FleetGeometry` is computed once/frame and shared; centres/axis/side done. **Flank target is still a flat `FLANK_OFFSET_M=1500` placeholder** — the gun-range-overlap derivation is the remaining work.)* A `FleetGeometry` computed once per frame in
+- [x] **U2 — Per-frame fleet geometry service.** *(Done — `FleetGeometry` (centres/axis/side + enemy heavy-gun reach) computed once/frame; flank stand-off = enemy heavy-gun range + padding (fallback when unarmed), with advance-to-contact once within the stand-off radius.)* A `FleetGeometry` computed once per frame in
   `GameStateManager` (centres, axis, per-squadron side, derived assault/flank/withdraw targets),
   shared into the squadron tick. Pure + unit-testable. Tests: axis/side math, flank-from-gun-overlap,
   withdraw-away-from-nearest, degenerate (coincident/empty) cases.
