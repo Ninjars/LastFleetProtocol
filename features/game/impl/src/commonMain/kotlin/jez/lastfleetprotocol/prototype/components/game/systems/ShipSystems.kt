@@ -102,4 +102,35 @@ class ShipSystems(
      */
     fun hasTakenDamage(): Boolean =
         systems.values.any { it.currentHp < it.spec.maxHp }
+
+    /**
+     * Aggregate health as a fraction in `[0, 1]`: total current HP across all systems over total
+     * max HP. 1.0 = pristine, 0.0 = every system gone. Returns 1.0 for a system-less fixture so a
+     * test ship without internals never reads as damaged.
+     */
+    fun healthFraction(): Float {
+        var current = 0f
+        var max = 0f
+        for (s in systems.values) {
+            current += s.currentHp
+            max += s.spec.maxHp
+        }
+        return if (max <= 0f) 1f else (current / max).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Whether the ship counts as **damaged** for the self-preservation drift heuristic (Unit 5,
+     * R11): aggregate [healthFraction] at or below [DAMAGED_HEALTH_FRACTION]. A threshold (not "any
+     * scratch", which [hasTakenDamage] already covers for the radar-icon tint) so a ship only slips
+     * toward cover once it is meaningfully hurt — avoids the whole cluster drifting on first contact.
+     */
+    fun isDamaged(): Boolean = healthFraction() <= DAMAGED_HEALTH_FRACTION
+
+    companion object {
+        /**
+         * Health-fraction at or below which a ship triggers self-preservation drift (R11).
+         * **Placeholder — tunable** against playtest feel during execution.
+         */
+        const val DAMAGED_HEALTH_FRACTION = 0.6f
+    }
 }

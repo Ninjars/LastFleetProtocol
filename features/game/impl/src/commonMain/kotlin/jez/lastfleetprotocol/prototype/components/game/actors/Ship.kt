@@ -41,7 +41,7 @@ class Ship(
     initialPosition: SceneOffset,
     val teamId: String,
     val targetProvider: () -> List<Ship> = { emptyList() },
-    private val aiModules: List<AIModule> = emptyList(),
+    val aiModules: List<AIModule> = emptyList(),
     initialVelocity: SceneOffset = SceneOffset.Zero,
     initialRotation: AngleRadians = AngleRadians.Zero,
     private val turretsConfig: List<TurretConfig> = emptyList(),
@@ -374,6 +374,22 @@ class Ship(
         }
     }
 
+    /**
+     * Squadron-scoped target constraint (Unit 5, R7/R10). [targetProvider] is bound **once** at
+     * construction as a closure over the whole opposing team and is awkward to re-point, so the
+     * focus-fire seam is a separate mutable field the squadron tick SETS (only when the focus
+     * designation changes — not every frame) and [BasicAI] EVALUATES against each candidate before
+     * picking nearest.
+     *
+     * Defaults to [TargetFilter.All] (identity), so autonomous globally-nearest selection (R10) is
+     * the untouched baseline. Focus-fire narrows it to a concrete set of enemy ships; when that set
+     * empties (designated target destroyed) the tick resets it back to [TargetFilter.All] →
+     * autonomous nearest resumes. Kept allocation-free in the hot loop: the filter holds an
+     * immutable reference set and [TargetFilter.allows] is a cheap membership test, so
+     * `BasicAI.findNearestValidTarget` allocates nothing per frame.
+     */
+    var targetFilter: TargetFilter = TargetFilter.All
+
     /** The ship's current combat target, used for facing between manoeuvres. */
     var combatTarget: Targetable? = null
         private set
@@ -428,5 +444,39 @@ class Ship(
          * track within ~250ms — well under typical engagement timescales.
          */
         private const val ACCELERATION_EMA_ALPHA = 0.05f
+    }
+}
+
+/**
+ * The squadron-scoped target constraint a [Ship] applies on top of its [Ship.targetProvider]
+ * before picking the nearest valid target (Unit 5, R7/R10). Modelled as a small sealed type so
+ * [jez.lastfleetprotocol.prototype.components.game.ai.BasicAI] branches through one cheap
+ * membership test and never allocates per frame.
+ *
+ * The squadron tick SETS this only when the focus-fire designation changes; the per-frame
+ * fire-control loop only READS it via [allows].
+ */
+sealed interface TargetFilter {
+
+    /** Whether [candidate] is an admissible target under this filter. Allocation-free. */
+    fun allows(candidate: Ship): Boolean
+
+    /**
+     * Identity filter — the autonomous-nearest baseline (R10). The whole opposing team is
+     * admissible; focus-fire is not constraining selection.
+     */
+    data object All : TargetFilter {
+        override fun allows(candidate: Ship): Boolean = true
+    }
+
+    /**
+     * Focus-fire (R7): only the [allowed] enemy ships are admissible; [BasicAI] then picks the
+     * nearest *among them* (so a focused enemy squadron naturally re-picks the nearest surviving
+     * member each retarget tick). [allowed] is an immutable set captured by the squadron tick when
+     * focus changes; resolving an empty set is the tick's signal to reset back to [All]
+     * (designated target destroyed → autonomous nearest). [allows] is a hash-set membership test.
+     */
+    data class OnlyTheseShips(val allowed: Set<Ship>) : TargetFilter {
+        override fun allows(candidate: Ship): Boolean = candidate in allowed
     }
 }

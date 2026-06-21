@@ -1,0 +1,264 @@
+package jez.lastfleetprotocol.prototype.components.game.squadron
+
+import com.pandulapeter.kubriko.helpers.extensions.angleTowards
+import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
+import com.pandulapeter.kubriko.types.AngleRadians
+import com.pandulapeter.kubriko.types.SceneOffset
+import jez.lastfleetprotocol.prototype.components.game.actors.Ship
+import jez.lastfleetprotocol.prototype.components.game.actors.ShipLifecycle
+
+/**
+ * The minimum a [Squadron] reads off a member to derive anchor/heading/survivor-count.
+ * [Ship] satisfies this (lifecycle + `body.position`) — the dependency stays one-directional
+ * (Squadron reads member; member does not know Squadron).
+ *
+ * A narrow interface (rather than a hard `List<Ship>` dependency) keeps the state model
+ * unit-testable without constructing heavy `Ship` instances (ShipSpec + hulls + physics).
+ */
+interface SquadronMember {
+    /** Stable member id — used by focus-fire designation and membership keying. */
+    val id: String
+
+    /** Live lifecycle. Only [ShipLifecycle.Active] members count toward anchor/heading. */
+    val lifecycle: ShipLifecycle
+
+    /** Live scene position. */
+    val position: SceneOffset
+}
+
+/** Adapt a live [Ship] (plus its stable id) as a [SquadronMember]. */
+fun Ship.asSquadronMember(id: String): SquadronMember = object : SquadronMember {
+    override val id: String = id
+    override val lifecycle: ShipLifecycle get() = this@asSquadronMember.lifecycle
+    override val position: SceneOffset get() = this@asSquadronMember.body.position
+}
+
+/**
+ * Canonical, selection-independent snapshot of a squadron's command state for rendering
+ * (R17): derivable from the runtime [Squadron] at any time *without* selection.
+ *
+ * The squadron's "state" is now the `(order, combatState)` pair; [eliminated] is surfaced
+ * separately (Eliminated is a derived predicate, not a state value).
+ *
+ * @property order the persistent player-set [StandingOrder].
+ * @property combatState the reactive [CombatState] (Unengaged / Engaged(lockedTarget, direction)).
+ * @property posture the standing/active engagement posture.
+ * @property survivingMemberCount Active + LiftFailed members (0 ⇒ eliminated).
+ * @property eliminated whether no Active *or* LiftFailed members remain.
+ */
+data class SquadronStateRecord(
+    val squadronId: String,
+    val order: StandingOrder,
+    val combatState: CombatState,
+    val posture: EngagementPosture,
+    val survivingMemberCount: Int,
+    val eliminated: Boolean,
+    /** Player flank-side override, or `null` for Auto (side-of-axis). Drives the command-bar toggle. */
+    val flankOverride: OrbitDirection? = null,
+)
+
+/**
+ * Runtime squadron — the unit of command (R1). Owns references to its member ships
+ * (via [SquadronMember]), derives a cluster anchor + heading from **Active members only**
+ * (LiftFailed/Destroyed excluded so a dying ship never skews the cluster), and carries the
+ * `(order, combatState)` command pair.
+ *
+ * Pure runtime simulation state. Deterministic and allocation-conscious; no `Math.random`
+ * / wall-clock reads.
+ *
+ * @param squadronId stable scoped id (membership keyed by id, never list index/name).
+ * @param role role/class label (cluster is class-coherent, R2); carried for the command bar.
+ * @param members the member ships; live state is read each call, never cached.
+ */
+class Squadron(
+    val squadronId: String,
+    val role: String,
+    val members: List<SquadronMember>,
+    initialPosture: EngagementPosture = EngagementPosture.Default,
+    initialOrder: StandingOrder = StandingOrder.Ready,
+) {
+
+    /** The persistent, player-set standing order. Default [StandingOrder.Ready]. */
+    var order: StandingOrder = initialOrder
+        private set
+
+    /** The reactive combat state (lock-on). Default [CombatState.Unengaged]. */
+    var combatState: CombatState = CombatState.Unengaged
+        private set
+
+    var posture: EngagementPosture = initialPosture
+        private set
+
+    /**
+     * Focus-fire designation. Retained for the (deferred) manual focus-fire UI; the engagement
+     * lock itself is carried by [combatState], not this field, so it stays [FocusFire.None] in the
+     * fleet-relative model. Kept so the target-filter resolution seam compiles unchanged.
+     */
+    var focusFire: FocusFire = FocusFire.None
+        private set
+
+    /** True iff the squadron is currently locked onto an enemy squadron. */
+    val isEngaged: Boolean get() = combatState is CombatState.Engaged
+
+    /**
+     * Attack-Flank phase latch: false while still swinging out to the flank point, set once the
+     * squadron has reached it. After that the squadron advances to contact instead of holding the
+     * flank stand-off (avoids stalling). Latched (not re-evaluated each tick) so advancing in toward
+     * the enemy doesn't snap the target back to the flank point — no oscillation. Reset by [issue]
+     * (a new order restarts the flank).
+     */
+    var flankReached: Boolean = false
+        private set
+
+    /**
+     * Player override for which flank this squadron attacks / which way it orbits. `null` = **Auto**
+     * (use the side-of-axis the squadron is currently on — the default); otherwise the explicit side.
+     * Persists until changed (a standing preference), letting the player send a centrally-located
+     * squadron to a *chosen* flank so cruiser + frigates don't split to opposite sides. The resolved
+     * side (override ?: auto) feeds both the flank target and the engaged orbit direction.
+     */
+    var flankOverride: OrbitDirection? = null
+        private set
+
+    /** Set/clear the flank-side override (see [flankOverride]). `null` restores Auto. No-op if eliminated. */
+    fun setFlankOverride(side: OrbitDirection?) {
+        if (!isEliminated()) flankOverride = side
+    }
+
+    // ---- Membership-derived geometry (Active members only) -------------------
+
+    /**
+     * Active-or-LiftFailed count. 0 ⇒ eliminated. Single-pass int loop — no intermediate list
+     * (PERF-01; called multiple times per tick).
+     */
+    fun survivingMemberCount(): Int {
+        var count = 0
+        for (i in members.indices) {
+            val lc = members[i].lifecycle
+            if (lc is ShipLifecycle.Active || lc is ShipLifecycle.LiftFailed) count++
+        }
+        return count
+    }
+
+    /**
+     * True when no Active *or* LiftFailed members remain. Short-circuits on the first surviving
+     * member (PERF-01) — no list allocation.
+     */
+    fun isEliminated(): Boolean {
+        for (i in members.indices) {
+            val lc = members[i].lifecycle
+            if (lc is ShipLifecycle.Active || lc is ShipLifecycle.LiftFailed) return false
+        }
+        return true
+    }
+
+    /**
+     * Cluster anchor = centroid of **Active** members' positions, or `null` when there are
+     * no Active members. Callers gate movement on a non-null anchor. Single index loop with an
+     * `is Active` guard — no intermediate list (PERF-01).
+     */
+    fun anchor(): SceneOffset? {
+        var sumX = 0f
+        var sumY = 0f
+        var n = 0
+        for (i in members.indices) {
+            val m = members[i]
+            if (m.lifecycle !is ShipLifecycle.Active) continue
+            sumX += m.position.x.raw
+            sumY += m.position.y.raw
+            n++
+        }
+        if (n == 0) return null
+        return SceneOffset((sumX / n).sceneUnit, (sumY / n).sceneUnit)
+    }
+
+    /**
+     * Cluster heading toward [target] (the order's computed movement target), or `null` when
+     * there is no anchor / no target / the target coincides with the anchor. The fleet-relative
+     * movement target is supplied by the squadron tick from per-frame geometry, so heading is a
+     * pure function of (anchor, target) rather than a stored order point.
+     */
+    fun headingToward(target: SceneOffset?): AngleRadians? {
+        val a = anchor() ?: return null
+        if (target == null) return null
+        if (target.x.raw == a.x.raw && target.y.raw == a.y.raw) return null
+        return a.angleTowards(target)
+    }
+
+    // ---- Command (order issuance) --------------------------------------------
+
+    /**
+     * Issue [newOrder]. A new order **always clears any engagement lock** → [CombatState.Unengaged]
+     * (the "new order breaks the lock" rule); posture and focus-fire persist. Issuing to an
+     * **eliminated** squadron is a no-op (does not resurrect, does not throw).
+     */
+    fun issue(newOrder: StandingOrder) {
+        if (isEliminated()) return
+        order = newOrder
+        combatState = CombatState.Unengaged
+        flankReached = false
+    }
+
+    /** Mark that an Attack-Flank squadron has reached its flank point (latches advance-to-contact). */
+    fun markFlankReached() {
+        if (!isEliminated()) flankReached = true
+    }
+
+    /**
+     * Lock onto enemy squadron [targetSquadronId] with the latched [orbitDirection] → [CombatState.Engaged].
+     * Only legal for auto-engaging orders (the caller — the squadron tick — enforces contact gating);
+     * a no-op if eliminated or the order is Hold/Withdraw (defensive). Idempotent re-locks onto the
+     * same target replace the state (keeping the latched direction the caller passed).
+     */
+    fun engage(targetSquadronId: String, orbitDirection: OrbitDirection) {
+        if (isEliminated()) return
+        if (!order.autoEngages) return
+        combatState = CombatState.Engaged(targetSquadronId, orbitDirection)
+    }
+
+    /**
+     * Drop the engagement lock → [CombatState.Unengaged], **keeping the standing order** (so it
+     * resumes). Used when the locked target squadron is destroyed. No-op if already unengaged.
+     */
+    fun disengage() {
+        combatState = CombatState.Unengaged
+    }
+
+    /** Posture toggle (R6): changes posture only; order/combat-state/focus untouched. No-op if eliminated. */
+    fun setPosture(newPosture: EngagementPosture) {
+        if (isEliminated()) return
+        posture = newPosture
+    }
+
+    /** Focus-fire designate/clear (R7): changes focus only. No-op if eliminated. (Deferred UI.) */
+    fun designateFocusFire(focus: FocusFire) {
+        if (isEliminated()) return
+        focusFire = focus
+    }
+
+    /**
+     * The canonical [SquadronStateRecord] for rendering — derivable at any time without
+     * selection (R17). Re-derives eliminated from live membership so a squadron wiped out
+     * since the last tick still reads correctly.
+     */
+    fun stateRecord(): SquadronStateRecord {
+        val surviving = survivingMemberCount()
+        return SquadronStateRecord(
+            squadronId = squadronId,
+            order = order,
+            combatState = combatState,
+            posture = posture,
+            survivingMemberCount = surviving,
+            eliminated = surviving == 0,
+            flankOverride = flankOverride,
+        )
+    }
+
+    companion object {
+        /**
+         * Arrival radius (metres) for the anchor-reaches-target completion predicate. Retained as a
+         * tuning constant for movement consumers. **Placeholder — tunable.**
+         */
+        const val ARRIVAL_RADIUS_M = 75f
+    }
+}

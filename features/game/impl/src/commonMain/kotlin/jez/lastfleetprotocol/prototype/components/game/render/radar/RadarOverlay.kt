@@ -25,8 +25,11 @@ import kotlin.math.cos
 import kotlin.math.sin
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
+import jez.lastfleetprotocol.prototype.components.game.managers.CommandUiState
 import jez.lastfleetprotocol.prototype.ui.theme.BattleTheme
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.atan2
+import kotlin.math.hypot
 
 /**
  * The radar plot, drawn as a screen-space [Overlay] actor (Radar View Phase 1 / U3+U4).
@@ -67,6 +70,17 @@ import kotlinx.coroutines.flow.StateFlow
 class RadarOverlay(
     private val theme: BattleTheme,
     private val showRangeRings: StateFlow<Boolean>,
+    /**
+     * Live command-layer data (Phase 2, Unit 8). Same "inject a live-data provider" shape as
+     * [showRangeRings] and the actor list: `GameStateManager` resolves each squadron's canonical
+     * state + world positions (anchor, movement target, focus-target anchor) into a
+     * [SquadronCommandSnapshot] once per frame and hands it here, so the overlay never reaches
+     * into the squadron model. The default (empty / null) keeps Phase-1 behaviour for any
+     * call-site that does not wire the command layer (and for tests).
+     */
+    private val squadronSnapshots: () -> List<SquadronCommandSnapshot> = { emptyList() },
+    /** The MVI-owned command surface — drives the selection bracket. */
+    private val commandState: StateFlow<CommandUiState>? = null,
 ) : Overlay, Dynamic {
 
     /**
@@ -104,6 +118,23 @@ class RadarOverlay(
      */
     private val eventSubscriber: (ImpactEvent) -> Unit = markerTracker::record
 
+    /**
+     * Scene-scoped into-Idle completion pulse tracker (Unit 8): same ownership/gating story as
+     * [trailTracker] — recreated with the overlay each scene, frozen while paused. Seeds
+     * previous-state on first observation so battle-open Idle squadrons do not pulse.
+     */
+    private val idlePulseTracker = IdlePulseTracker(
+        isRunning = { stateManager.isRunning.value },
+    )
+
+    /**
+     * Per-frame cache of the command snapshots (PERF-04): built **once** in [update] each frame and
+     * reused by [drawToViewport] / [drawCommandLayer] + the idle-pulse feed, instead of calling the
+     * (squadron-iterating) [squadronSnapshots] provider twice per frame and `.map { it.record }`-ing
+     * it a third time. Empty until the first [update].
+     */
+    private var frameSnapshots: List<SquadronCommandSnapshot> = emptyList()
+
     override fun onAdded(kubriko: Kubriko) {
         actorManager = kubriko.get()
         viewportManager = kubriko.get()
@@ -120,6 +151,11 @@ class RadarOverlay(
     override fun update(deltaTimeInMilliseconds: Int) {
         trailTracker.advance(deltaTimeInMilliseconds, livePositionsByShip())
         markerTracker.advance(deltaTimeInMilliseconds)
+        // Build the command snapshots ONCE per frame (PERF-04); drawToViewport reuses this.
+        frameSnapshots = squadronSnapshots()
+        // Detect into-Idle completion transitions + age the pulse on the sim delta (Unit 8). Fed
+        // from the cached snapshots directly — no per-frame `.map { it.record }` allocation.
+        idlePulseTracker.advanceFromSnapshots(deltaTimeInMilliseconds, frameSnapshots)
     }
 
     /** Live (non-destroyed) ship positions keyed by ship identity, for [TrailTracker]. */
@@ -179,11 +215,274 @@ class RadarOverlay(
             drawShip(ship, cameraPosition, scaleFactor, viewportCenter)
         }
 
-        // 6. Impact / loss markers (R10) — topmost: discrete combat moments must
+        // 6. Command layer (Phase 2, Unit 8) — squadron order/state symbology, selection
+        // bracket, intent vectors, posture glyphs, focus lock-lines, into-Idle pulse, and the
+        // awaiting-point reticle. Drawn over ships (it is the command read above the raw plot)
+        // but under impact markers (combat moments stay topmost).
+        drawCommandLayer(cameraPosition, scaleFactor, viewportCenter)
+
+        // 7. Impact / loss markers (R10) — topmost: discrete combat moments must
         // never be buried under the continuous symbology they punctuate.
         for (marker in markerTracker.markers) {
             drawMarker(marker, cameraPosition, scaleFactor, viewportCenter)
         }
+    }
+
+    /**
+     * Draw the whole command layer for this frame (Unit 8). Reads the per-frame
+     * [squadronSnapshots] and the MVI [commandState]; the pure [markerSpecFor] mapping decides
+     * *what* each squadron draws (Idle ≠ Held etc.), this method only turns a spec into strokes.
+     * Constant screen-size symbology via [worldToScreen] + [BattleTheme] tokens (R4).
+     */
+    private fun DrawScope.drawCommandLayer(
+        cameraPosition: SceneOffset,
+        scaleFactor: Scale,
+        viewportCenter: Offset,
+    ) {
+        // Reuse the per-frame cache built in update() (PERF-04) — do not rebuild here.
+        val snapshots = frameSnapshots
+        if (snapshots.isEmpty() && commandState == null) return
+
+        val selectedId = commandState?.value?.selectedSquadronId
+
+        for (snapshot in snapshots) {
+            val anchor = snapshot.anchor ?: continue // no Active members → no marker
+            val spec = markerSpecFor(snapshot.record, selected = snapshot.record.squadronId == selectedId)
+                ?: continue // Eliminated → no command symbology
+            val center = worldToScreen(anchor, cameraPosition, scaleFactor, viewportCenter)
+            drawSquadronMarker(spec, snapshot, center, cameraPosition, scaleFactor, viewportCenter)
+        }
+    }
+
+    /** Draw one squadron marker from its derived [spec] + position [snapshot]. */
+    private fun DrawScope.drawSquadronMarker(
+        spec: SquadronMarkerSpec,
+        snapshot: SquadronCommandSnapshot,
+        center: Offset,
+        cameraPosition: SceneOffset,
+        scaleFactor: Scale,
+        viewportCenter: Offset,
+    ) {
+        // Intent vector first (under the ring) for a Repositioning squadron.
+        if (spec.drawIntentVector) {
+            snapshot.movementTarget?.let { target ->
+                drawIntentVector(
+                    from = center,
+                    to = worldToScreen(target, cameraPosition, scaleFactor, viewportCenter),
+                )
+            }
+        }
+
+        // Focus-fire lock-line (committed + focus set), drawn under the ring.
+        if (spec.drawLockLine) {
+            snapshot.focusTargetAnchor?.let { target ->
+                drawLine(
+                    color = theme.commandFocusLock,
+                    start = center,
+                    end = worldToScreen(target, cameraPosition, scaleFactor, viewportCenter),
+                    strokeWidth = theme.vectorStrokeWidth,
+                )
+            }
+        }
+
+        // The state ring — the primary cue (Ready ≠ Hold ≠ Engaged).
+        when (spec.ringStyle) {
+            RingStyle.ReadyHollow -> drawCircle(
+                color = theme.commandIdleRing,
+                radius = COMMAND_RING_RADIUS_PX,
+                center = center,
+                style = Stroke(width = theme.commandRingStrokeWidth),
+            )
+
+            RingStyle.HeldSolidDim -> {
+                // Solid (filled) dim ring + a small hold tick — calm, "parked on purpose".
+                drawCircle(
+                    color = theme.commandHeldRing,
+                    radius = COMMAND_RING_RADIUS_PX,
+                    center = center,
+                    style = Stroke(width = theme.commandRingStrokeWidth),
+                )
+                if (spec.holdTick) {
+                    drawLine(
+                        color = theme.commandHeldRing,
+                        start = Offset(center.x, center.y - COMMAND_RING_RADIUS_PX),
+                        end = Offset(center.x, center.y - COMMAND_RING_RADIUS_PX - HOLD_TICK_PX),
+                        strokeWidth = theme.commandRingStrokeWidth,
+                    )
+                }
+            }
+
+            RingStyle.Travelling -> drawCircle(
+                color = theme.commandReposition,
+                radius = COMMAND_RING_RADIUS_PX,
+                center = center,
+                style = Stroke(width = theme.commandRingStrokeWidth),
+            )
+
+            RingStyle.Withdrawing -> drawCircle(
+                color = theme.commandHeldRing,
+                radius = COMMAND_RING_RADIUS_PX,
+                center = center,
+                style = Stroke(width = theme.commandRingStrokeWidth),
+            )
+
+            RingStyle.EngagedBold -> {
+                // Bold filled ring: a solid disc plus a heavier outline — unmistakably "engaged".
+                // Close range tints the fill warmer/denser via a larger filled core.
+                val coreRadius = if (spec.closeRange == true) {
+                    COMMAND_RING_RADIUS_PX * COMMITTED_CLOSE_CORE_SCALE
+                } else {
+                    COMMAND_RING_RADIUS_PX * COMMITTED_EFFECTIVE_CORE_SCALE
+                }
+                drawCircle(color = theme.commandCommitted, radius = coreRadius, center = center)
+                drawCircle(
+                    color = theme.commandCommitted,
+                    radius = COMMAND_RING_RADIUS_PX,
+                    center = center,
+                    style = Stroke(width = theme.commandRingStrokeWidth),
+                )
+            }
+        }
+
+        // Posture glyph (committed only).
+        spec.postureGlyph?.let { glyph ->
+            drawPostureGlyph(glyph, center)
+        }
+
+        // Into-Idle completion pulse: an expanding, fading ring (one-shot). Suppressed at
+        // battle open by the tracker (first-observation Idle never fires).
+        val pulse = idlePulseTracker.pulseFade(spec.squadronId)
+        if (pulse > 0f) {
+            // pulse 1→0 as it ages; ring expands and fades out.
+            val expansion = 1f - pulse
+            drawCircle(
+                color = theme.commandIdlePulse.copy(alpha = theme.commandIdlePulse.alpha * pulse),
+                radius = COMMAND_RING_RADIUS_PX + COMMAND_PULSE_EXPANSION_PX * expansion,
+                center = center,
+                style = Stroke(width = theme.commandRingStrokeWidth),
+            )
+        }
+
+        // Selection bracket on top — neutral accent, corner brackets, screen-constant.
+        if (spec.selected) {
+            drawSelectionBracket(center)
+        }
+    }
+
+    /** Dashed line + arrowhead from [from] to [to] — the Repositioning intent vector. */
+    private fun DrawScope.drawIntentVector(from: Offset, to: Offset) {
+        val dx = to.x - from.x
+        val dy = to.y - from.y
+        val len = hypot(dx, dy)
+        if (len < 1f) return
+        val ux = dx / len
+        val uy = dy / len
+
+        // Dashed shaft: alternate on/off segments in screen px.
+        var travelled = 0f
+        while (travelled < len) {
+            val segEnd = (travelled + INTENT_DASH_ON_PX).coerceAtMost(len)
+            drawLine(
+                color = theme.commandReposition,
+                start = Offset(from.x + ux * travelled, from.y + uy * travelled),
+                end = Offset(from.x + ux * segEnd, from.y + uy * segEnd),
+                strokeWidth = theme.vectorStrokeWidth,
+            )
+            travelled = segEnd + INTENT_DASH_OFF_PX
+        }
+
+        // Arrowhead at the destination.
+        val angle = atan2(dy, dx)
+        val leftAngle = angle + ARROWHEAD_SPREAD
+        val rightAngle = angle - ARROWHEAD_SPREAD
+        drawLine(
+            color = theme.commandReposition,
+            start = to,
+            end = Offset(to.x - cos(leftAngle) * ARROWHEAD_PX, to.y - sin(leftAngle) * ARROWHEAD_PX),
+            strokeWidth = theme.vectorStrokeWidth,
+        )
+        drawLine(
+            color = theme.commandReposition,
+            start = to,
+            end = Offset(to.x - cos(rightAngle) * ARROWHEAD_PX, to.y - sin(rightAngle) * ARROWHEAD_PX),
+            strokeWidth = theme.vectorStrokeWidth,
+        )
+    }
+
+    /**
+     * Posture glyph next to a committed squadron's ring: Orbit = a small circular arrow (a ring
+     * arc + a tip), Chase = a forward chevron. Drawn to the side so it does not clash with the
+     * filled ring.
+     */
+    private fun DrawScope.drawPostureGlyph(glyph: PostureGlyph, center: Offset) {
+        val gx = center.x + COMMAND_RING_RADIUS_PX + GLYPH_OFFSET_PX
+        val gy = center.y
+        when (glyph) {
+            PostureGlyph.OrbitArrow -> {
+                // A small open ring (the "orbit") with an arrow tip — circular-arrow read.
+                drawCircle(
+                    color = theme.commandCommitted,
+                    radius = GLYPH_SIZE_PX,
+                    center = Offset(gx, gy),
+                    style = Stroke(width = theme.iconStrokeWidth),
+                )
+                drawLine(
+                    color = theme.commandCommitted,
+                    start = Offset(gx + GLYPH_SIZE_PX, gy),
+                    end = Offset(gx + GLYPH_SIZE_PX - GLYPH_SIZE_PX * 0.6f, gy - GLYPH_SIZE_PX * 0.6f),
+                    strokeWidth = theme.iconStrokeWidth,
+                )
+            }
+
+            PostureGlyph.ChaseChevron -> {
+                // A forward (>) chevron — "closing".
+                drawLine(
+                    color = theme.commandCommitted,
+                    start = Offset(gx - GLYPH_SIZE_PX, gy - GLYPH_SIZE_PX),
+                    end = Offset(gx + GLYPH_SIZE_PX, gy),
+                    strokeWidth = theme.iconStrokeWidth,
+                )
+                drawLine(
+                    color = theme.commandCommitted,
+                    start = Offset(gx + GLYPH_SIZE_PX, gy),
+                    end = Offset(gx - GLYPH_SIZE_PX, gy + GLYPH_SIZE_PX),
+                    strokeWidth = theme.iconStrokeWidth,
+                )
+            }
+        }
+    }
+
+    /** Four corner brackets around [center] in the neutral selection accent (screen-constant). */
+    private fun DrawScope.drawSelectionBracket(center: Offset) {
+        val r = COMMAND_RING_RADIUS_PX + SELECTION_BRACKET_GAP_PX
+        val a = SELECTION_BRACKET_ARM_PX
+        val color = theme.commandSelection
+        val w = theme.commandSelectionStrokeWidth
+        // Each corner = two short arms forming an L.
+        // Top-left
+        drawLine(color, Offset(center.x - r, center.y - r), Offset(center.x - r + a, center.y - r), w)
+        drawLine(color, Offset(center.x - r, center.y - r), Offset(center.x - r, center.y - r + a), w)
+        // Top-right
+        drawLine(color, Offset(center.x + r, center.y - r), Offset(center.x + r - a, center.y - r), w)
+        drawLine(color, Offset(center.x + r, center.y - r), Offset(center.x + r, center.y - r + a), w)
+        // Bottom-left
+        drawLine(color, Offset(center.x - r, center.y + r), Offset(center.x - r + a, center.y + r), w)
+        drawLine(color, Offset(center.x - r, center.y + r), Offset(center.x - r, center.y + r - a), w)
+        // Bottom-right
+        drawLine(color, Offset(center.x + r, center.y + r), Offset(center.x + r - a, center.y + r), w)
+        drawLine(color, Offset(center.x + r, center.y + r), Offset(center.x + r, center.y + r - a), w)
+    }
+
+    /** Ghost destination reticle (awaiting-point): a crosshair + open ring at the cursor. */
+    private fun DrawScope.drawReticle(center: Offset) {
+        val color = theme.commandReticle
+        drawCircle(
+            color = color,
+            radius = RETICLE_RADIUS_PX,
+            center = center,
+            style = Stroke(width = theme.commandRingStrokeWidth),
+        )
+        drawCross(center = center, armPx = RETICLE_RADIUS_PX + RETICLE_TICK_PX, color = color, diagonal = false)
     }
 
     /**
@@ -584,5 +883,40 @@ class RadarOverlay(
         /** Faint debug collision-bounds outline: alpha (fraction of neutral) and stroke px. */
         const val HULL_BOUNDS_ALPHA = 0.18f
         const val HULL_BOUNDS_STROKE_PX = 1f
+
+        // --- Command layer (Unit 8) — constant screen-px symbology sizes ---
+
+        /** Squadron-anchor ring radius (px). Larger than a ship icon so it reads as the group. */
+        const val COMMAND_RING_RADIUS_PX = 16f
+
+        /** Held hold-tick length above the ring (px). */
+        const val HOLD_TICK_PX = 5f
+
+        /** Filled-core radius of a committed ring as a fraction of [COMMAND_RING_RADIUS_PX]. */
+        const val COMMITTED_EFFECTIVE_CORE_SCALE = 0.4f
+        const val COMMITTED_CLOSE_CORE_SCALE = 0.65f
+
+        /** Dashed intent-vector on/off segment lengths (px). */
+        const val INTENT_DASH_ON_PX = 7f
+        const val INTENT_DASH_OFF_PX = 5f
+
+        /** Intent-vector arrowhead arm length (px) and half-spread (radians). */
+        const val ARROWHEAD_PX = 8f
+        const val ARROWHEAD_SPREAD = 0.5f
+
+        /** Posture glyph size + offset from the ring edge (px). */
+        const val GLYPH_SIZE_PX = 5f
+        const val GLYPH_OFFSET_PX = 6f
+
+        /** Selection bracket: gap outside the ring, and L-arm length (px). */
+        const val SELECTION_BRACKET_GAP_PX = 6f
+        const val SELECTION_BRACKET_ARM_PX = 7f
+
+        /** How far the into-Idle pulse ring expands past the squadron ring over its life (px). */
+        const val COMMAND_PULSE_EXPANSION_PX = 14f
+
+        /** Awaiting-point ghost reticle ring radius and crosshair tick beyond it (px). */
+        const val RETICLE_RADIUS_PX = 8f
+        const val RETICLE_TICK_PX = 5f
     }
 }

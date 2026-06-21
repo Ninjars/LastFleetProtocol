@@ -130,6 +130,25 @@ import lastfleetprotocol.components.design.generated.resources.scenario_save
 import lastfleetprotocol.components.design.generated.resources.scenario_use_demo_defaults
 import lastfleetprotocol.components.design.generated.resources.scenario_x_position
 import lastfleetprotocol.components.design.generated.resources.scenario_y_position
+import lastfleetprotocol.components.design.generated.resources.command_order_ready
+import lastfleetprotocol.components.design.generated.resources.command_order_assault
+import lastfleetprotocol.components.design.generated.resources.command_order_attack_flank
+import lastfleetprotocol.components.design.generated.resources.command_order_hold
+import lastfleetprotocol.components.design.generated.resources.command_order_withdraw
+import lastfleetprotocol.components.design.generated.resources.command_posture_orbit
+import lastfleetprotocol.components.design.generated.resources.command_posture_chase
+import lastfleetprotocol.components.design.generated.resources.command_posture_effective
+import lastfleetprotocol.components.design.generated.resources.command_posture_close
+import lastfleetprotocol.components.design.generated.resources.command_posture_movement_label
+import lastfleetprotocol.components.design.generated.resources.command_posture_range_label
+import lastfleetprotocol.components.design.generated.resources.command_flank_label
+import lastfleetprotocol.components.design.generated.resources.command_flank_auto
+import lastfleetprotocol.components.design.generated.resources.command_flank_cw
+import lastfleetprotocol.components.design.generated.resources.command_flank_ccw
+import lastfleetprotocol.components.design.generated.resources.command_combat_unengaged
+import lastfleetprotocol.components.design.generated.resources.command_combat_engaged
+import lastfleetprotocol.components.design.generated.resources.command_identity_format
+import lastfleetprotocol.components.design.generated.resources.command_posture_toggle_format
 import lastfleetprotocol.components.design.generated.resources.megrim_regular
 import lastfleetprotocol.components.design.generated.resources.sairacondensed_black
 import lastfleetprotocol.components.design.generated.resources.sairacondensed_bold
@@ -299,6 +318,27 @@ object LFRes {
         val scenario_overwrite_confirm_message: StringResource = Res.string.scenario_overwrite_confirm_message
         val scenario_minimap_empty: StringResource = Res.string.scenario_minimap_empty
         val scenario_name_label: StringResource = Res.string.scenario_name_label
+
+        // Squadron command bar (fleet-relative command model)
+        val command_order_ready: StringResource = Res.string.command_order_ready
+        val command_order_assault: StringResource = Res.string.command_order_assault
+        val command_order_attack_flank: StringResource = Res.string.command_order_attack_flank
+        val command_order_hold: StringResource = Res.string.command_order_hold
+        val command_order_withdraw: StringResource = Res.string.command_order_withdraw
+        val command_posture_orbit: StringResource = Res.string.command_posture_orbit
+        val command_posture_chase: StringResource = Res.string.command_posture_chase
+        val command_posture_effective: StringResource = Res.string.command_posture_effective
+        val command_posture_close: StringResource = Res.string.command_posture_close
+        val command_posture_movement_label: StringResource = Res.string.command_posture_movement_label
+        val command_posture_range_label: StringResource = Res.string.command_posture_range_label
+        val command_flank_label: StringResource = Res.string.command_flank_label
+        val command_flank_auto: StringResource = Res.string.command_flank_auto
+        val command_flank_cw: StringResource = Res.string.command_flank_cw
+        val command_flank_ccw: StringResource = Res.string.command_flank_ccw
+        val command_combat_unengaged: StringResource = Res.string.command_combat_unengaged
+        val command_combat_engaged: StringResource = Res.string.command_combat_engaged
+        val command_identity_format: StringResource = Res.string.command_identity_format
+        val command_posture_toggle_format: StringResource = Res.string.command_posture_toggle_format
     }
 
     object Font {

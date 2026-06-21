@@ -1,8 +1,6 @@
 package jez.lastfleetprotocol.prototype.components.game.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,11 +16,9 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -31,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.isActive
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
@@ -40,9 +35,10 @@ import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager
 import jez.lastfleetprotocol.prototype.ui.common.HandleSideEffect
 import jez.lastfleetprotocol.prototype.ui.common.composables.LFIconButton
 import jez.lastfleetprotocol.prototype.ui.resources.LFRes
+import kotlinx.coroutines.isActive
 import me.tatarka.inject.annotations.Assisted
-import org.jetbrains.compose.resources.stringResource
 import me.tatarka.inject.annotations.Inject
+import org.jetbrains.compose.resources.stringResource
 import java.util.function.Consumer
 
 
@@ -79,19 +75,35 @@ fun GameScreen(
 
     // Manual-tick frame loop (Radar View Phase 1 / U6, R15). The game Kubriko uses
     // a ManualTickSource the engine does NOT auto-drive, so we pump a tick every
-    // frame for the WHOLE screen lifecycle (loading → battle → result → pause).
-    // The source is already started in GameVM.init (synchronously, before this
-    // composition's viewport mounts — see GameVM); this loop only drives tick().
-    // Pause is the StateManager.isRunning gate inside the engine, NOT the absence
-    // of ticks — ticking through pause keeps the plot rendering (frozen) rather
-    // than going black. The per-frame delta is scaled by the sim-rate multiplier,
-    // then split into sub-ticks no larger than a normal frame (see [simTickDeltas])
-    // so fast-forward stays a faithful speed-up — handing actors one big 4× delta
-    // desyncs lead-aim/turret/bullet integration and makes turrets misfire.
-    // Sub-millisecond scaled deltas yield no sub-ticks (tick(0) is a no-op).
+    // frame while the game is actively playing. The source is already started in
+    // GameVM.init (synchronously, before this composition's viewport mounts — see
+    // GameVM); this loop only drives tick().
+    //
+    // We DON'T tick while paused: the engine is only advanced when it should
+    // advance. Pause is the single source of truth — focus loss feeds it via
+    // onWindowFocusLost → pause(), so we gate on isPaused alone rather than taking
+    // a separate dependency on window focus that could drift from the managers.
+    // Rendering does NOT depend on ticks — KubrikoViewport redraws the current
+    // actor state every Compose frame, so a gated tick simply freezes the plot on
+    // its last state (it does NOT go black; the prior "tick through pause or it
+    // goes black" claim was incorrect — the only one-time requirement is *starting*
+    // the source, done in GameVM.init).
+    //
+    // The effect is keyed on state.isPaused: when it flips, the effect cancels and
+    // relaunches. While paused it returns immediately (no ticking); on resume it
+    // relaunches with a fresh lastFrameNanos sentinel (-1), so the first resumed
+    // frame computes no delta — resume continues with a normal one-frame cadence,
+    // no huge catch-up jump.
+    //
+    // The per-frame delta is scaled by the sim-rate multiplier, then split into
+    // sub-ticks no larger than a normal frame (see [simTickDeltas]) so fast-forward
+    // stays a faithful speed-up — handing actors one big 4× delta desyncs
+    // lead-aim/turret/bullet integration and makes turrets misfire. Sub-millisecond
+    // scaled deltas yield no sub-ticks (tick(0) is a no-op).
     val manualTickSource = viewModel.manualTickSource
     val simSpeed = rememberUpdatedState(state.simSpeedMultiplier)
-    LaunchedEffect(manualTickSource) {
+    LaunchedEffect(manualTickSource, state.isPaused) {
+        if (state.isPaused) return@LaunchedEffect
         var lastFrameNanos = -1L
         while (isActive) {
             withFrameNanos { now ->
@@ -111,6 +123,14 @@ fun GameScreen(
 }
 
 private const val NANOS_PER_MILLI = 1_000_000f
+
+/**
+ * Fixed right margin the bottom command bar leaves for the bottom-right [DisplayLayersControl] so
+ * the two never overlap. The layers control is a single icon button at 16.dp edge padding; this
+ * reserves it plus breathing room. The bar's FlowRow wraps to extra rows on narrow widths within
+ * the remaining space, so it never needs horizontal scroll.
+ */
+private val COMMAND_BAR_RIGHT_MARGIN = 80.dp
 
 @Composable
 private fun GameScreen(
@@ -171,6 +191,23 @@ private fun GameScreen(
                     .align(Alignment.BottomEnd)
                     .windowInsetsPadding(WindowInsets.navigationBars)
                     .padding(16.dp),
+            )
+        }
+
+        // Squadron command bar (Phase 2 / Unit 7): bottom edge, clear of the bottom-right
+        // DisplayLayersControl. Sibling to the viewport — installs NO full-size pointerInput, so
+        // pan/zoom is unaffected (DebugOverlay precedent). Rendered only when a squadron is
+        // selected (the bar self-hides on a null selectedRecord). The right padding reserves the
+        // DisplayLayersControl margin so the two never overlap; FlowRow inside wraps on narrow
+        // widths rather than colliding.
+        if (!state.isPaused && state.gameResult == null) {
+            SquadronCommandBar(
+                commandState = state.commandState,
+                onIntent = { eventHandler.accept(it) },
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(start = 16.dp, end = COMMAND_BAR_RIGHT_MARGIN, bottom = 16.dp),
             )
         }
 

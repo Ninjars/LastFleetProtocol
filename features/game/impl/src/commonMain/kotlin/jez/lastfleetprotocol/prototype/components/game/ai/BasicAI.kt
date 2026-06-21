@@ -5,10 +5,41 @@ import com.pandulapeter.kubriko.helpers.extensions.normalized
 import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
 import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
+import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture
+import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementRange
+import jez.lastfleetprotocol.prototype.components.game.squadron.MovementBehaviour
+import jez.lastfleetprotocol.prototype.components.game.squadron.OrbitDirection
 
 /**
  * Basic combat AI that selects the nearest valid target from the ship's
- * target provider, manoeuvres to weapon range, and keeps turrets tracking.
+ * target provider, keeps turrets tracking, and — **only when its squadron is
+ * committed** — manoeuvres to weapon range.
+ *
+ * ## Phase 2 control inversion (Unit 3, R12)
+ *
+ * Phase 1 `BasicAI` re-decided move-and-engage *every frame*: it self-selected the
+ * nearest target and always orbited it. Phase 2 inverts this — the squadron is the
+ * unit of command, and `BasicAI` now **consumes** an externally-set command rather than
+ * deciding for itself whether to close. The squadron tick (Unit 4) sets [command] each
+ * frame *before* this ship's update runs; the default ([SquadronCommand.HoldAndFire],
+ * never committed) is the defensive baseline if nothing sets it.
+ *
+ * The seam is modelled as **one sealed [SquadronCommand]** read through a single
+ * exhaustive `when` (learnings Pattern A) — not parallel booleans:
+ *
+ * | command state | fire-control (retarget + setTarget) | move-to-engage (`moveTo` orbit) |
+ * |---|---|---|
+ * | HoldAndFire (Idle/Held) | yes | **no** |
+ * | Repositioning            | yes | no (destination comes from the squadron tick, not here) |
+ * | Committed                | yes | **yes** — the Phase-1 orbit, unchanged |
+ *
+ * **Fire-control is unchanged from Phase 1 and runs in every non-eliminated state.** Only
+ * the `moveTo`-to-engage call is gated on [SquadronState.Committed]. A held squadron must
+ * never close on its own — that gate is what keeps *commit* a deliberate player act (C1).
+ *
+ * The committed branch reuses the exact Phase-1 [calculateEngagementPosition] /
+ * [ORBIT_RANGE_FRACTION] orbit math: the inversion is *control* (who decides), not the
+ * numeric movement model. The characterization tests prove this is bit-for-bit preserved.
  *
  * Item C unit 6: orbit-engagement distance is derived from the ship's actual
  * largest turret effective range (which itself is computed from drag-aware
@@ -24,11 +55,49 @@ class BasicAI(
     private var retargetTimerMs: Int = 0
     private var currentTarget: Ship? = null
 
+    /**
+     * The squadron command this AI consumes each frame. **Set externally by the squadron tick
+     * (Unit 4) before [update] runs.** Defaults to [SquadronCommand.HoldAndFire] — the defensive
+     * baseline: fire freely but never auto-commit / never move-to-engage on its own. Modelled as a
+     * single sealed value (Pattern A) so [update] branches through one exhaustive `when`.
+     */
+    var command: SquadronCommand = SquadronCommand.HoldAndFire
+        private set
+
+    /**
+     * Push the squadron command into this AI (the consumption seam for Unit 4). Idempotent and
+     * allocation-free; carries the [SquadronState] (gates move-to-engage) and the standing
+     * [EngagementPosture] for the committed branch. Call every tick before the ship updates.
+     */
+    fun setCommand(command: SquadronCommand) {
+        this.command = command
+    }
+
     override fun update(ship: Ship, deltaMs: Int) {
+        val target = updateFireControl(ship, deltaMs)
+
+        // Move-to-engage is gated on Committed ONLY (R12). Held/Idle/Repositioning never run the
+        // ship's own target-relative orbit: held never closes (commit stays a player act), and a
+        // repositioning ship's destination is owned by the squadron tick (Unit 4), not BasicAI.
+        when (val c = command) {
+            is SquadronCommand.Committed ->
+                if (target != null) moveToEngage(ship, target, c.posture, c.orbitDirection)
+            SquadronCommand.HoldAndFire,
+            SquadronCommand.Repositioning -> Unit // fire-control only; no move-to-engage here.
+        }
+    }
+
+    /**
+     * Phase-1 fire-control, unchanged and state-independent (runs in every non-eliminated state):
+     * retarget on [retargetIntervalMs] and push the chosen target to the ship's turrets via
+     * [Ship.setTarget]. Returns the live valid target (or null), which the committed branch then
+     * orbits. Carried out before the move gate so committing mid-interval engages the already-held
+     * target immediately rather than waiting a full retarget cycle.
+     */
+    private fun updateFireControl(ship: Ship, deltaMs: Int): Ship? {
         val targets = ship.targetProvider()
 
         retargetTimerMs -= deltaMs
-
         if (retargetTimerMs <= 0) {
             retargetTimerMs = retargetIntervalMs
             if (ship.shipSystems.hasFireControl()) {
@@ -37,26 +106,56 @@ class BasicAI(
         }
 
         val target = currentTarget
-        if (target != null && target.isValidTarget()) {
-            val engagementRange = computeEngagementRange(ship)
-            val engagementPosition = calculateEngagementPosition(ship, target, engagementRange)
-            ship.moveTo(engagementPosition)
+        return if (target != null && target.isValidTarget()) {
             ship.setTarget(target)
+            target
         } else {
             currentTarget = null
             ship.setTarget(null)
+            null
         }
     }
 
     /**
-     * Orbit at [ORBIT_RANGE_FRACTION] × the ship's largest turret effective range.
-     * Falls back to [fallbackWeaponRange] for ships without turrets.
-     * Invariant: orbit distance < effective range (so the AI orbits inside firing range).
+     * The committed move-to-engage, now posture-driven (R6).
+     *
+     * **Invariant:** committed + [EngagementPosture.Default] (Orbit + Effective) reproduces the
+     * exact Phase-1 orbit bit-for-bit — Effective maps to [ORBIT_RANGE_FRACTION] and Orbit keeps
+     * the perpendicular-offset geometry, so the characterization tests stay green. The two axes:
+     * - [EngagementRange]: Effective orbits at [ORBIT_RANGE_FRACTION], Close at [CLOSE_RANGE_FRACTION]
+     *   (nearer the target).
+     * - [MovementBehaviour]: Orbit keeps the perpendicular `sideOffset`; Chase drops it so the ship
+     *   closes directly toward engagement range instead of arcing around.
+     * - [OrbitDirection]: which side the Orbit perpendicular offset goes — CounterClockwise is the
+     *   Phase-1 side (so default posture+direction is unchanged), Clockwise mirrors it. The squadron
+     *   latches this from its side of the inter-fleet axis so a flanking squadron keeps its sweep.
      */
-    private fun computeEngagementRange(ship: Ship): Float {
+    private fun moveToEngage(
+        ship: Ship,
+        target: Ship,
+        posture: EngagementPosture,
+        orbitDirection: OrbitDirection,
+    ) {
+        val engagementRange = computeEngagementRange(ship, posture.range)
+        val engagementPosition =
+            calculateEngagementPosition(ship, target, engagementRange, posture.movement, orbitDirection)
+        ship.moveTo(engagementPosition)
+    }
+
+    /**
+     * Engagement distance = [rangeFraction] × the ship's largest turret effective range, where the
+     * fraction comes from the posture's [EngagementRange] (Effective ⇒ [ORBIT_RANGE_FRACTION],
+     * Close ⇒ [CLOSE_RANGE_FRACTION]). Falls back to [fallbackWeaponRange] for ships without
+     * turrets. Invariant: orbit distance < effective range (so the AI engages inside firing range).
+     */
+    private fun computeEngagementRange(ship: Ship, range: EngagementRange): Float {
+        val fraction = when (range) {
+            EngagementRange.Effective -> ORBIT_RANGE_FRACTION
+            EngagementRange.Close -> CLOSE_RANGE_FRACTION
+        }
         val maxTurretRange = ship.maxTurretEffectiveRangeM()
         return if (maxTurretRange > 0f) {
-            maxTurretRange * ORBIT_RANGE_FRACTION
+            maxTurretRange * fraction
         } else {
             fallbackWeaponRange
         }
@@ -69,8 +168,13 @@ class BasicAI(
         var nearest: Ship? = null
         var nearestDistSq = Float.MAX_VALUE
 
+        // Squadron-scoped focus-fire constraint (Unit 5, R7). Read once per selection; the default
+        // TargetFilter.All admits everything, so autonomous globally-nearest (R10) is unchanged.
+        // Allocation-free in the loop: `allows` is a membership test, not a new list/lambda.
+        val filter = ship.targetFilter
         for (candidate in targets) {
             if (!candidate.isValidTarget()) continue
+            if (!filter.allows(candidate)) continue
             val delta = candidate.body.position - ship.body.position
             val distSq = delta.length().raw.let { it * it }
             if (distSq < nearestDistSq) {
@@ -85,6 +189,8 @@ class BasicAI(
         ship: Ship,
         target: Ship,
         engagementRange: Float,
+        movement: MovementBehaviour,
+        orbitDirection: OrbitDirection,
     ): SceneOffset {
         val toTarget = target.body.position - ship.body.position
         val distance = toTarget.length()
@@ -97,14 +203,31 @@ class BasicAI(
         }
 
         val direction = toTarget.normalized()
-        val perpendicular = SceneOffset(
-            x = (-direction.y.raw).sceneUnit,
-            y = direction.x.raw.sceneUnit,
-        )
-
         val rangeOffset = direction * engagementRange
-        val sideOffset = perpendicular * (engagementRange * 0.3f)
 
+        // Orbit (Phase-1 geometry): bias the standoff point to the side via a perpendicular offset
+        // so the ship arcs around the target. Chase: drop the side offset so the ship drives
+        // straight toward engagement range (a more direct close).
+        val sideFraction = when (movement) {
+            MovementBehaviour.Orbit -> ORBIT_SIDE_OFFSET_FRACTION
+            MovementBehaviour.Chase -> 0f
+        }
+        if (sideFraction == 0f) {
+            return target.body.position - rangeOffset
+        }
+        // The perpendicular side selects the sweep handedness. CounterClockwise is the Phase-1 side
+        // (preserves the characterization); Clockwise mirrors it.
+        val perpendicular = when (orbitDirection) {
+            OrbitDirection.CounterClockwise -> SceneOffset(
+                x = (-direction.y.raw).sceneUnit,
+                y = direction.x.raw.sceneUnit,
+            )
+            OrbitDirection.Clockwise -> SceneOffset(
+                x = direction.y.raw.sceneUnit,
+                y = (-direction.x.raw).sceneUnit,
+            )
+        }
+        val sideOffset = perpendicular * (engagementRange * sideFraction)
         return target.body.position - rangeOffset + sideOffset
     }
 
@@ -115,5 +238,63 @@ class BasicAI(
          * its turrets can actually shoot the target it's pursuing.
          */
         const val ORBIT_RANGE_FRACTION = 0.8f
+
+        /**
+         * Engagement fraction for the **Close** range posture — nearer the target than the
+         * Effective (Phase-1) [ORBIT_RANGE_FRACTION]. **Placeholder — tunable.** Kept < 1.0 so
+         * Close still engages comfortably inside firing range.
+         */
+        const val CLOSE_RANGE_FRACTION = 0.4f
+
+        /**
+         * Perpendicular side-offset fraction (of engagement range) for the **Orbit** movement
+         * behaviour — the Phase-1 value, preserved so Orbit + Effective is bit-for-bit identical
+         * to Phase 1. Chase uses 0 (drives straight in). **Tunable.**
+         */
+        const val ORBIT_SIDE_OFFSET_FRACTION = 0.3f
     }
+}
+
+/**
+ * The AI-side projection of a squadron's command, consumed by [BasicAI] via one exhaustive `when`
+ * (learnings Pattern A). This is the **engagement seam**: the squadron tick translates a squadron's
+ * `(order, combatState, posture)` into one of these and pushes it to each member's
+ * [BasicAI.setCommand] each frame, *before* the per-ship update runs.
+ *
+ * Deliberately a small AI-local sealed type rather than the full `Squadron`: `BasicAI` only needs to
+ * know *whether to move-to-engage* and *with what posture/direction*, not the whole command model.
+ *
+ * | SquadronCommand | driven by | move-to-engage |
+ * |---|---|---|
+ * | [HoldAndFire]   | Unengaged + halt (Ready/Hold) | no  |
+ * | [Repositioning] | Unengaged + a movement target | no (squadron tick owns the destination) |
+ * | [Committed]     | Engaged                       | yes (orbit, [posture]/[orbitDirection]-driven) |
+ *
+ * Eliminated squadrons issue no command (their members run no AI per the `Ship.update` lifecycle
+ * gate), so there is no eliminated case here.
+ */
+sealed interface SquadronCommand {
+
+    /**
+     * Idle or Held — hold station and fire freely; never close on a target. The **default** for an
+     * unset/defensive `BasicAI` so a ship with no squadron driving it never auto-commits.
+     */
+    data object HoldAndFire : SquadronCommand
+
+    /**
+     * Executing a movement verb. Fire-control runs; the ship's own target-relative orbit does **not**
+     * (the squadron tick supplies the cluster destination via `ship.moveTo`, Unit 4).
+     */
+    data object Repositioning : SquadronCommand
+
+    /**
+     * Engaged — release the target-relative orbit and close on the locked target. [posture] is the
+     * standing engagement posture (range + Orbit/Chase); [orbitDirection] is the latched sweep
+     * direction (CW/CCW per the squadron's side of the inter-fleet axis), applied to the Orbit
+     * perpendicular offset. Default posture + CounterClockwise reproduces the exact Phase-1 orbit.
+     */
+    data class Committed(
+        val posture: EngagementPosture = EngagementPosture.Default,
+        val orbitDirection: OrbitDirection = OrbitDirection.CounterClockwise,
+    ) : SquadronCommand
 }

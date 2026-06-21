@@ -49,27 +49,46 @@ import com.pandulapeter.kubriko.types.SceneOffset
  */
 object DemoScenarioPreset {
 
-    /** One ship in the per-side formation, expressed for the player team. */
-    private data class FormationShip(val design: String, val x: Float, val y: Float)
+    /**
+     * One ship in the per-side formation, expressed for the player team.
+     *
+     * [squadron] is the **per-side** squadron suffix (e.g. `"top-wing"`); the actual
+     * stable [SpawnSlotConfig.squadronId] is scoped per team at [SLOTS] build time
+     * (`"player-top-wing"` / `"enemy-top-wing"`) so the two fleets never share a
+     * squadron id. [role] is the class-coherence label (R2).
+     */
+    private data class FormationShip(
+        val design: String,
+        val x: Float,
+        val y: Float,
+        val squadron: String,
+        val role: String,
+    )
 
     /**
      * Player-team formation (x < 0, facing +X toward the enemy). Slot order:
      * top gunship wing (3), core (frigate / cruiser / frigate), bottom gunship
      * wing (3). Each wing is a forward-pointing triangle — apex first.
+     *
+     * Phase 2 grouping: four **class-coherent** squadrons per side (R2) — the two
+     * 3-ship gunship wings (`top-wing` / `bottom-wing`, all light), the single
+     * cruiser (`cruiser`, heavy), and the two frigates (`frigates`, medium). Mixed
+     * class within a squadron is out of scope, so the heavy core ship and the two
+     * mediums form distinct squadrons rather than one "core".
      */
     private val PLAYER_FORMATION: List<FormationShip> = listOf(
         // Top gunship wing — triangle, apex toward the enemy.
-        FormationShip("enemy_light", -2300f, -1000f),
-        FormationShip("enemy_light", -2600f, -1150f),
-        FormationShip("enemy_light", -2600f, -850f),
+        FormationShip("enemy_light", -2300f, -1000f, "top-wing", "gunship wing"),
+        FormationShip("enemy_light", -2600f, -1150f, "top-wing", "gunship wing"),
+        FormationShip("enemy_light", -2600f, -850f, "top-wing", "gunship wing"),
         // Core: frigate / cruiser / frigate down the column centre.
-        FormationShip("enemy_medium", -2500f, -300f),
-        FormationShip("enemy_heavy", -2500f, 0f),
-        FormationShip("enemy_medium", -2500f, 300f),
+        FormationShip("enemy_medium", -2500f, -300f, "frigates", "frigates"),
+        FormationShip("enemy_heavy", -2500f, 0f, "cruiser", "cruiser"),
+        FormationShip("enemy_medium", -2500f, 300f, "frigates", "frigates"),
         // Bottom gunship wing — triangle, apex toward the enemy.
-        FormationShip("enemy_light", -2300f, 1000f),
-        FormationShip("enemy_light", -2600f, 850f),
-        FormationShip("enemy_light", -2600f, 1150f),
+        FormationShip("enemy_light", -2300f, 1000f, "bottom-wing", "gunship wing"),
+        FormationShip("enemy_light", -2600f, 850f, "bottom-wing", "gunship wing"),
+        FormationShip("enemy_light", -2600f, 1150f, "bottom-wing", "gunship wing"),
     )
 
     val SLOTS: List<SpawnSlotConfig> =
@@ -80,6 +99,8 @@ object DemoScenarioPreset {
                 teamId = "player",
                 withAI = true,
                 drawOrder = 10f,
+                squadronId = "player-${ship.squadron}",
+                squadronRole = ship.role,
             )
         } + PLAYER_FORMATION.map { ship ->
             // Enemy mirror: X negated, rotated 180° to face the player.
@@ -90,6 +111,8 @@ object DemoScenarioPreset {
                 withAI = true,
                 drawOrder = 20f,
                 rotationDegrees = 180f,
+                squadronId = "enemy-${ship.squadron}",
+                squadronRole = ship.role,
             )
         }
 }

@@ -6,8 +6,11 @@ import com.pandulapeter.kubriko.helpers.ManualTickSource
 import com.pandulapeter.kubriko.manager.ViewportManager
 import com.pandulapeter.kubriko.pointerInput.PointerInputManager
 import jez.lastfleetprotocol.prototype.components.game.GameStateHolder
+import jez.lastfleetprotocol.prototype.components.game.managers.CommandUiState
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.GameResult
+import jez.lastfleetprotocol.prototype.components.game.managers.PostureAxis
+import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.PendingScenario
 import jez.lastfleetprotocol.prototype.ui.common.ViewModelContract
 import jez.lastfleetprotocol.prototype.utils.export.DevToolsGate
@@ -31,6 +34,20 @@ sealed interface GameIntent {
 
     /** Time controls (Radar View Phase 1 / U6, R15): set the sim-rate multiplier. */
     data class SetSimSpeed(val multiplier: Float) : GameIntent
+
+    // ---- Squadron command (Unit 7) — routed to GameStateManager.commandManager ----
+
+    /** Select a player squadron by its stable id (from a bar list or a resolved plot tap). */
+    data class SelectSquadron(val squadronId: String) : GameIntent
+
+    /** Issue an immediate standing order (Ready/Hold/Assault/AttackFlank/Withdraw) on the selection. */
+    data class IssueOrder(val order: StandingOrder) : GameIntent
+
+    /** Toggle a posture axis (Movement Orbit↔Chase / Range Effective↔Close) on the selection. */
+    data class TogglePosture(val axis: PostureAxis) : GameIntent
+
+    /** Cycle the selection's flank-side preference: Auto → Clockwise → Counter-clockwise → Auto. */
+    data object CycleFlankPreference : GameIntent
 }
 
 data class GameState(
@@ -57,6 +74,12 @@ data class GameState(
      * source; the time-control chips highlight the active value.
      */
     val simSpeedMultiplier: Float = 1f,
+    /**
+     * Unit 7: the squadron command surface (selection + verb/mode state machine), mirrored from
+     * `GameStateManager.commandManager.state`. The contextual command bar reads this; the radar
+     * overlay (Unit 8) reads `selectedSquadronId` + `mode` so the bar and plot agree.
+     */
+    val commandState: CommandUiState = CommandUiState(),
 )
 
 sealed interface GameSideEffect {
@@ -104,7 +127,8 @@ class GameVM(
         _isPaused,
         gameStateManager.showRangeRings,
         _simSpeed,
-    ) { result, paused, showRangeRings, simSpeed ->
+        gameStateManager.commandState,
+    ) { result, paused, showRangeRings, simSpeed, commandState ->
         GameState(
             kubriko = gameStateHolder.gameKubriko,
             viewportManager = viewportManager,
@@ -114,6 +138,7 @@ class GameVM(
             canShowDebugOverlay = canShowDebugOverlay,
             showRangeRings = showRangeRings,
             simSpeedMultiplier = simSpeed,
+            commandState = commandState,
         )
     }.stateIn(
         viewModelScope,
@@ -150,6 +175,13 @@ class GameVM(
             )
 
             is GameIntent.SetSimSpeed -> _simSpeed.value = intent.multiplier
+
+            // Squadron command (Unit 7) — forwarded to the manager, which owns the state machine
+            // (mirrors the showRangeRings round-trip; the composable holds no business logic).
+            is GameIntent.SelectSquadron -> gameStateManager.selectSquadron(intent.squadronId)
+            is GameIntent.IssueOrder -> gameStateManager.issueOrder(intent.order)
+            is GameIntent.TogglePosture -> gameStateManager.togglePosture(intent.axis)
+            GameIntent.CycleFlankPreference -> gameStateManager.cycleFlankPreference()
         }
     }
 

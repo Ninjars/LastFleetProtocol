@@ -23,8 +23,49 @@ data class Scenario(
     val terrain: List<TerrainConfig> = emptyList(),
 ) {
     companion object {
-        const val CURRENT_VERSION: Int = 1
+        /**
+         * Bumped 1 → 2 in Phase 2 ("The Admiral's Hand"): [SpawnSlotConfig] gained
+         * `squadronId` / `squadronRole` so slots can declare squadron membership by
+         * stable id (never list index/name). Legacy v1 scenarios are rejected at the
+         * load boundary by [requireSupportedVersion] — they predate squadron grouping
+         * and must be re-authored, not silently up-converted.
+         */
+        const val CURRENT_VERSION: Int = 2
     }
+}
+
+/**
+ * Reject a [Scenario] whose [Scenario.formatVersion] is not the current supported
+ * version at the **load boundary** (see `FileScenarioRepository.load`). Mirrors
+ * `ShipDesign.requireSupportedVersion`: version-detection lives at the read site, and a
+ * legacy format fails loudly with a clear message rather than being silently mis-parsed.
+ *
+ * @param source human-readable origin (file name / path) for the error message.
+ */
+fun Scenario.requireSupportedVersion(source: String): Scenario {
+    if (formatVersion == Scenario.CURRENT_VERSION) return this
+    throw ScenarioLoadError.UnsupportedFormat(
+        source = source,
+        scenarioName = name,
+        actualVersion = formatVersion,
+        supportedVersion = Scenario.CURRENT_VERSION,
+    )
+}
+
+/**
+ * Load-time failures for [Scenario]. Sibling to `ShipDesignLoadError`; an
+ * [IllegalArgumentException] so existing decode-time catch sites keep working.
+ */
+sealed class ScenarioLoadError(message: String) : IllegalArgumentException(message) {
+    data class UnsupportedFormat(
+        val source: String,
+        val scenarioName: String,
+        val actualVersion: Int,
+        val supportedVersion: Int,
+    ) : ScenarioLoadError(
+        "Unsupported scenario formatVersion=$actualVersion for '$scenarioName' from $source. " +
+            "Current supported version is $supportedVersion; re-author or re-export this scenario.",
+    )
 }
 
 /**
@@ -55,6 +96,22 @@ data class SpawnSlotConfig(
      * the default and decoded as 0 when missing.
      */
     val rotationDegrees: Float = 0f,
+    /**
+     * Stable id of the squadron this slot belongs to, or `null` when the slot is
+     * **ungrouped** (no squadron — spawned but not part of a command squadron).
+     * Membership is bound by this id, never by list index or display name, so
+     * reordering slots never reassigns squadrons (slot-system authoring learnings).
+     * Default `null` so an ungrouped slot is the cheap zero-config case; squadron
+     * grouping is opt-in per slot.
+     */
+    val squadronId: String? = null,
+    /**
+     * Role/class label for the squadron (R2 class-coherence; carried to the command
+     * bar). Only meaningful when [squadronId] is non-null; ignored otherwise. Kept as
+     * a free-form `String?` to stay minimal — no speculative role enum, and orders are
+     * runtime state, never authored here.
+     */
+    val squadronRole: String? = null,
 )
 
 /**

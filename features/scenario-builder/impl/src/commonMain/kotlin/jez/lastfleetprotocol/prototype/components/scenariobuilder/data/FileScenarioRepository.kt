@@ -1,7 +1,9 @@
 package jez.lastfleetprotocol.prototype.components.scenariobuilder.data
 
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Scenario
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.ScenarioLoadError
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.ScenarioRepository
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.requireSupportedVersion
 import jez.lastfleetprotocol.prototype.utils.deleteFile
 import jez.lastfleetprotocol.prototype.utils.listFiles
 import jez.lastfleetprotocol.prototype.utils.loadFile
@@ -45,8 +47,21 @@ class FileScenarioRepository : ScenarioRepository {
         val fileName = sanitizeFilenameStem(name)
         val content = loadFile(SCENARIOS_DIRECTORY, "$fileName.json") ?: return null
         return try {
-            json.decodeFromString<Scenario>(content)
+            val scenario = json.decodeFromString<Scenario>(content)
+            // Version is rejected at the load boundary: a legacy formatVersion must NOT be
+            // silently mis-parsed against a stale schema. requireSupportedVersion throws a
+            // ScenarioLoadError on mismatch; we honour the repository contract ("null =
+            // not found / unreadable") by catching it below — but log loudly first so the
+            // loud-reject intent (re-author required) is preserved in the dev log.
+            scenario.requireSupportedVersion(source = "$fileName.json")
+        } catch (e: ScenarioLoadError) {
+            // Unsupported / legacy formatVersion: log loudly, then degrade to "not found"
+            // so the load boundary (ScenarioBuilderVM.load) never sees an uncaught throw.
+            println("[scenario] rejecting unsupported scenario '$fileName.json': ${e.message}")
+            null
         } catch (e: Exception) {
+            // Malformed / undecodable JSON degrades to "not found" (precedent:
+            // FileShipDesignRepository null-on-decode-error).
             null
         }
     }

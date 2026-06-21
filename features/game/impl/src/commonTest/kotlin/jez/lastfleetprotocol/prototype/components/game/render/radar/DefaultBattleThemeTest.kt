@@ -27,10 +27,20 @@ private object PhosphorGreenTheme : BattleTheme {
     override val eventShipLoss: Color = Color(0xFF44FF00)
     override val statusDamaged: Color = Color(0xFF88FF22)
     override val statusDisabled: Color = Color(0xFF338833)
+    override val commandIdleRing: Color = Color(0xFFBBFF77)
+    override val commandHeldRing: Color = Color(0x803C6622)
+    override val commandReposition: Color = Color(0xFF77FFAA)
+    override val commandCommitted: Color = Color(0xFFCCFF55)
+    override val commandFocusLock: Color = Color(0xCC99FF44)
+    override val commandSelection: Color = Color(0xFFEFFFE7)
+    override val commandIdlePulse: Color = Color(0xFFDDFF99)
+    override val commandReticle: Color = Color(0xCCEFFFE0)
     override val iconStrokeWidth: Float = 3f
     override val vectorStrokeWidth: Float = 2.5f
     override val trailStrokeWidth: Float = 2f
     override val ringStrokeWidth: Float = 1.5f
+    override val commandRingStrokeWidth: Float = 3.5f
+    override val commandSelectionStrokeWidth: Float = 4f
 }
 
 class DefaultBattleThemeTest {
@@ -59,10 +69,20 @@ class DefaultBattleThemeTest {
         "eventShipLoss" to { it.eventShipLoss },
         "statusDamaged" to { it.statusDamaged },
         "statusDisabled" to { it.statusDisabled },
+        "commandIdleRing" to { it.commandIdleRing },
+        "commandHeldRing" to { it.commandHeldRing },
+        "commandReposition" to { it.commandReposition },
+        "commandCommitted" to { it.commandCommitted },
+        "commandFocusLock" to { it.commandFocusLock },
+        "commandSelection" to { it.commandSelection },
+        "commandIdlePulse" to { it.commandIdlePulse },
+        "commandReticle" to { it.commandReticle },
         "iconStrokeWidth" to { it.iconStrokeWidth },
         "vectorStrokeWidth" to { it.vectorStrokeWidth },
         "trailStrokeWidth" to { it.trailStrokeWidth },
         "ringStrokeWidth" to { it.ringStrokeWidth },
+        "commandRingStrokeWidth" to { it.commandRingStrokeWidth },
+        "commandSelectionStrokeWidth" to { it.commandSelectionStrokeWidth },
     )
 
     @Test
