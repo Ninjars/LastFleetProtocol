@@ -102,6 +102,14 @@ internal class SquadronBinding(
     val basicAis: List<BasicAI?> = ships.map { ship ->
         ship?.aiModules?.firstNotNullOfOrNull { it as? BasicAI }
     }
+
+    /**
+     * The world point this squadron's cluster is steering toward, as computed by the most recent
+     * [applySquadronTick] (the Assault/Flank/Withdraw target, or `null` when halting or engaged).
+     * Cached here so the radar's order indicator points at the **exact** target the sim is using —
+     * the tick runs before the overlay reads it each frame (manager ordering), so it is never stale.
+     */
+    var lastMovementTarget: SceneOffset? = null
 }
 
 /**
@@ -317,6 +325,9 @@ internal fun applySquadronTick(
         filter = TargetFilter.All
         command = if (moveTarget != null) SquadronCommand.Repositioning else SquadronCommand.HoldAndFire
     }
+
+    // Cache the computed target so the radar's order indicator points at the exact sim target.
+    binding.lastMovementTarget = moveTarget
 
     val heading = squadron.headingToward(moveTarget)
 
@@ -836,21 +847,15 @@ class GameStateManager(
      */
     internal fun buildCommandSnapshots(): List<SquadronCommandSnapshot> {
         if (playerBindings.isEmpty()) return emptyList()
-        val playerCenter = playerBindings.mapNotNull { it.squadron.anchor() }.centroidOrNull()
-        val enemyCenter = enemyBindings.mapNotNull { it.squadron.anchor() }.centroidOrNull()
-        val geometry = FleetGeometry(ownCenter = playerCenter, enemyCenter = enemyCenter)
         return playerBindings.map { binding ->
             val squadron = binding.squadron
-            val anchor = squadron.anchor()
-            val moveTarget = if (squadron.isEngaged) {
-                null
-            } else {
-                movementTargetFor(squadron.order, anchor, geometry, nearestEnemyAnchor(anchor, enemyBindings))
-            }
             SquadronCommandSnapshot(
                 record = squadron.stateRecord(),
-                anchor = anchor,
-                movementTarget = moveTarget,
+                anchor = squadron.anchor(),
+                // The exact target the tick is steering toward this frame (Assault/Flank/Withdraw
+                // point, with the real heavy-gun flank distance + flank latch) — read from the tick's
+                // cache so the indicator can never diverge from the sim. Null when halting/engaged.
+                movementTarget = binding.lastMovementTarget,
                 focusTargetAnchor = lockedTargetAnchor(squadron),
             )
         }
