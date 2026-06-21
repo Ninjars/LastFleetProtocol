@@ -166,16 +166,30 @@ What the reframe **changes in emphasis**:
 
 ### The model
 
-- **The player commands squadrons, not ships.** Ships are grouped into squadrons at skirmish
-  setup. Orders are issued at squadron level: movement intents (advance on X, hold this line,
-  refuse the flank, disengage) and fire intents (concentrate on target Y, fire at will).
-- **Engagement posture sets behavioural intent.** A *committed* squadron's posture shapes how
-  its ships engage, on **two orthogonal axes** (Phase 2 reframe — supersedes the original single
-  "stance" axis of *aggressive/defensive*, which conflated how-to-move with how-close):
-  *movement behaviour* — how ships move relative to the target (**orbit / chase**, later
-  stationary/strafe) — and *engagement range* — the band they hold relative to their main-weapon
-  range (**effective ≈ 50–75% / close ≈ 30–40%**, later far). Each ships as a minimum-viable set
-  intended to expand. The posture pair is the coarse knob that must be enough to play on a phone.
+> **Command-model reframe (2026-06-20, `docs/plans/2026-06-20-001-feat-fleet-relative-command-model.md`).**
+> Playtesting the first cut showed tap-a-point movement + an explicit Engage commit invited *micro*
+> (hand-dodging fire), and the verbs read as redundant. The model below is the reframe: **fleet-relative
+> orders × combat state, with contact-driven engagement.** It *reverses* the original C2 "explicit
+> commit seam" (see §8); the C1 agency line — geometry + commitment timing — is preserved, but
+> commitment is now expressed by *which order* you give, not a separate act.
+
+- **The player commands squadrons, not ships, with broad fleet-relative orders.** Ships are grouped
+  into squadrons at setup. A squadron carries a persistent **standing order** — **Ready** (hold
+  position, fight on contact), **Hold** (hold, never engage), **Assault** (drive at the enemy centre),
+  **Attack Flank** (swing wide to the enemy's flank), **Withdraw** (fall back) — whose movement target
+  is *computed from fleet geometry* (the inter-fleet centres/axis), not a tapped point. Orders are
+  immediate; the player re-orders at will.
+- **Engagement is contact-driven (combat state), not a separate command.** Layered on the standing
+  order is a reactive **combat state**: **Unengaged** (executing the order; turrets fire at any
+  in-range target) → **Engaged** (locked onto the *closest* enemy squadron in range, orbiting/closing
+  per posture) the moment an enemy enters firing range. Hold and Withdraw never engage; Ready/Assault/
+  Attack-Flank do. The lock releases (resuming the order) when the target squadron dies or a new order
+  is issued.
+- **Engagement posture sets behavioural intent while Engaged**, on **two orthogonal axes** (supersedes
+  the original single *aggressive/defensive* stance): *movement behaviour* (**orbit / chase**) — orbit
+  sweeps in the squadron's flank-derived direction (CW/CCW), chase closes straight in — and
+  *engagement range* (**effective ≈ 50–75% / close ≈ 30–40%** of main-weapon range). A minimum-viable
+  set intended to expand; the coarse knob that must be enough to play on a phone.
 - **The AI is layered, and symmetric with the player.** Every ship runs its own local
   decision-making AI, beneath a squadron-level decision layer and (potentially) a
   fleet-level orchestrator. The player *is* the fleet-level layer for their side; the
@@ -337,16 +351,24 @@ for its own brainstorm when its phase (§9) comes up. **Bold** = highest leverag
 > `docs/brainstorms/2026-06-16-command-phase2-requirements.md`).** Summary below; the brainstorm
 > is the authority for the detail.
 
-- **C1. The agency line.** *Resolved:* agency = **force geometry + commitment timing** — where
-  squadrons are pointed, and *when* to commit / hold / withdraw on a live read of the battle.
-  The ship-AI's competence ceiling is set so this read is never taken away. Validated against
-  the §5 cadence contract as a *necessary-not-sufficient* secondary signal; the primary gate is
-  the subjective "the win was mine" read.
-- C2. Command vocabulary v1. *Resolved:* movement verbs = **advance / hold / withdraw /
-  reposition-to-point**; engagement posture = **two axes** (movement behaviour orbit/chase ×
-  range effective/close, see §5); **focus-fire** as a build-then-judge candidate. Orders are
-  in-the-moment (no conditionals); the player may re-order at will. The key behaviour is the
-  **commit seam**: held = hold station + fire freely; committing releases movement-to-engage.
+> **Command-model reframe (2026-06-20).** C2's *command surface* below was superseded by the
+> fleet-relative model (§5; `docs/plans/2026-06-20-001-feat-fleet-relative-command-model.md`): orders
+> became broad, fleet-relative (Ready/Hold/Assault/Attack-Flank/Withdraw, geometry-derived targets) and
+> the explicit commit seam became **contact-driven engagement** (a combat state, not an act). C1 (the
+> agency line) stands; C3/C4 stand.
+
+- **C1. The agency line.** *Resolved (stands):* agency = **force geometry + commitment timing** — where
+  squadrons are pointed, and *when* to commit / hold / withdraw on a live read of the battle. Under the
+  reframe, commitment timing is expressed by *which order* you give (Assault/Attack-Flank vs Hold vs
+  Withdraw) rather than a separate Engage tap. The ship-AI's competence ceiling is set so this read is
+  never taken away. The primary gate is the subjective "the win was mine" read; the §5 cadence is a
+  *necessary-not-sufficient* secondary signal.
+- C2. Command vocabulary. *Superseded by the 2026-06-20 reframe* (the brainstorm's advance/reposition
+  tap-points + explicit-commit seam are replaced): standing orders **Ready / Hold / Assault / Attack
+  Flank / Withdraw** with fleet-geometry-derived targets × a contact-driven **combat state**
+  (Unengaged → Engaged, locking the closest in-range enemy squadron); engagement posture = **two axes**
+  (orbit/chase × effective/close, see §5). Orders are immediate; the player re-orders at will. Manual
+  focus-fire is deferred (the engagement lock now drives targeting); Switch-Flank deferred.
 - C3. Squadron cohesion model. *Resolved:* squadrons are **role/class-coherent** (sidesteps the
   mismatched-speed case); cohesion is **cluster-and-move around an anchor** with a hardcoded
   drift tolerance for Phase 2. Named formation shapes and a per-squadron discipline stat are
@@ -416,10 +438,13 @@ the experiential anchors (§6). Two AI fleets, no player commands yet. Watch bat
 
 ### Phase 2 — The admiral's hand (squadrons + command)
 
-Squadron grouping, the v1 command verbs (C2), the two-axis engagement posture (see §5), and the
-ship-level behaviours that make orders look intelligent (station keeping, target selection, the
-held/committed commit seam). Playable skirmish vs. AI admiral (can be dumb). Brainstorm +
-requirements: `docs/brainstorms/2026-06-16-command-phase2-requirements.md`.
+Squadron grouping, the command verbs, the two-axis engagement posture (see §5), and the
+ship-level behaviours that make orders look intelligent (station keeping, target selection,
+engagement). Playable skirmish vs. AI admiral (can be dumb). Brainstorm + requirements:
+`docs/brainstorms/2026-06-16-command-phase2-requirements.md`. **Mid-Phase-2 the command surface was
+reframed to fleet-relative orders × contact-driven combat state** (§5;
+`docs/plans/2026-06-20-001-feat-fleet-relative-command-model.md`) — the original explicit
+held/committed commit seam is superseded by automatic engagement on contact.
 
 The Phase 2 opponent is an **aggression-weighted RandomAdmiral** — a placeholder, not the
 "two admirals, one surface" enemy promised in §5. The competent enemy admiral is a substantial

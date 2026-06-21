@@ -133,7 +133,10 @@ and re-target, not a rewrite.
 - [x] **U6 — RandomAdmiral on the new verbs.** *(Done in U1.)* Re-point the admiral's weighted picker at
   {Assault, Attack Flank, Hold, Withdraw}; aggression skews toward Assault/Attack-Flank. The
   committed-guard becomes "don't re-order while Engaged" (or keep the bounded window). Tests updated.
-- [~] **U7 — Radar command layer.** *(Partial — symbology rederived from `(order, combatState)` and compiles. **The fleet-relative order anchors from the sketch (assault/flank/withdraw target boxes) are not yet drawn**, nor the orbit-direction hint — remaining work.)* Draw the computed order anchors (assault/flank/withdraw targets)
+- [x] **U7 — Radar command layer.** *(Done — symbology per `(order, combatState)`; the order intent
+  vector now points at the sim's exact computed target (Assault/Flank/Withdraw), read from the tick's
+  cache; per-state rings, posture glyph (Orbit/Chase), and focus/lock-line. The CW/CCW orbit-direction
+  hint is **deferred as low-value** — the Orbit/Chase glyph already conveys the engagement style.)* Draw the computed order anchors (assault/flank/withdraw targets)
   and the Engaged orbit direction; reflect the order × combat-state in symbology. Reuse
   `CommandSymbology`. Idle≠Hold legibility re-expressed as order + Ready/Engaged.
 - [x] **U9 — Engage the closest squadron (not a first-contact lock).** *(Done — added after play.)* The
@@ -143,7 +146,9 @@ and re-target, not a rewrite.
   direction stays latched across switches (only a new order re-latches). *(Possible future polish: a
   small switch-hysteresis if near-equidistant squadrons cause target thrash.)*
 
-- [ ] **U8 — Design-doc fold-back.** Record the contact-driven-commit reversal of C1, the order ×
+- [x] **U8 — Design-doc fold-back.** *(Done — `docs/game_design.md` §5 (command model), §8 C1/C2 (the
+  commit-seam reversal), and §9 Phase 2 updated to the fleet-relative orders × contact-driven combat
+  state.)* Record the contact-driven-commit reversal of C1, the order ×
   combat-state model, and the fleet-relative verb set in `docs/game_design.md`.
 
 ## Scope boundaries
