@@ -10,6 +10,7 @@ import jez.lastfleetprotocol.prototype.components.game.ai.BasicAITestShips
 import jez.lastfleetprotocol.prototype.components.game.ai.SquadronCommand
 import jez.lastfleetprotocol.prototype.components.game.managers.FleetCommand
 import jez.lastfleetprotocol.prototype.components.game.managers.FleetGeometry
+import jez.lastfleetprotocol.prototype.components.game.managers.FlankUnit
 import jez.lastfleetprotocol.prototype.components.game.managers.SquadronBinding
 import jez.lastfleetprotocol.prototype.components.game.managers.applySquadronTick
 import jez.lastfleetprotocol.prototype.components.game.managers.movementTargetFor
@@ -153,25 +154,41 @@ class ClusterAndMoveTests {
     // ---- U2: flank geometry from gun-range overlap ---------------------------
 
     @Test
-    fun flankDistance_isEnemyHeavyGunRangePlusPadding_withFallbackWhenUnarmed() {
-        val armed = FleetGeometry(point(0f, 0f), point(5000f, 0f), enemyHeavyGunRangeM = 2000f)
-        assertEquals(2000f + FleetCommand.FLANK_PADDING_M, armed.flankDistance(), 0.001f)
+    fun flankDistance_isShipCountWeightedReachTowardTheFlank_plusPadding() {
+        // Enemy centre (0,0); flank direction +y. Two units:
+        //  - 3 light ships, range 1750, sitting +1000 on the flank side → reach 1750 + 1000 = 2750
+        //  - 1 heavy ship, range 4667, at the centre → reach 4667 + 0 = 4667
+        // ship-count-weighted mean = (3*2750 + 1*4667)/4 = 3229.25, + padding.
+        val g = FleetGeometry(
+            ownCenter = point(0f, -5000f),
+            enemyCenter = point(0f, 0f),
+            enemyUnits = listOf(
+                FlankUnit(point(0f, 1000f), rangeM = 1750f, weight = 3f),
+                FlankUnit(point(0f, 0f), rangeM = 4667f, weight = 1f),
+            ),
+        )
+        val expected = (3f * 2750f + 1f * 4667f) / 4f + FleetCommand.FLANK_PADDING_M
+        assertEquals(expected, g.flankDistance(0f to 1f), 1f)
 
-        val unarmed = FleetGeometry(point(0f, 0f), point(5000f, 0f), enemyHeavyGunRangeM = 0f)
-        assertEquals(FleetCommand.FLANK_FALLBACK_M, unarmed.flankDistance(), 0.001f)
+        val noUnits = FleetGeometry(point(0f, 0f), point(0f, 5000f), enemyUnits = emptyList())
+        assertEquals(FleetCommand.FLANK_FALLBACK_M, noUnits.flankDistance(0f to 1f), 0.001f)
     }
 
     @Test
     fun attackFlank_swingsToFlankPoint_thenAdvancesOnceFlankReached() {
         // Enemy centre at (5000,0); axis = +x ⇒ the flank offset is purely lateral (±y).
-        val g = FleetGeometry(point(0f, 0f), point(5000f, 0f), enemyHeavyGunRangeM = 2000f)
+        val g = FleetGeometry(
+            point(0f, 0f),
+            point(5000f, 0f),
+            enemyUnits = listOf(FlankUnit(point(5000f, 0f), rangeM = 2000f, weight = 1f)),
+        )
         val nearestEnemy = point(4800f, 0f)
         val anchor = point(0f, 500f)
 
         // Not yet reached the flank ⇒ steer to the flank point: x stays at centre, |y| = stand-off.
         val flankTarget = movementTargetFor(StandingOrder.AttackFlank, anchor, g, nearestEnemy, flankReached = false)!!
         assertEquals(5000f, flankTarget.x.raw, 1f, "flank point is purely lateral (centre x)")
-        assertEquals(g.flankDistance(), kotlin.math.abs(flankTarget.y.raw), 1f, "lateral offset = heavy-gun stand-off")
+        assertEquals(g.flankDistance(0f to 1f), kotlin.math.abs(flankTarget.y.raw), 1f, "lateral offset = weighted flank stand-off")
 
         // Once the flank is reached (latched) ⇒ advance to the nearest enemy — not before, so the flank
         // is a genuine wide sweep rather than a beeline that triggers near the spawn stand-off radius.
