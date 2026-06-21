@@ -8,8 +8,11 @@ import jez.lastfleetprotocol.prototype.components.game.actors.ShipSpec
 import jez.lastfleetprotocol.prototype.components.game.ai.BasicAI
 import jez.lastfleetprotocol.prototype.components.game.ai.BasicAITestShips
 import jez.lastfleetprotocol.prototype.components.game.ai.SquadronCommand
+import jez.lastfleetprotocol.prototype.components.game.managers.FleetCommand
+import jez.lastfleetprotocol.prototype.components.game.managers.FleetGeometry
 import jez.lastfleetprotocol.prototype.components.game.managers.SquadronBinding
 import jez.lastfleetprotocol.prototype.components.game.managers.applySquadronTick
+import jez.lastfleetprotocol.prototype.components.game.managers.movementTargetFor
 import jez.lastfleetprotocol.prototype.components.gamecore.data.CombatStats
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType
 import jez.lastfleetprotocol.prototype.components.gamecore.data.MovementConfig
@@ -145,6 +148,36 @@ class ClusterAndMoveTests {
             // And each got the Repositioning command (fire-control only; no self-orbit).
             assertEquals(SquadronCommand.Repositioning, ai(ship).command)
         }
+    }
+
+    // ---- U2: flank geometry from gun-range overlap ---------------------------
+
+    @Test
+    fun flankDistance_isEnemyHeavyGunRangePlusPadding_withFallbackWhenUnarmed() {
+        val armed = FleetGeometry(point(0f, 0f), point(5000f, 0f), enemyHeavyGunRangeM = 2000f)
+        assertEquals(2000f + FleetCommand.FLANK_PADDING_M, armed.flankDistance(), 0.001f)
+
+        val unarmed = FleetGeometry(point(0f, 0f), point(5000f, 0f), enemyHeavyGunRangeM = 0f)
+        assertEquals(FleetCommand.FLANK_FALLBACK_M, unarmed.flankDistance(), 0.001f)
+    }
+
+    @Test
+    fun attackFlank_offsetsLaterallyAtStandoff_thenAdvancesOnceWithinIt() {
+        // Enemy centre at (5000,0); axis = +x ⇒ the flank offset is purely lateral (±y).
+        val g = FleetGeometry(point(0f, 0f), point(5000f, 0f), enemyHeavyGunRangeM = 2000f)
+        val nearestEnemy = point(4800f, 0f)
+
+        // Far from the enemy centre ⇒ steer to the flank point: x stays at the centre, |y| = stand-off.
+        val far = point(0f, 500f) // dist to centre ≈ 5025 > flankDistance (2600)
+        val flankTarget = movementTargetFor(StandingOrder.AttackFlank, far, g, nearestEnemy)!!
+        assertEquals(5000f, flankTarget.x.raw, 1f, "flank point is purely lateral (centre x)")
+        assertEquals(g.flankDistance(), kotlin.math.abs(flankTarget.y.raw), 1f, "lateral offset = heavy-gun stand-off")
+
+        // Within the stand-off radius ⇒ advance to the nearest enemy (no stalling at the flank point).
+        val close = point(4000f, 0f) // dist to centre = 1000 < 2600
+        val advance = movementTargetFor(StandingOrder.AttackFlank, close, g, nearestEnemy)!!
+        assertEquals(nearestEnemy.x.raw, advance.x.raw, 0.001f)
+        assertEquals(nearestEnemy.y.raw, advance.y.raw, 0.001f)
     }
 
     /** A ship with REAL thrust so it can actually translate when driven over frames. */

@@ -110,15 +110,24 @@ internal class SquadronBinding(
  * squadron anchors. Carries the own-side and enemy-side fleet centres so each squadron can derive
  * its movement target + side-of-axis.
  *
- * U1 placeholder: flank geometry is a simple perpendicular offset; a later unit refines it.
- *
  * @property ownCenter centroid of this side's live squadron anchors, or `null` if none.
  * @property enemyCenter centroid of the enemy side's live squadron anchors, or `null` if none.
+ * @property enemyHeavyGunRangeM the longest turret effective range across the enemy fleet (its
+ *   "heavy guns" reach) — the basis for the flank stand-off distance. 0 ⇒ unarmed/unknown.
  */
 internal data class FleetGeometry(
     val ownCenter: SceneOffset?,
     val enemyCenter: SceneOffset?,
+    val enemyHeavyGunRangeM: Float = 0f,
 ) {
+    /**
+     * Lateral stand-off distance from the enemy centre for a flank position (U2): the enemy's heavy-gun
+     * reach + padding, so a flanker swings to the edge of the enemy's longest-range fire envelope.
+     * Falls back to [FleetCommand.FLANK_FALLBACK_M] when the enemy fleet is unarmed/unknown. Tunable.
+     */
+    fun flankDistance(): Float =
+        if (enemyHeavyGunRangeM > 0f) enemyHeavyGunRangeM + FleetCommand.FLANK_PADDING_M
+        else FleetCommand.FLANK_FALLBACK_M
     /** Unit vector own→enemy (the "forward" axis), or `null` when either centre is absent/coincident. */
     fun axis(): Pair<Float, Float>? {
         val o = ownCenter ?: return null
@@ -146,10 +155,13 @@ internal data class FleetGeometry(
     }
 }
 
-/** Placeholder geometry constants for fleet-relative movement targets (U1). */
+/** Geometry constants for fleet-relative movement targets. Tunable. */
 internal object FleetCommand {
-    // TODO(U2): proper flank-from-gun-overlap geometry; this is a flat perpendicular offset.
-    const val FLANK_OFFSET_M = 1500f
+    /** Padding (m) added to the enemy heavy-gun reach for the flank stand-off distance (U2). */
+    const val FLANK_PADDING_M = 600f
+
+    /** Flank stand-off (m) when the enemy fleet's gun reach is unknown/unarmed (U2 fallback). */
+    const val FLANK_FALLBACK_M = 1500f
 
     /** Withdraw fall-back distance (m) away from the nearest enemy squadron. */
     const val WITHDRAW_DISTANCE_M = 1500f
@@ -160,7 +172,8 @@ internal object FleetCommand {
  * halt (Ready/Hold). Computed from the per-frame [geometry] (U1 placeholder geometry):
  * - Ready/Hold → null (halt).
  * - Assault → enemy fleet centre.
- * - AttackFlank → enemy centre + perpendicular-to-axis offset toward the squadron's side.
+ * - AttackFlank → a flank point off the enemy's far flank at the heavy-gun stand-off distance; once
+ *   swung in within that radius (unengaged), advance to the nearest enemy to make contact.
  * - Withdraw → own anchor pushed away from the nearest enemy squadron anchor.
  */
 internal fun movementTargetFor(
@@ -177,19 +190,31 @@ internal fun movementTargetFor(
         val center = geometry.enemyCenter
         val axis = geometry.axis()
         if (center == null || axis == null) {
-            center
+            nearestEnemyAnchor ?: center
         } else {
-            // Perpendicular to the axis. Side: Clockwise (left) offsets one way, CCW (right) the other.
-            // TODO(U2): proper flank-from-gun-overlap.
-            val px = -axis.second
-            val py = axis.first
-            // Flank to the OPPOSITE side from naive side-of-axis: a squadron flanks toward the enemy's
-            // far flank, not the side it's already on.
-            val sign = if (geometry.sideFor(ownAnchor) == OrbitDirection.Clockwise) -1f else 1f
-            SceneOffset(
-                (center.x.raw + px * FleetCommand.FLANK_OFFSET_M * sign).sceneUnit,
-                (center.y.raw + py * FleetCommand.FLANK_OFFSET_M * sign).sceneUnit,
-            )
+            val flankDist = geometry.flankDistance()
+            // Once the squadron has swung in to within the flank stand-off radius of the enemy centre
+            // (and isn't yet engaged — Engaged squadrons never reach here), advance to contact instead
+            // of stalling at the flank point. The switch is monotonic — closing only decreases
+            // distance-to-centre — so it never snaps back to the flank point (no oscillation).
+            val ownDistToCenter = ownAnchor?.let {
+                val dx = it.x.raw - center.x.raw
+                val dy = it.y.raw - center.y.raw
+                kotlin.math.sqrt(dx * dx + dy * dy)
+            }
+            if (ownDistToCenter != null && ownDistToCenter <= flankDist) {
+                nearestEnemyAnchor ?: center
+            } else {
+                // Flank point: perpendicular to the axis, offset toward the enemy's FAR flank (opposite
+                // the squadron's current side), at the heavy-gun stand-off distance (U2).
+                val px = -axis.second
+                val py = axis.first
+                val sign = if (geometry.sideFor(ownAnchor) == OrbitDirection.Clockwise) -1f else 1f
+                SceneOffset(
+                    (center.x.raw + px * flankDist * sign).sceneUnit,
+                    (center.y.raw + py * flankDist * sign).sceneUnit,
+                )
+            }
         }
     }
 
@@ -332,6 +357,23 @@ internal fun nearestEnemyAnchor(
         }
     }
     return nearest
+}
+
+/**
+ * The longest active turret effective range across a fleet's [bindings] — its "heavy guns" reach.
+ * Basis for the opposing side's flank stand-off distance (U2). 0 ⇒ unarmed/empty. Computed once per
+ * frame; allocation-free loop.
+ */
+internal fun maxFleetGunRange(bindings: List<SquadronBinding>): Float {
+    var max = 0f
+    for (b in bindings) {
+        for (s in b.ships) {
+            if (s == null || s.lifecycle !is ShipLifecycle.Active) continue
+            val r = s.maxTurretEffectiveRangeM()
+            if (r > max) max = r
+        }
+    }
+    return max
 }
 
 /**
@@ -1197,8 +1239,12 @@ class GameStateManager(
         // so movement targets + side-of-axis are consistent across the frame.
         val playerCenter = playerBindings.mapNotNull { it.squadron.anchor() }.centroidOrNull()
         val enemyCenter = enemyBindings.mapNotNull { it.squadron.anchor() }.centroidOrNull()
-        val playerGeometry = FleetGeometry(ownCenter = playerCenter, enemyCenter = enemyCenter)
-        val enemyGeometry = FleetGeometry(ownCenter = enemyCenter, enemyCenter = playerCenter)
+        // Each side's heavy-gun reach (longest active turret range) — the basis for the OTHER side's
+        // flank stand-off distance (U2). Computed once per frame.
+        val playerHeavyGunRange = maxFleetGunRange(playerBindings)
+        val enemyHeavyGunRange = maxFleetGunRange(enemyBindings)
+        val playerGeometry = FleetGeometry(playerCenter, enemyCenter, enemyHeavyGunRangeM = enemyHeavyGunRange)
+        val enemyGeometry = FleetGeometry(enemyCenter, playerCenter, enemyHeavyGunRangeM = playerHeavyGunRange)
 
         // The opposing side's bindings are passed so each squadron can lock onto the enemy squadron
         // its members make contact with, and filter its members' targets to that squadron's ships.
