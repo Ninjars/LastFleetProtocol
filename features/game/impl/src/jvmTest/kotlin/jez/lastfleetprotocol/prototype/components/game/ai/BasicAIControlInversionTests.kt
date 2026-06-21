@@ -16,6 +16,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /**
  * Unit 3 — the **control inversion** of [BasicAI] (the commit seam, R12).
@@ -90,6 +91,28 @@ class BasicAIControlInversionTests {
 
         assertNotNull(shooter.destination, "committing starts move-to-engage on the next tick")
         assertSame(enemy, shooter.combatTarget)
+    }
+
+    @Test
+    fun orbitDirection_mirrorsTheOrbitSide() {
+        // U4: the latched orbit direction selects the perpendicular side of the standoff point.
+        // Shooter at origin, enemy on +x ⇒ CCW offsets the orbit point to +y, CW mirrors it to -y.
+        lateinit var enemy: Ship
+        val shooter = armedShip(position = point(0f, 0f)) { listOf(enemy) }
+        enemy = armedShip(position = point(900f, 0f), teamId = Ship.TEAM_ENEMY)
+
+        BasicAI().apply { setCommand(SquadronCommand.Committed(orbitDirection = OrbitDirection.CounterClockwise)) }
+            .update(shooter, deltaMs = 16)
+        val ccwDest = shooter.destination!!
+
+        BasicAI().apply { setCommand(SquadronCommand.Committed(orbitDirection = OrbitDirection.Clockwise)) }
+            .update(shooter, deltaMs = 16)
+        val cwDest = shooter.destination!!
+
+        assertTrue(ccwDest.y.raw > 0f, "CCW orbits to the +y side")
+        assertTrue(cwDest.y.raw < 0f, "CW orbits to the -y side")
+        assertEquals(ccwDest.x.raw, cwDest.x.raw, 0.001f, "same standoff distance")
+        assertEquals(ccwDest.y.raw, -cwDest.y.raw, 0.001f, "mirrored across the ship→target axis")
     }
 
     @Test

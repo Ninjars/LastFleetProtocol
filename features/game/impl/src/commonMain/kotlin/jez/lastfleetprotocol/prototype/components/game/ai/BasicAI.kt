@@ -81,7 +81,7 @@ class BasicAI(
         // repositioning ship's destination is owned by the squadron tick (Unit 4), not BasicAI.
         when (val c = command) {
             is SquadronCommand.Committed ->
-                if (target != null) moveToEngage(ship, target, c.posture)
+                if (target != null) moveToEngage(ship, target, c.posture, c.orbitDirection)
             SquadronCommand.HoldAndFire,
             SquadronCommand.Repositioning -> Unit // fire-control only; no move-to-engage here.
         }
@@ -126,10 +126,19 @@ class BasicAI(
      *   (nearer the target).
      * - [MovementBehaviour]: Orbit keeps the perpendicular `sideOffset`; Chase drops it so the ship
      *   closes directly toward engagement range instead of arcing around.
+     * - [OrbitDirection]: which side the Orbit perpendicular offset goes — CounterClockwise is the
+     *   Phase-1 side (so default posture+direction is unchanged), Clockwise mirrors it. The squadron
+     *   latches this from its side of the inter-fleet axis so a flanking squadron keeps its sweep.
      */
-    private fun moveToEngage(ship: Ship, target: Ship, posture: EngagementPosture) {
+    private fun moveToEngage(
+        ship: Ship,
+        target: Ship,
+        posture: EngagementPosture,
+        orbitDirection: OrbitDirection,
+    ) {
         val engagementRange = computeEngagementRange(ship, posture.range)
-        val engagementPosition = calculateEngagementPosition(ship, target, engagementRange, posture.movement)
+        val engagementPosition =
+            calculateEngagementPosition(ship, target, engagementRange, posture.movement, orbitDirection)
         ship.moveTo(engagementPosition)
     }
 
@@ -181,6 +190,7 @@ class BasicAI(
         target: Ship,
         engagementRange: Float,
         movement: MovementBehaviour,
+        orbitDirection: OrbitDirection,
     ): SceneOffset {
         val toTarget = target.body.position - ship.body.position
         val distance = toTarget.length()
@@ -205,10 +215,18 @@ class BasicAI(
         if (sideFraction == 0f) {
             return target.body.position - rangeOffset
         }
-        val perpendicular = SceneOffset(
-            x = (-direction.y.raw).sceneUnit,
-            y = direction.x.raw.sceneUnit,
-        )
+        // The perpendicular side selects the sweep handedness. CounterClockwise is the Phase-1 side
+        // (preserves the characterization); Clockwise mirrors it.
+        val perpendicular = when (orbitDirection) {
+            OrbitDirection.CounterClockwise -> SceneOffset(
+                x = (-direction.y.raw).sceneUnit,
+                y = direction.x.raw.sceneUnit,
+            )
+            OrbitDirection.Clockwise -> SceneOffset(
+                x = direction.y.raw.sceneUnit,
+                y = (-direction.x.raw).sceneUnit,
+            )
+        }
         val sideOffset = perpendicular * (engagementRange * sideFraction)
         return target.body.position - rangeOffset + sideOffset
     }
@@ -270,15 +288,13 @@ sealed interface SquadronCommand {
     data object Repositioning : SquadronCommand
 
     /**
-     * Engaged — release the Phase-1 target-relative orbit and close on the locked target. [posture]
-     * is the standing engagement posture; [orbitDirection] is the latched sweep direction
-     * (CW/CCW per the squadron's side of the inter-fleet axis). For U1 the orbit math is unchanged
-     * (default posture reproduces the exact Phase-1 orbit); a later unit (U4) applies the
-     * direction + posture range to the geometry.
+     * Engaged — release the target-relative orbit and close on the locked target. [posture] is the
+     * standing engagement posture (range + Orbit/Chase); [orbitDirection] is the latched sweep
+     * direction (CW/CCW per the squadron's side of the inter-fleet axis), applied to the Orbit
+     * perpendicular offset. Default posture + CounterClockwise reproduces the exact Phase-1 orbit.
      */
     data class Committed(
         val posture: EngagementPosture = EngagementPosture.Default,
-        // TODO(U4): consume orbitDirection in calculateEngagementPosition (CW/CCW sweep).
-        @Suppress("unused") val orbitDirection: OrbitDirection = OrbitDirection.CounterClockwise,
+        val orbitDirection: OrbitDirection = OrbitDirection.CounterClockwise,
     ) : SquadronCommand
 }
