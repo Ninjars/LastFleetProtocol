@@ -233,7 +233,7 @@ internal class Bullet(
                         after = ship.shipSystems.stateSnapshot(),
                         position = contactPoint,
                         teamId = ship.teamId,
-                        shipClass = ship.shipClass,
+                        shipName = ship.displayName,
                     ).forEach(BattleEvents::emit)
                     actorManager.remove(this)
                     return

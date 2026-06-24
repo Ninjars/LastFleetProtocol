@@ -1367,6 +1367,17 @@ class GameStateManager(
         }
         val systems = ShipSystems(scaledSystems)
 
+        // Human-legible, battle-stable id (Phase 3 / U2, R13): "<team> <class> <n>", where n is a
+        // per-(team, class) ordinal. Counted before the new ship joins its team list below, so the
+        // first frigate is "enemy frigate 1". Lets the combat log collate a ship's module + loss
+        // lines without a UUID.
+        val sameClassCount = when (teamId) {
+            Ship.TEAM_PLAYER -> playerShips
+            Ship.TEAM_ENEMY -> enemyShips
+            else -> emptyList()
+        }.count { it.shipClass == spec.shipClass }
+        val displayName = "$teamId ${spec.shipClass} ${sameClassCount + 1}"
+
         val ship = Ship(
             spec = spec,
             initialPosition = position,
@@ -1378,6 +1389,7 @@ class GameStateManager(
             turretsConfig = config.turretConfigs,
             shipSystems = systems,
             drawingOrder = drawOrder,
+            displayName = displayName,
         )
 
         ship.onLifecycleTransition = ::onShipLifecycleTransition
@@ -1448,6 +1460,7 @@ class GameStateManager(
                     teamId = ship.teamId,
                     shipClass = ship.shipClass,
                     cause = newState.cause,
+                    shipName = ship.displayName,
                 ),
             )
         }

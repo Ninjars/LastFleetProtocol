@@ -48,11 +48,12 @@ fun formatCombatLogLine(event: ImpactEvent): String? = when (event) {
             DamageState.DAMAGED -> "DAMAGED"
             DamageState.HEALTHY -> "RESTORED"
         }
-        "[combat] ${event.teamId}/${event.shipClass}: ${event.systemType} $verb"
+        // Ship name leads so a reader (or grep) can collate every line for one ship.
+        "[combat] ${event.shipName} — ${event.systemType} $verb"
     }
 
     is ImpactEvent.ShipLost ->
-        "[combat] ${event.teamId}/${event.shipClass}: SHIP LOST (${event.cause})"
+        "[combat] ${event.shipName} — SHIP LOST (${event.cause})"
 
     // Per-hit projectile outcomes are radar-marker concerns, not story narration.
     is ImpactEvent.Ricochet,

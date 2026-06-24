@@ -47,6 +47,14 @@ class Ship(
     private val turretsConfig: List<TurretConfig> = emptyList(),
     val shipSystems: ShipSystems = ShipSystems(emptyList()),
     override val drawingOrder: Float = 0f,
+    /**
+     * Stable, human-legible identifier for this ship within a battle — e.g. `"enemy frigate 2"`
+     * (Phase 3 / U2, R13). Carried on combat events so the console narration can collate every
+     * module + loss line for one ship without a UUID. Assigned at spawn with a per-(team, class)
+     * ordinal by `GameStateManager.createShip`; the default is a sane fallback for test fixtures
+     * that construct ships directly.
+     */
+    val displayName: String = "$teamId ${spec.shipClass}",
 ) : Targetable, Dynamic, Parent {
 
     /**

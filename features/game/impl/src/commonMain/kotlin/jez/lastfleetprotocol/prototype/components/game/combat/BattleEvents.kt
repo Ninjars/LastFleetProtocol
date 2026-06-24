@@ -53,6 +53,12 @@ sealed interface ImpactEvent {
         val teamId: String,
         val shipClass: String,
         val cause: DestructionCause,
+        /**
+         * Battle-stable, human-legible ship id (e.g. `"enemy frigate 2"`) — the collation key the
+         * combat log shares with [SystemStateChanged] so a ship's module + loss lines group
+         * together. Defaults to `"<team> <class>"` for fixtures that don't assign an ordinal.
+         */
+        val shipName: String = "$teamId $shipClass",
     ) : ImpactEvent
 
     /**
@@ -65,7 +71,8 @@ sealed interface ImpactEvent {
     data class SystemStateChanged(
         override val position: SceneOffset,
         val teamId: String,
-        val shipClass: String,
+        /** Battle-stable, human-legible ship id (e.g. `"enemy frigate 2"`) — the collation key. */
+        val shipName: String,
         val systemType: InternalSystemType,
         val state: DamageState,
     ) : ImpactEvent
@@ -88,7 +95,7 @@ fun systemStateChangeEvents(
     after: List<SystemStateSnapshot>,
     position: SceneOffset,
     teamId: String,
-    shipClass: String,
+    shipName: String,
 ): List<ImpactEvent.SystemStateChanged> {
     if (after.isEmpty()) return emptyList()
     val beforeByType = before.associate { it.type to it.state }
@@ -101,7 +108,7 @@ fun systemStateChangeEvents(
             events += ImpactEvent.SystemStateChanged(
                 position = position,
                 teamId = teamId,
-                shipClass = shipClass,
+                shipName = shipName,
                 systemType = snapshot.type,
                 state = snapshot.state,
             )

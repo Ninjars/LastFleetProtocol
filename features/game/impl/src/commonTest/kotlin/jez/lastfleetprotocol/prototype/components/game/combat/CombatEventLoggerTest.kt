@@ -9,6 +9,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -33,7 +34,7 @@ class CombatEventLoggerTest {
         ImpactEvent.SystemStateChanged(
             position = contact,
             teamId = "enemy",
-            shipClass = "frigate",
+            shipName = "enemy frigate 1",
             systemType = type,
             state = DamageState.DISABLED,
         )
@@ -85,7 +86,7 @@ class CombatEventLoggerTest {
             ImpactEvent.SystemStateChanged(
                 position = contact,
                 teamId = "player",
-                shipClass = "cruiser",
+                shipName = "player cruiser 1",
                 systemType = InternalSystemType.REACTOR,
                 state = DamageState.DESTROYED,
             ),
@@ -104,6 +105,36 @@ class CombatEventLoggerTest {
             ),
         )
         assertTrue(line != null && line.contains("frigate"), "got: $line")
+    }
+
+    @Test
+    fun formatLine_sharesShipNameAcrossModuleAndLossLines_forCollation() {
+        // The introspection value: every line for one ship leads with the same human-legible id,
+        // so a reader/grep can group a ship's module damage with its eventual loss.
+        val name = "enemy frigate 2"
+        val moduleLine = formatCombatLogLine(
+            ImpactEvent.SystemStateChanged(
+                position = contact,
+                teamId = "enemy",
+                shipName = name,
+                systemType = InternalSystemType.MAIN_ENGINE,
+                state = DamageState.DISABLED,
+            ),
+        )
+        val lossLine = formatCombatLogLine(
+            ImpactEvent.ShipLost(
+                position = contact,
+                teamId = "enemy",
+                shipClass = "frigate",
+                cause = DestructionCause.HULL,
+                shipName = name,
+            ),
+        )
+
+        assertNotNull(moduleLine)
+        assertNotNull(lossLine)
+        assertTrue(moduleLine.contains(name), "module line carries the ship id: $moduleLine")
+        assertTrue(lossLine.contains(name), "loss line carries the same ship id: $lossLine")
     }
 
     @Test

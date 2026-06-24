@@ -155,14 +155,14 @@ class BattleEventsTest {
         val before = snapshot(InternalSystemType.MAIN_ENGINE to DamageState.HEALTHY)
         val after = snapshot(InternalSystemType.MAIN_ENGINE to DamageState.DISABLED)
 
-        val events = systemStateChangeEvents(before, after, contact, "enemy", "frigate")
+        val events = systemStateChangeEvents(before, after, contact, "enemy", "enemy frigate 2")
 
         assertEquals(
             listOf(
                 ImpactEvent.SystemStateChanged(
                     position = contact,
                     teamId = "enemy",
-                    shipClass = "frigate",
+                    shipName = "enemy frigate 2",
                     systemType = InternalSystemType.MAIN_ENGINE,
                     state = DamageState.DISABLED,
                 ),
