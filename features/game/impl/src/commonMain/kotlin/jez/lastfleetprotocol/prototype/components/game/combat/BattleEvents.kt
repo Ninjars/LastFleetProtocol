@@ -2,6 +2,9 @@ package jez.lastfleetprotocol.prototype.components.game.combat
 
 import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.game.actors.DestructionCause
+import jez.lastfleetprotocol.prototype.components.game.systems.DamageState
+import jez.lastfleetprotocol.prototype.components.game.systems.SystemStateSnapshot
+import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType
 
 /**
  * Discrete battle moments worth surfacing to presentation layers (Radar View
@@ -51,6 +54,60 @@ sealed interface ImpactEvent {
         val shipClass: String,
         val cause: DestructionCause,
     ) : ImpactEvent
+
+    /**
+     * A module crossed into a new capability-loss band (Phase 3 Unit 2, R13): the narration moment
+     * behind "turret silenced", "engine knocked out", "reactor gone". Plain data like its siblings —
+     * [systemType] + new [state] rather than a live system reference, so a marker can outlive the
+     * ship. Phase A emits this for transitions into [DamageState.DISABLED]/[DamageState.DESTROYED];
+     * Phase B adds area-burst/cascade/sink-out natures on the same seam.
+     */
+    data class SystemStateChanged(
+        override val position: SceneOffset,
+        val teamId: String,
+        val shipClass: String,
+        val systemType: InternalSystemType,
+        val state: DamageState,
+    ) : ImpactEvent
+}
+
+/**
+ * Pure before/after diff producing the module-state narration events for one damage application
+ * (Unit 2, R13) — the system-state analogue of [impactEventFor]. Keeps the transition→event
+ * contract unit-testable without driving `Bullet` through a live collision pass; the caller
+ * (`Bullet`'s penetrate branch) snapshots [ShipSystems.stateSnapshot] either side of routing and
+ * emits the result.
+ *
+ * Emits only for systems that **worsened into** a narratable band ([DamageState.DISABLED] or
+ * [DamageState.DESTROYED]). A mere scratch (→ [DamageState.DAMAGED]) is carried by the icon-strip
+ * tint, not the event stream; an unchanged band emits nothing, so repeated chip damage never
+ * duplicates a moment. A single hit straight to destroyed emits exactly one (terminal) event.
+ */
+fun systemStateChangeEvents(
+    before: List<SystemStateSnapshot>,
+    after: List<SystemStateSnapshot>,
+    position: SceneOffset,
+    teamId: String,
+    shipClass: String,
+): List<ImpactEvent.SystemStateChanged> {
+    if (after.isEmpty()) return emptyList()
+    val beforeByType = before.associate { it.type to it.state }
+    val events = mutableListOf<ImpactEvent.SystemStateChanged>()
+    for (snapshot in after) {
+        val prior = beforeByType[snapshot.type] ?: DamageState.HEALTHY
+        val worsened = snapshot.state.ordinal > prior.ordinal
+        val narratable = snapshot.state == DamageState.DISABLED || snapshot.state == DamageState.DESTROYED
+        if (worsened && narratable) {
+            events += ImpactEvent.SystemStateChanged(
+                position = position,
+                teamId = teamId,
+                shipClass = shipClass,
+                systemType = snapshot.type,
+                state = snapshot.state,
+            )
+        }
+    }
+    return events
 }
 
 /**

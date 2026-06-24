@@ -24,6 +24,7 @@ import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactOutcome
 import jez.lastfleetprotocol.prototype.components.game.combat.KineticImpactResolver
 import jez.lastfleetprotocol.prototype.components.game.combat.impactEventFor
+import jez.lastfleetprotocol.prototype.components.game.combat.systemStateChangeEvents
 import jez.lastfleetprotocol.prototype.components.game.data.DrawOrder
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ProjectileStats
 import jez.lastfleetprotocol.prototype.components.game.managers.AudioManager
@@ -214,6 +215,11 @@ internal class Bullet(
                 }
 
                 is ImpactOutcome.Penetrate -> {
+                    // Module-level narration (Phase 3 Unit 2, R13): snapshot the struck ship's
+                    // system states either side of routing and emit the worsening transitions
+                    // (disabled/destroyed) through the same BattleEvents seam. The snapshot diff
+                    // is pure (`systemStateChangeEvents`); emission is isolated per-subscriber.
+                    val beforeStates = ship.shipSystems.stateSnapshot()
                     ArcDamageRouter.routeDamage(
                         impactWorld = contactPoint,
                         shipPosition = ship.body.position,
@@ -222,6 +228,13 @@ internal class Bullet(
                         damage = outcome.damage,
                         armourPiercing = outcome.armourPiercing,
                     )
+                    systemStateChangeEvents(
+                        before = beforeStates,
+                        after = ship.shipSystems.stateSnapshot(),
+                        position = contactPoint,
+                        teamId = ship.teamId,
+                        shipClass = ship.shipClass,
+                    ).forEach(BattleEvents::emit)
                     actorManager.remove(this)
                     return
                 }

@@ -116,7 +116,12 @@ class RadarOverlay(
      * Stable subscriber reference so [onRemoved] detaches exactly what [onAdded]
      * attached (a method reference would allocate a fresh lambda per use site).
      */
-    private val eventSubscriber: (ImpactEvent) -> Unit = markerTracker::record
+    private val eventSubscriber: (ImpactEvent) -> Unit = { event ->
+        // System-state narration (Phase 3 / U2, R13) is surfaced live by the module-status
+        // icon strip (U3) and the combat console log — not as a positional impact marker,
+        // so it never enters the marker tracker.
+        if (event !is ImpactEvent.SystemStateChanged) markerTracker.record(event)
+    }
 
     /**
      * Scene-scoped into-Idle completion pulse tracker (Unit 8): same ownership/gating story as
@@ -734,6 +739,11 @@ class RadarOverlay(
                 drawCross(center = center, armPx = arm, color = color, diagonal = false)
                 drawCross(center = center, armPx = arm * 0.7f, color = color, diagonal = true)
             }
+
+            // Narrated by the module-status icon strip (U3) + console log, never recorded as a
+            // marker (filtered in eventSubscriber). Explicit no-op keeps the `when` exhaustive so a
+            // future event nature can't silently slip past the marker renderer.
+            is ImpactEvent.SystemStateChanged -> Unit
         }
     }
 

@@ -235,7 +235,7 @@ Phase A narrates damage over the **existing** `ArcDamageRouter` hit path (the 4 
 
 **Verification:** `ShipSystems` reports a correct per-system `DamageState` snapshot for a ship taking incremental damage; existing combat tests still pass.
 
-- [ ] **Unit 2: Combat-event seam extension + console-logger sink (R13)**
+- [x] **Unit 2: Combat-event seam extension + console-logger sink (R13)**
 
 **Goal:** Emit module-level narration events through the existing `BattleEvents`/`ImpactEvent` seam, with a console-logger sink as a debug instrument and the foundation for later audio/FX.
 

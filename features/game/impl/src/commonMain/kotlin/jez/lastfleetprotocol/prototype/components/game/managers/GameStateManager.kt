@@ -19,6 +19,7 @@ import jez.lastfleetprotocol.prototype.components.game.ai.BasicAI
 import jez.lastfleetprotocol.prototype.components.game.utils.centroidOrNull
 import jez.lastfleetprotocol.prototype.components.game.audio.BattleSoundPlayer
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
+import jez.lastfleetprotocol.prototype.components.game.combat.CombatEventLogger
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.debug.DebugVisualiser
 import jez.lastfleetprotocol.prototype.components.game.input.InputController
@@ -1218,6 +1219,12 @@ class GameStateManager(
         // that subscribes BattleEvents → AudioManager, so combat code stays free of
         // sound call sites. Cleared with the scene like RadarOverlay.
         actorManager.add(BattleSoundPlayer())
+
+        // Combat narration log (Phase 3 / U2, R13): scene-scoped debug instrument that
+        // prints module-level story moments (systems disabled/destroyed, ships lost) from
+        // the same BattleEvents seam — the readable "why did it die" stream behind the
+        // §9 legibility checkpoint. Same subscribe-on-add / reset-on-clearScene lifecycle.
+        actorManager.add(CombatEventLogger())
 
         // Post-loop fallback: if either team ended up with zero spawned ships
         // (every slot on that team failed a gate), resolve the match immediately
