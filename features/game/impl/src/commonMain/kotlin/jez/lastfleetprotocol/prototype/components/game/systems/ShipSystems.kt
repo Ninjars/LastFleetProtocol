@@ -45,6 +45,14 @@ class ShipSystems(
         return system.takeDamage(effectiveDamage)
     }
 
+    /**
+     * A stable, value-typed snapshot of every system's [DamageState] for narration — the icon
+     * strip (Unit 3) and the combat-event seam (Unit 2) read from this rather than from live
+     * [InternalSystem] references (R7, Unit 1).
+     */
+    fun stateSnapshot(): List<SystemStateSnapshot> =
+        systems.values.map { SystemStateSnapshot(it.type, it.damageState) }
+
     fun isReactorDestroyed(): Boolean =
         getSystem(InternalSystemType.REACTOR).isDestroyed
 

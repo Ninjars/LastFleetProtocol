@@ -208,7 +208,7 @@ Phase A narrates damage over the **existing** `ArcDamageRouter` hit path (the 4 
 
 > **What the Phase A checkpoint can and cannot certify (read before relying on it).** Phase A runs on the 4 core systems (REACTOR/MAIN_ENGINE/BRIDGE/KEEL) over arc-direction routing. It therefore certifies **only** that *core-system state* (disabled/destroyed) reads at radar zoom. It does **not** certify (a) **weapon/turret legibility** — turrets aren't damageable modules until Unit 6, so "turrets silenced" (the marquee story) is unreachable here; nor (b) **spatial damage attribution** — arc routing isn't the spatial area-burst placement that ships (Units 4/7). Because Unit 6 re-keys systems to instances, the icon-strip data contract (per-type → per-instance snapshot, mapping, overflow) **changes after the gate**. So a Phase A pass is a *cheap early signal*, not terminal: **re-run the legibility check after Units 6–7** on the instance roster + spatial bursts. Determinism guarantees (KTD8) likewise apply from Unit 7 onward — Phase A's `shuffled(random)` arc overflow is not certified reproducible cross-platform.
 
-- [ ] **Unit 1: Per-module damage state machine (R7)**
+- [x] **Unit 1: Per-module damage state machine (R7)**
 
 **Goal:** Give each internal system an explicit `healthy → damaged → disabled (≥⅔ HP lost) → destroyed` state, exposed for narration and loss logic.
 

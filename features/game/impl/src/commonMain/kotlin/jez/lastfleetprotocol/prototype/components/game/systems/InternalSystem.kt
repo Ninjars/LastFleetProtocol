@@ -23,6 +23,20 @@ class InternalSystem(
     val isDisabled: Boolean get() = currentHp <= spec.maxHp - spec.disableThreshold
 
     /**
+     * The module's condition as a narratable [DamageState] (R7, Unit 1), derived from HP.
+     *
+     * Severity order is checked destroyed-first because [isDestroyed] also satisfies
+     * [isDisabled]; `DAMAGED` is any HP loss that has not yet reached the disable threshold.
+     */
+    val damageState: DamageState
+        get() = when {
+            isDestroyed -> DamageState.DESTROYED
+            isDisabled -> DamageState.DISABLED
+            currentHp < spec.maxHp -> DamageState.DAMAGED
+            else -> DamageState.HEALTHY
+        }
+
+    /**
      * Apply [amount] points of damage to this system.
      * Returns the amount of damage actually absorbed (clamped so HP does not go below 0).
      * Damage to an already-destroyed system is ignored (returns 0).

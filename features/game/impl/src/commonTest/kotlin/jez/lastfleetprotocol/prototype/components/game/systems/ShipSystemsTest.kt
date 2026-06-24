@@ -157,4 +157,35 @@ class ShipSystemsTest {
 
         assertEquals(0f, absorbed, "Destroyed system should absorb no further damage")
     }
+
+    // --- Per-system DamageState snapshot (Unit 1, R7) ---
+
+    @Test
+    fun stateSnapshot_pristineShip_allSystemsHealthy() {
+        val systems = ShipSystems(defaultSpecs())
+
+        val snapshot = systems.stateSnapshot()
+
+        assertEquals(4, snapshot.size, "One entry per system")
+        assertTrue(
+            snapshot.all { it.state == DamageState.HEALTHY },
+            "An undamaged ship reports every system healthy",
+        )
+    }
+
+    @Test
+    fun stateSnapshot_mixedDamage_reportsPerSystemState() {
+        val systems = ShipSystems(defaultSpecs())
+        systems.applyDamage(InternalSystemType.REACTOR, 100f, 10f) // destroyed
+        systems.applyDamage(InternalSystemType.MAIN_ENGINE, 67f, 10f) // disabled (33 HP)
+        systems.applyDamage(InternalSystemType.BRIDGE, 30f, 10f) // damaged (70 HP)
+        // KEEL untouched -> healthy
+
+        val byType = systems.stateSnapshot().associate { it.type to it.state }
+
+        assertEquals(DamageState.DESTROYED, byType[InternalSystemType.REACTOR])
+        assertEquals(DamageState.DISABLED, byType[InternalSystemType.MAIN_ENGINE])
+        assertEquals(DamageState.DAMAGED, byType[InternalSystemType.BRIDGE])
+        assertEquals(DamageState.HEALTHY, byType[InternalSystemType.KEEL])
+    }
 }
