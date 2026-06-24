@@ -683,6 +683,17 @@ class RadarOverlay(
                 center = center,
             )
         }
+
+        // Module-status icon strip (Phase 3 / U8, R12): per-module capability read beneath the
+        // blip — one dot per impaired system, yellow → red → dark-red, hidden when healthy. This is
+        // the §9 legibility checkpoint surface: a watcher should read *which* systems a ship is
+        // losing, not just that it is hurt. Drawn for drifting ships too (their module truth still
+        // tells the story of how they got there).
+        drawModuleStatusStrip(
+            cells = moduleStatusStrip(ship.shipSystems.stateSnapshot()),
+            center = center,
+            theme = theme,
+        )
     }
 
     /**

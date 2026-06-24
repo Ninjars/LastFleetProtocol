@@ -27,6 +27,9 @@ private object PhosphorGreenTheme : BattleTheme {
     override val eventShipLoss: Color = Color(0xFF44FF00)
     override val statusDamaged: Color = Color(0xFF88FF22)
     override val statusDisabled: Color = Color(0xFF338833)
+    override val moduleStatusDamaged: Color = Color(0xFFCCFF66)
+    override val moduleStatusDisabled: Color = Color(0xFF66DD33)
+    override val moduleStatusDestroyed: Color = Color(0xFF2E6B14)
     override val commandIdleRing: Color = Color(0xFFBBFF77)
     override val commandHeldRing: Color = Color(0x803C6622)
     override val commandReposition: Color = Color(0xFF77FFAA)
@@ -69,6 +72,9 @@ class DefaultBattleThemeTest {
         "eventShipLoss" to { it.eventShipLoss },
         "statusDamaged" to { it.statusDamaged },
         "statusDisabled" to { it.statusDisabled },
+        "moduleStatusDamaged" to { it.moduleStatusDamaged },
+        "moduleStatusDisabled" to { it.moduleStatusDisabled },
+        "moduleStatusDestroyed" to { it.moduleStatusDestroyed },
         "commandIdleRing" to { it.commandIdleRing },
         "commandHeldRing" to { it.commandHeldRing },
         "commandReposition" to { it.commandReposition },

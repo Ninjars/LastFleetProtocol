@@ -49,6 +49,11 @@ object DefaultBattleTheme : BattleTheme {
     override val statusDamaged: Color = Color(0xFFFFB74D)
     override val statusDisabled: Color = Color(0xFF7C8893)
 
+    // --- Module-status icon strip (R12): yellow → red → dark-red capability ramp ---
+    override val moduleStatusDamaged: Color = Color(0xFFFFD54F)
+    override val moduleStatusDisabled: Color = Color(0xFFFF5630)
+    override val moduleStatusDestroyed: Color = Color(0xFF8B1A1A)
+
     // --- Command layer: squadron order / state symbology (Phase 2, Unit 8) ---
     // Idle is a bright, slightly warm accent (reads as "needs direction"); Held is the same
     // hue family but distinctly dimmed (calm, "parked on purpose") — the load-bearing

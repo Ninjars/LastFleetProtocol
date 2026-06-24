@@ -263,7 +263,7 @@ Phase A narrates damage over the **existing** `ArcDamageRouter` hit path (the 4 
 
 **Verification:** driving a ship to disable/destroy a system prints structured lines via the sink and delivers typed events to subscribers.
 
-- [ ] **Unit 3: Module-status icon strip on ship blips (R12)**
+- [x] **Unit 3: Module-status icon strip on ship blips (R12)**
 
 **Goal:** Render the always-on, glanceable per-ship capability state — one symbol per impaired module, colour-coded yellow → red → dark-red, hidden when healthy.
 
