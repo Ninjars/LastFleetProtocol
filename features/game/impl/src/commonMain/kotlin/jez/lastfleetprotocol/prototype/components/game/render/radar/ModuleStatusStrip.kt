@@ -30,19 +30,19 @@ import jez.lastfleetprotocol.prototype.ui.theme.BattleTheme
 const val MAX_MODULE_STATUS_CELLS = 5
 
 /** Half-extent of one module pictogram, screen-space px (so a glyph is ~2× this tall/wide). */
-const val MODULE_GLYPH_HALF_PX = 4f
+const val MODULE_GLYPH_HALF_PX = 8f
 
 /**
  * Centre-to-centre spacing between glyphs, screen-space px. Wider than the glyph so adjacent
  * pictograms read as separate symbols.
  */
-const val MODULE_CELL_SPACING_PX = 11f
+const val MODULE_CELL_SPACING_PX = 20f
 
 /**
  * Vertical offset of the strip below the blip centre, screen-space px. Sits clear below the
  * squadron engagement ring (radius 16px) so the engagement indicator never hides the strip.
  */
-const val MODULE_STRIP_Y_OFFSET_PX = 26f
+const val MODULE_STRIP_Y_OFFSET_PX = 32f
 
 /**
  * Select the impaired-module cells to render, most-severe first, capped at [maxCells].
