@@ -20,7 +20,7 @@ import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
 import jez.lastfleetprotocol.prototype.components.game.actors.Bullet
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.actors.ShipLifecycle
-import jez.lastfleetprotocol.prototype.components.game.actors.hullBoundsForClass
+import jez.lastfleetprotocol.prototype.components.gamecore.data.hullBoundsForClass
 import kotlin.math.cos
 import kotlin.math.sin
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents

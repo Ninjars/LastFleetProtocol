@@ -7,9 +7,11 @@ import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ArmourStats
 import jez.lastfleetprotocol.prototype.components.gamecore.data.CombatStats
 import jez.lastfleetprotocol.prototype.components.gamecore.data.GunData
+import jez.lastfleetprotocol.prototype.components.gamecore.data.HullBounds
 import jez.lastfleetprotocol.prototype.components.gamecore.data.HullDefinition
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemSpec
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType
+import jez.lastfleetprotocol.prototype.components.gamecore.data.hullBoundsForClass
 import jez.lastfleetprotocol.prototype.components.gamecore.data.MovementConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ShipConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.data.TurretConfig
@@ -157,6 +159,18 @@ fun convertShipDesign(
     // --- Module conversion ---
     val internalSystems = mutableListOf<InternalSystemSpec>()
 
+    // Coordinate-space reconciliation (Phase 3 Unit 4, KTD3): the slot/keel polygons are authored
+    // in the old ~100×100 close-in frame, but collision, ray placement, and area-burst overlap all
+    // share the class-rectangle frame (`hullBoundsForClass`). Reconcile every module `bounds` into
+    // that one canonical frame here — derived from the authored hull extent so the centre and
+    // fore/aft·port/starboard layout are preserved — so a hit point (in the class frame) and a
+    // bounds-overlap test agree on which module is where. `bounds` is otherwise dormant until U7
+    // consumes it, so this is pure infrastructure with no runtime effect yet.
+    val toClassFrame = classFrameReconciler(
+        authoredGeometry = hulls.flatMap { it.vertices },
+        target = hullBoundsForClass(keelAttrs.shipClass),
+    )
+
     // Slice B: Keel is tracked as an internal system (KEEL) with its own HP. Damage
     // routing in Unit 3 promotes it to the side-arc primary.
     internalSystems.add(
@@ -165,7 +179,7 @@ fun convertShipDesign(
             maxHp = keelAttrs.maxHp,
             density = keelAttrs.armour.density,
             mass = keelAttrs.mass,
-            bounds = transformedKeelVertices,
+            bounds = transformedKeelVertices.map(toClassFrame),
         )
     )
 
@@ -247,7 +261,7 @@ fun convertShipDesign(
                         mass = attrs.mass,
                         slotId = slot.id,
                         parentPlacedItemId = assignment.parentPlacedItemId,
-                        bounds = slotBounds,
+                        bounds = slotBounds.map(toClassFrame),
                     )
                 )
             }
@@ -345,6 +359,48 @@ private data class ResolvedExteriorPart(
     val slots: Map<String, SlotDefinition>,
     val transformedSlots: Map<String, List<SceneOffset>>,
 )
+
+/**
+ * Build the map from the authored design frame into the canonical class-rectangle frame
+ * (Phase 3 Unit 4, KTD3).
+ *
+ * Both frames share the centre-origin, +X-forward convention, so this is a translation (the
+ * authored bounding-box centre → origin) followed by an anisotropic scale fitting the authored
+ * extent onto [target] (its `lengthM` along X, `widthM` along Y). Fitting each axis independently
+ * guarantees authored geometry lands wholly inside the class rectangle while preserving relative
+ * fore/aft and port/starboard placement — what damage routing cares about. A degenerate (zero-)
+ * extent axis maps identically rather than dividing by zero; empty geometry is the identity map.
+ */
+private fun classFrameReconciler(
+    authoredGeometry: List<SceneOffset>,
+    target: HullBounds,
+): (SceneOffset) -> SceneOffset {
+    if (authoredGeometry.isEmpty()) return { it }
+    var minX = Float.MAX_VALUE
+    var maxX = -Float.MAX_VALUE
+    var minY = Float.MAX_VALUE
+    var maxY = -Float.MAX_VALUE
+    for (v in authoredGeometry) {
+        val x = v.x.raw
+        val y = v.y.raw
+        if (x < minX) minX = x
+        if (x > maxX) maxX = x
+        if (y < minY) minY = y
+        if (y > maxY) maxY = y
+    }
+    val centreX = (minX + maxX) / 2f
+    val centreY = (minY + maxY) / 2f
+    val extentX = maxX - minX
+    val extentY = maxY - minY
+    val scaleX = if (extentX > 1e-4f) target.lengthM / extentX else 1f
+    val scaleY = if (extentY > 1e-4f) target.widthM / extentY else 1f
+    return { v ->
+        SceneOffset(
+            ((v.x.raw - centreX) * scaleX).sceneUnit,
+            ((v.y.raw - centreY) * scaleY).sceneUnit,
+        )
+    }
+}
 
 /**
  * Apply a placed item's transform (mirror, rotation, position) to a vertex.

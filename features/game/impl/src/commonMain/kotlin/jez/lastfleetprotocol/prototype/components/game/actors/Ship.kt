@@ -22,6 +22,7 @@ import jez.lastfleetprotocol.prototype.components.game.render.literal.NoOpShipRe
 import jez.lastfleetprotocol.prototype.components.game.render.literal.ShipRenderer
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
 import jez.lastfleetprotocol.prototype.components.gamecore.data.TurretConfig
+import jez.lastfleetprotocol.prototype.components.gamecore.data.hullBoundsForClass
 import kotlin.math.max
 import kotlin.math.min
 

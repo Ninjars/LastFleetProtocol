@@ -7,7 +7,9 @@ import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.gamecore.data.GunData
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ProjectileStats
+import jez.lastfleetprotocol.prototype.components.gamecore.data.hullBoundsForClass
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -625,6 +627,100 @@ class ShipDesignConverterTest {
         assertEquals(1, config.turretConfigs.size)
         assertEquals(25f, config.turretConfigs.first().offsetX, 0.01f)
         assertEquals(0f, config.turretConfigs.first().offsetY, 0.01f)
+    }
+
+    // --- Unit 4: coordinate-space reconciliation into the class-rectangle frame (KTD3) ---
+
+    /**
+     * A keel POWER slot whose polygon is exactly the authored hull bounding box
+     * (`triangleVertices` spans x∈[-5,10], y∈[-5,5]). After reconciliation this must map to the
+     * class rectangle's own corners — proving module `bounds` and the collision frame agree.
+     */
+    private fun hullSpanningKeel() = makeKeelDef(
+        slots = listOf(
+            SlotDefinition(
+                id = "keel_power",
+                name = "keel_power",
+                category = SlotCategory.POWER,
+                vertices = listOf(
+                    SceneOffset(10f.sceneUnit, (-5f).sceneUnit),
+                    SceneOffset(10f.sceneUnit, 5f.sceneUnit),
+                    SceneOffset((-5f).sceneUnit, 5f.sceneUnit),
+                    SceneOffset((-5f).sceneUnit, (-5f).sceneUnit),
+                ),
+            ),
+        ),
+    )
+
+    @Test
+    fun u4_boundsSpanningHull_reconcileToExactlyTheClassRectangle() {
+        val design = minimalDesign(
+            itemDefs = listOf(makeHullDef(), hullSpanningKeel(), makeReactorDef(), makeEngineDef(), makeTurretDef()),
+        )
+        val config = convertShipDesign(design, turretGuns).getOrThrow()
+        val reactor = config.internalSystems.first { it.type == InternalSystemType.REACTOR }
+
+        // A bounds polygon equal to the hull extent reconciles to the collision rectangle itself:
+        // the two share one frame.
+        val expected = hullBoundsForClass("fighter").rectangleVertices()
+        assertEquals(expected.size, reactor.bounds.size)
+        expected.zip(reactor.bounds).forEach { (e, a) ->
+            assertEquals(e.x.raw, a.x.raw, 0.01f, "corner X")
+            assertEquals(e.y.raw, a.y.raw, 0.01f, "corner Y")
+        }
+    }
+
+    @Test
+    fun u4_keelAndModuleBounds_landWhollyInsideClassRectangle() {
+        val config = convertShipDesign(minimalDesign(), turretGuns).getOrThrow()
+        val rect = hullBoundsForClass("fighter")
+        val halfL = rect.lengthM / 2f + 0.01f
+        val halfW = rect.widthM / 2f + 0.01f
+
+        // The keel outline maps to the rectangle boundary; an in-hull module slot lands within it.
+        for (type in listOf(InternalSystemType.KEEL, InternalSystemType.REACTOR)) {
+            val bounds = config.internalSystems.first { it.type == type }.bounds
+            bounds.forEach { v ->
+                assertTrue(abs(v.x.raw) <= halfL, "$type vertex x=${v.x.raw} outside ±$halfL")
+                assertTrue(abs(v.y.raw) <= halfW, "$type vertex y=${v.y.raw} outside ±$halfW")
+            }
+        }
+    }
+
+    @Test
+    fun u4_reconciledBounds_preserveForeAftOrdering() {
+        // The engine slot is authored forward of the keel-mounted reactor; reconciliation must keep
+        // that relative placement (centroid ordering along +X forward).
+        val config = convertShipDesign(minimalDesign(), turretGuns).getOrThrow()
+        val reactorCx = config.internalSystems.first { it.type == InternalSystemType.REACTOR }
+            .bounds.map { it.x.raw }.average()
+        val engineCx = config.internalSystems.first { it.type == InternalSystemType.MAIN_ENGINE }
+            .bounds.map { it.x.raw }.average()
+
+        assertTrue(engineCx > reactorCx, "engine ($engineCx) must stay forward of reactor ($reactorCx)")
+    }
+
+    @Test
+    fun u4_largerShipClass_scalesBoundsToItsOwnRectangle() {
+        // Same authored geometry, a cruiser keel: bounds reconcile to the cruiser rectangle (200×15),
+        // not the fighter one — the frame is per-class.
+        val design = minimalDesign(
+            itemDefs = listOf(
+                makeHullDef(),
+                hullSpanningKeel().let { keel ->
+                    keel.copy(attributes = (keel.attributes as ItemAttributes.KeelAttributes).copy(shipClass = "cruiser"))
+                },
+                makeReactorDef(), makeEngineDef(), makeTurretDef(),
+            ),
+        )
+        val config = convertShipDesign(design, turretGuns).getOrThrow()
+        val reactor = config.internalSystems.first { it.type == InternalSystemType.REACTOR }
+
+        val expected = hullBoundsForClass("cruiser").rectangleVertices()
+        expected.zip(reactor.bounds).forEach { (e, a) ->
+            assertEquals(e.x.raw, a.x.raw, 0.01f)
+            assertEquals(e.y.raw, a.y.raw, 0.01f)
+        }
     }
 
     @Test

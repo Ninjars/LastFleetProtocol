@@ -300,7 +300,7 @@ Phase A narrates damage over the **existing** `ArcDamageRouter` hit path (the 4 
 
 > **Unit 4 is the Phase B anchor.** It is load-bearing infrastructure, not a simulation feature — Units 5, 6, and 7 all depend on its single coordinate frame, so it must land first. It does not affect the Phase A legibility gate (it could even be prepped before the gate); it is placed in Phase B because its value is only realised once the full sim builds on it.
 
-- [ ] **Unit 4: Coordinate-space reconciliation (KTD3, R3 prerequisite)**
+- [x] **Unit 4: Coordinate-space reconciliation (KTD3, R3 prerequisite)**
 
 **Goal:** Put collision contact, ray placement, burst placement, and slot/segment overlap into one coordinate frame (the class rectangle).
 
