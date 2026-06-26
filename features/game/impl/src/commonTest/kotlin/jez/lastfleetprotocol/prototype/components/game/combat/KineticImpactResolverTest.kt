@@ -68,6 +68,41 @@ class KineticImpactResolverTest {
         assertIs<ImpactOutcome.Penetrate>(result)
     }
 
+    // --- Directional armour (Unit 5, R4): the resolver reads the struck facing's armour ---
+
+    @Test
+    fun directionalArmour_frontDeflects_whereRearWouldPenetrate() {
+        // Same shell, same penetration: a tough front facing deflects it, the weak rear lets it
+        // through — the only difference is the struck facing, derived from the contact normal.
+        val armour = ArmourStats(hardness = 5f, density = 5f, frontMultiplier = 2f, rearMultiplier = 0.4f)
+        val projectile = defaultProjectile(toHitModifier = 0.3f, armourPiercing = 4f)
+        val combat = CombatStats(evasionModifier = 0f)
+
+        // Front hit: normal +X, velocity into −X. struck hardness = 5×2 = 10 > pen 4 → Deflect.
+        val front = KineticImpactResolver.resolve(
+            projectile = projectile,
+            currentPenetration = 4f,
+            velocity = SceneOffset((-100f).sceneUnit, 0f.sceneUnit),
+            contactNormal = SceneOffset(1f.sceneUnit, 0f.sceneUnit),
+            armour = armour,
+            combatStats = combat,
+            random = FixedRandom(listOf(0.5f, 0f)),
+        )
+        assertIs<ImpactOutcome.Deflect>(front)
+
+        // Stern hit: normal −X, velocity into +X. struck hardness = 5×0.4 = 2 < pen 4 → Penetrate.
+        val rear = KineticImpactResolver.resolve(
+            projectile = projectile,
+            currentPenetration = 4f,
+            velocity = SceneOffset(100f.sceneUnit, 0f.sceneUnit),
+            contactNormal = SceneOffset((-1f).sceneUnit, 0f.sceneUnit),
+            armour = armour,
+            combatStats = combat,
+            random = FixedRandom(listOf(0.5f, 0f)),
+        )
+        assertIs<ImpactOutcome.Penetrate>(rear)
+    }
+
     @Test
     fun toHitJustBelowEvasion_misses() {
         // random=0.1 + toHit=0.1 = 0.2 < evasion=0.5 → miss

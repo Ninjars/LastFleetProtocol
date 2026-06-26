@@ -74,15 +74,21 @@ object KineticImpactResolver {
             return ImpactOutcome.Miss
         }
 
+        // Directional armour (Phase 3 Unit 5, R4): resolve the struck facing's effective armour
+        // from the outward contact normal, so a head-on hit reads the front profile, a beam hit the
+        // side, a stern hit the rear (blended smoothly between — no hardness cliff). Uniform armour
+        // (multipliers = 1) resolves to itself, so legacy behaviour is unchanged.
+        val struck = armour.forNormal(contactNormal.x.raw, contactNormal.y.raw)
+
         // 2. Ricochet check: cos(angle of incidence) = abs(dot(normalize(velocity), contactNormal))
         val cosAngle = absDot(normalize(velocity), contactNormal)
-        if (cosAngle < armour.hardness * RICOCHET_FACTOR) {
+        if (cosAngle < struck.hardness * RICOCHET_FACTOR) {
             return ImpactOutcome.Ricochet
         }
 
         // 3. Penetration check: drag-decayed AP + random variance vs hardness
         val effectiveAP = currentPenetration + random.nextFloat() * AP_VARIANCE
-        if (effectiveAP < armour.hardness) {
+        if (effectiveAP < struck.hardness) {
             return ImpactOutcome.Deflect
         }
 

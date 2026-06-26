@@ -326,7 +326,7 @@ Phase A narrates damage over the **existing** `ArcDamageRouter` hit path (the 4 
 
 **Verification:** converter tests show module bounds and class-rectangle hull share one frame; a hit point and a bounds-overlap test agree on which module is where.
 
-- [ ] **Unit 5: Directional hybrid armour + weakening (R4, R5)**
+- [x] **Unit 5: Directional hybrid armour + weakening (R4, R5)**
 
 **Goal:** Front/side/rear armour profile, derived per perimeter segment by normal alignment; persistent weakening of defence value and (slowly) hardness.
 

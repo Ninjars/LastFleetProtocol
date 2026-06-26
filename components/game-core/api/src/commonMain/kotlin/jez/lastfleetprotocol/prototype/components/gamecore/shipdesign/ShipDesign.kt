@@ -29,6 +29,11 @@ data class ShipDesign(
 data class SerializableArmourStats(
     val hardness: Float,
     val density: Float,
+    // Directional armour profile (Phase 3 Unit 5, R4): per-facing scale on the base hardness+density.
+    // Default 1 → uniform armour, so pre-Phase-3 ship JSON loads unchanged.
+    val frontMultiplier: Float = 1f,
+    val sideMultiplier: Float = 1f,
+    val rearMultiplier: Float = 1f,
 )
 
 @Serializable

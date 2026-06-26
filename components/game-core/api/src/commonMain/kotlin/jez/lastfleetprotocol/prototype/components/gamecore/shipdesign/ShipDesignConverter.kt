@@ -92,10 +92,7 @@ fun convertShipDesign(
     hulls.add(
         HullDefinition(
             vertices = transformedKeelVertices,
-            armour = ArmourStats(
-                hardness = keelAttrs.armour.hardness,
-                density = keelAttrs.armour.density,
-            ),
+            armour = keelAttrs.armour.toArmourStats(),
             mass = keelAttrs.mass,
         )
     )
@@ -140,10 +137,7 @@ fun convertShipDesign(
         hulls.add(
             HullDefinition(
                 vertices = transformedVertices,
-                armour = ArmourStats(
-                    hardness = attrs.armour.hardness,
-                    density = attrs.armour.density,
-                ),
+                armour = attrs.armour.toArmourStats(),
                 mass = attrs.mass,
             )
         )
@@ -354,6 +348,18 @@ fun convertShipDesign(
         )
     )
 }
+
+/**
+ * Bridge the serialized armour profile to the runtime [ArmourStats], carrying the directional
+ * facing multipliers through (Phase 3 Unit 5, R4) rather than dropping them.
+ */
+private fun SerializableArmourStats.toArmourStats() = ArmourStats(
+    hardness = hardness,
+    density = density,
+    frontMultiplier = frontMultiplier,
+    sideMultiplier = sideMultiplier,
+    rearMultiplier = rearMultiplier,
+)
 
 private data class ResolvedExteriorPart(
     val placed: PlacedItem,
