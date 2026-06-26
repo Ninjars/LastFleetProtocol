@@ -7,9 +7,7 @@ import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.gamecore.data.GunData
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ProjectileStats
-import jez.lastfleetprotocol.prototype.components.gamecore.data.hullBoundsForClass
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -652,39 +650,37 @@ class ShipDesignConverterTest {
         ),
     )
 
+    private fun List<SceneOffset>.extentX() = maxOf { it.x.raw } - minOf { it.x.raw }
+    private fun List<SceneOffset>.extentY() = maxOf { it.y.raw } - minOf { it.y.raw }
+
     @Test
-    fun u4_boundsSpanningHull_reconcileToExactlyTheClassRectangle() {
+    fun u4_reconcile_fitsClassLength_uniformly_preservingAspectRatio() {
+        // The authored hull bbox is x∈[-5,10] (extent 15), y∈[-5,5] (extent 10); aspect 10/15.
+        // A keel slot spanning that bbox must reconcile to the class LENGTH (fighter 25) with the
+        // SAME uniform scale on both axes — real-scaled geometry, not an anisotropic squash into
+        // the thin 25×5 rectangle.
         val design = minimalDesign(
             itemDefs = listOf(makeHullDef(), hullSpanningKeel(), makeReactorDef(), makeEngineDef(), makeTurretDef()),
         )
         val config = convertShipDesign(design, turretGuns).getOrThrow()
-        val reactor = config.internalSystems.first { it.type == InternalSystemType.REACTOR }
+        val bounds = config.internalSystems.first { it.type == InternalSystemType.REACTOR }.bounds
 
-        // A bounds polygon equal to the hull extent reconciles to the collision rectangle itself:
-        // the two share one frame.
-        val expected = hullBoundsForClass("fighter").rectangleVertices()
-        assertEquals(expected.size, reactor.bounds.size)
-        expected.zip(reactor.bounds).forEach { (e, a) ->
-            assertEquals(e.x.raw, a.x.raw, 0.01f, "corner X")
-            assertEquals(e.y.raw, a.y.raw, 0.01f, "corner Y")
-        }
+        assertEquals(25f, bounds.extentX(), 0.01f, "length fits the fighter class length")
+        // Uniform scale ⇒ aspect ratio of the authored bbox (10/15) is preserved, NOT flattened to
+        // the rectangle's 5/25.
+        assertEquals(10f / 15f, bounds.extentY() / bounds.extentX(), 0.001f, "aspect preserved (uniform)")
     }
 
     @Test
-    fun u4_keelAndModuleBounds_landWhollyInsideClassRectangle() {
-        val config = convertShipDesign(minimalDesign(), turretGuns).getOrThrow()
-        val rect = hullBoundsForClass("fighter")
-        val halfL = rect.lengthM / 2f + 0.01f
-        val halfW = rect.widthM / 2f + 0.01f
+    fun u4_reconcile_centresHullOnOrigin() {
+        val design = minimalDesign(
+            itemDefs = listOf(makeHullDef(), hullSpanningKeel(), makeReactorDef(), makeEngineDef(), makeTurretDef()),
+        )
+        val config = convertShipDesign(design, turretGuns).getOrThrow()
+        val bounds = config.internalSystems.first { it.type == InternalSystemType.REACTOR }.bounds
 
-        // The keel outline maps to the rectangle boundary; an in-hull module slot lands within it.
-        for (type in listOf(InternalSystemType.KEEL, InternalSystemType.REACTOR)) {
-            val bounds = config.internalSystems.first { it.type == type }.bounds
-            bounds.forEach { v ->
-                assertTrue(abs(v.x.raw) <= halfL, "$type vertex x=${v.x.raw} outside ±$halfL")
-                assertTrue(abs(v.y.raw) <= halfW, "$type vertex y=${v.y.raw} outside ±$halfW")
-            }
-        }
+        assertEquals(0f, bounds.map { it.x.raw }.average().toFloat(), 0.01f, "hull-spanning bounds centre on origin X")
+        assertEquals(0f, bounds.map { it.y.raw }.average().toFloat(), 0.01f, "hull-spanning bounds centre on origin Y")
     }
 
     @Test
@@ -701,9 +697,10 @@ class ShipDesignConverterTest {
     }
 
     @Test
-    fun u4_largerShipClass_scalesBoundsToItsOwnRectangle() {
-        // Same authored geometry, a cruiser keel: bounds reconcile to the cruiser rectangle (200×15),
-        // not the fighter one — the frame is per-class.
+    fun u4_largerShipClass_scalesByLength_uniformly() {
+        // Same authored geometry, a cruiser keel: the length fits the cruiser nominal length (200),
+        // and the uniform scale still preserves the authored aspect — the frame is per-class but
+        // never anisotropic.
         val design = minimalDesign(
             itemDefs = listOf(
                 makeHullDef(),
@@ -714,13 +711,10 @@ class ShipDesignConverterTest {
             ),
         )
         val config = convertShipDesign(design, turretGuns).getOrThrow()
-        val reactor = config.internalSystems.first { it.type == InternalSystemType.REACTOR }
+        val bounds = config.internalSystems.first { it.type == InternalSystemType.REACTOR }.bounds
 
-        val expected = hullBoundsForClass("cruiser").rectangleVertices()
-        expected.zip(reactor.bounds).forEach { (e, a) ->
-            assertEquals(e.x.raw, a.x.raw, 0.01f)
-            assertEquals(e.y.raw, a.y.raw, 0.01f)
-        }
+        assertEquals(200f, bounds.extentX(), 0.01f, "length fits the cruiser class length")
+        assertEquals(10f / 15f, bounds.extentY() / bounds.extentX(), 0.001f, "aspect still preserved (uniform)")
     }
 
     @Test

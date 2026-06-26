@@ -159,13 +159,14 @@ fun convertShipDesign(
     // --- Module conversion ---
     val internalSystems = mutableListOf<InternalSystemSpec>()
 
-    // Coordinate-space reconciliation (Phase 3 Unit 4, KTD3): the slot/keel polygons are authored
-    // in the old ~100×100 close-in frame, but collision, ray placement, and area-burst overlap all
-    // share the class-rectangle frame (`hullBoundsForClass`). Reconcile every module `bounds` into
-    // that one canonical frame here — derived from the authored hull extent so the centre and
-    // fore/aft·port/starboard layout are preserved — so a hit point (in the class frame) and a
-    // bounds-overlap test agree on which module is where. `bounds` is otherwise dormant until U7
-    // consumes it, so this is pure infrastructure with no runtime effect yet.
+    // Coordinate-space reconciliation (Phase 3 Unit 4, KTD3 — faithful per-piece polygons): the
+    // slot/keel polygons are authored in the old ~100×100 close-in frame. Reconcile every module
+    // `bounds` into the canonical ship-geometry frame here — a uniform (real-scaled) map derived
+    // from the authored hull extent, fitting the nominal class length and preserving true
+    // proportions + fore/aft·port/starboard layout — so a hit point and a bounds-overlap test agree
+    // on which module is where. `bounds` is dormant until U7 consumes it, so this is pure
+    // infrastructure with no runtime effect yet; switching the live collider + turret mounts into
+    // this frame lands in U6/U7 (see KTD3 staging note).
     val toClassFrame = classFrameReconciler(
         authoredGeometry = hulls.flatMap { it.vertices },
         target = hullBoundsForClass(keelAttrs.shipClass),
@@ -361,15 +362,17 @@ private data class ResolvedExteriorPart(
 )
 
 /**
- * Build the map from the authored design frame into the canonical class-rectangle frame
- * (Phase 3 Unit 4, KTD3).
+ * Build the map from the authored design frame into the canonical ship-geometry frame
+ * (Phase 3 Unit 4, KTD3 — amended to faithful per-piece polygons).
  *
  * Both frames share the centre-origin, +X-forward convention, so this is a translation (the
- * authored bounding-box centre → origin) followed by an anisotropic scale fitting the authored
- * extent onto [target] (its `lengthM` along X, `widthM` along Y). Fitting each axis independently
- * guarantees authored geometry lands wholly inside the class rectangle while preserving relative
- * fore/aft and port/starboard placement — what damage routing cares about. A degenerate (zero-)
- * extent axis maps identically rather than dividing by zero; empty geometry is the identity map.
+ * authored bounding-box centre → origin) followed by a **uniform** scale that fits the authored
+ * length onto [target]'s `lengthM`. Scaling both axes by the same factor keeps the geometry
+ * **real-scaled** — true proportions preserved — rather than squashing it into the thin class
+ * rectangle (the rectangle is now only the degenerate fallback collider; faithful polygons are
+ * canonical, so a future composite concave hull can be reconstructed from its convex sub-pieces).
+ * Relative fore/aft and port/starboard placement is preserved either way. A degenerate (zero-)
+ * length maps identically rather than dividing by zero; empty geometry is the identity map.
  */
 private fun classFrameReconciler(
     authoredGeometry: List<SceneOffset>,
@@ -391,13 +394,12 @@ private fun classFrameReconciler(
     val centreX = (minX + maxX) / 2f
     val centreY = (minY + maxY) / 2f
     val extentX = maxX - minX
-    val extentY = maxY - minY
-    val scaleX = if (extentX > 1e-4f) target.lengthM / extentX else 1f
-    val scaleY = if (extentY > 1e-4f) target.widthM / extentY else 1f
+    // Uniform scale from the dominant (length) axis — preserves real proportions (KTD3 amended).
+    val scale = if (extentX > 1e-4f) target.lengthM / extentX else 1f
     return { v ->
         SceneOffset(
-            ((v.x.raw - centreX) * scaleX).sceneUnit,
-            ((v.y.raw - centreY) * scaleY).sceneUnit,
+            ((v.x.raw - centreX) * scale).sceneUnit,
+            ((v.y.raw - centreY) * scale).sceneUnit,
         )
     }
 }
