@@ -7,7 +7,11 @@
       "speed" : 600.0,
       "lifetimeMs" : 30000,
       "dragK" : 0.15,
-      "expirationVelocityFraction" : 0.3
+      "expirationVelocityFraction" : 0.3,
+      "ammoType" : "AP",
+      "burstRadius" : 6.0,
+      "apDepthCoefficient" : 0.02,
+      "apOverpenCutoff" : 30.0
     },
     "aimTolerance" : 0.004363537,
     "magazineCapacity" : 2147483647,
@@ -24,7 +28,12 @@
       "speed" : 500.0,
       "lifetimeMs" : 30000,
       "dragK" : 0.2,
-      "expirationVelocityFraction" : 0.3
+      "expirationVelocityFraction" : 0.3,
+      "ammoType" : "HE",
+      "burstRadius" : 10.0,
+      "burstDamage" : 24.0,
+      "hePierceCompromiseThreshold" : 1.0,
+      "heMaxPierceDepth" : 8.0
     },
     "aimTolerance" : 0.004363537,
     "magazineCapacity" : 2147483647,
@@ -41,7 +50,11 @@
       "speed" : 800.0,
       "lifetimeMs" : 30000,
       "dragK" : 0.12,
-      "expirationVelocityFraction" : 0.3
+      "expirationVelocityFraction" : 0.3,
+      "ammoType" : "AP",
+      "burstRadius" : 8.0,
+      "apDepthCoefficient" : 0.05,
+      "apOverpenCutoff" : 40.0
     },
     "aimTolerance" : 0.004363537,
     "magazineCapacity" : 2147483647,
