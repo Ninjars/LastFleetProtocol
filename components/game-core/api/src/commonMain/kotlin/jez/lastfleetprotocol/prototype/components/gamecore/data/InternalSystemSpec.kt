@@ -6,6 +6,13 @@ import com.pandulapeter.kubriko.types.SceneOffset
  * Static configuration for an internal system.
  * The disable threshold is always 2/3 of maxHp.
  * No restart delay in this slice — disabled systems stay disabled.
+ *
+ * [id] is a battle-stable, per-instance identifier (Phase 3 / U6, R6). Since `ShipSystems` is now
+ * keyed by instance rather than by [type] — so weapons and any multi-instance auxiliary are
+ * representable as distinct damageable modules — every spec carries a unique id (the converter
+ * assigns the originating slot-assignment / placed-keel id). A blank id is the test-fixture default
+ * and resolves to [type]`.name` downstream (see `InternalSystem.id`), which keeps the old
+ * one-per-type fixtures unique without forcing every construction site to invent an id.
  */
 data class InternalSystemSpec(
     val type: InternalSystemType,
@@ -15,13 +22,26 @@ data class InternalSystemSpec(
     val slotId: String? = null,
     val parentPlacedItemId: String? = null,
     val bounds: List<SceneOffset> = emptyList(),
+    val id: String = "",
 ) {
     val disableThreshold: Float get() = maxHp * (2f / 3f)
 }
 
+/**
+ * Runtime taxonomy of a meaningful internal system (Phase 3 / U6, R6). [type] is a non-unique
+ * *classifier* now, not a map key — a ship may carry several systems of the same type (e.g. two
+ * [WEAPON]s, dual [MAIN_ENGINE]s), each an independently damageable, individually iconned module.
+ *
+ * Kept to *meaningful modules only* (no filler): the four core systems plus [WEAPON] for turrets.
+ * The v1 roster is finalised against the validation fleet in U11 — fire-control / auxiliary types
+ * land there if and when the fleet actually fields them, rather than as speculative dead values.
+ */
 enum class InternalSystemType {
     REACTOR,
     MAIN_ENGINE,
     BRIDGE,
     KEEL,
+
+    /** A turret/weapon mount as a damageable module — destroying it silences its turret (U6). */
+    WEAPON,
 }

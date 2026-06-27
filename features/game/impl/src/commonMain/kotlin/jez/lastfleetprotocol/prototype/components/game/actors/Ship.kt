@@ -126,8 +126,20 @@ class Ship(
             offsetFromParentPivot = SceneOffset(Offset(tc.offsetX, tc.offsetY)),
             gunData = tc.gunData,
             teamId = teamId,
+            // U6 (R6): link the turret to its damageable WEAPON module so a disabled/destroyed
+            // module silences this turret (and only this one).
+            weaponModuleOperational = { isWeaponModuleOperational(tc.systemId) },
         )
     }
+
+    /**
+     * Whether the turret backed by [systemId] should be firing (U6, R6): its weapon module must be
+     * functional. A blank id (unarmed mount / fixture) or an unresolvable one means no linked
+     * module → treated as operational so legacy turrets fire exactly as before.
+     */
+    private fun isWeaponModuleOperational(systemId: String): Boolean =
+        if (systemId.isBlank()) true
+        else shipSystems.systemById(systemId)?.isFunctional ?: true
 
     /**
      * Item C unit 6: largest weapon's effective range across all turrets, in metres.

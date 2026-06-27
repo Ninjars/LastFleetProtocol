@@ -15,12 +15,23 @@ class InternalSystem(
 ) {
     val type: InternalSystemType get() = spec.type
 
+    /**
+     * Stable, non-blank per-instance identifier (Phase 3 / U6, R6) — the key `ShipSystems` stores
+     * this system under and the link a turret follows back to its weapon module. Falls back to
+     * [type]`.name` when the spec omits an id (the one-per-type test-fixture default), which keeps
+     * those fixtures unique without an explicit id at every construction site.
+     */
+    val id: String get() = spec.id.ifBlank { spec.type.name }
+
     var currentHp: Float = spec.maxHp
         private set
 
     val isDestroyed: Boolean get() = currentHp <= 0f
 
     val isDisabled: Boolean get() = currentHp <= spec.maxHp - spec.disableThreshold
+
+    /** Online and contributing — neither disabled nor destroyed. The capability-query predicate. */
+    val isFunctional: Boolean get() = !isDisabled && !isDestroyed
 
     /**
      * The module's condition as a narratable [DamageState] (R7, Unit 1), derived from HP.

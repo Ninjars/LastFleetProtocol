@@ -32,6 +32,11 @@ data class ShipConfig(
 
 /**
  * Configuration for a turret mounted on a ship.
+ *
+ * [systemId] links the turret to its damageable [InternalSystemType.WEAPON] module
+ * (Phase 3 / U6, R6) — the same id as that weapon's [InternalSystemSpec.id]. The owning `Ship`
+ * uses it to look the module up and cease the turret's fire while the module is disabled or
+ * destroyed. Blank means "no linked module" (test fixtures / unarmed mounts) → always operational.
  */
 data class TurretConfig(
     val offsetX: Float,
@@ -39,4 +44,5 @@ data class TurretConfig(
     val pivotX: Float,
     val pivotY: Float,
     val gunData: GunData,
+    val systemId: String = "",
 )

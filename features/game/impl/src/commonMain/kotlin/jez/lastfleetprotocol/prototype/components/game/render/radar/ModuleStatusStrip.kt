@@ -20,10 +20,10 @@ import jez.lastfleetprotocol.prototype.ui.theme.BattleTheme
  * size, screen-anchored (not heading-rotated) so the capability read stays steady as the ship turns
  * — matching the constant-size `drawShipIcon` convention.
  *
- * Each cell is a **pictogram of the module type** (reactor / engine / bridge / keel) tinted by
- * severity — so a watcher reads *which* systems are failing, not just how many. Phase A covers the
- * 4 core systems; weapon/aux glyphs arrive with the instance roster (Unit 6), when the legibility
- * check is re-run (see the Phase A note in the plan).
+ * Each cell is a **pictogram of the module type** (reactor / engine / bridge / keel / weapon) tinted
+ * by severity — so a watcher reads *which* systems are failing, not just how many. Phase A covered
+ * the 4 core systems; U6 added the [InternalSystemType.WEAPON] glyph alongside the instance roster,
+ * and the strip now tiebreaks on the instance key so several same-type modules read stably.
  */
 
 /** Maximum glyphs shown before the overflow rule trims the least-severe (keeps the strip compact). */
@@ -60,7 +60,10 @@ fun moduleStatusStrip(
         .filter { it.state != DamageState.HEALTHY }
         .sortedWith(
             compareByDescending<SystemStateSnapshot> { it.state.ordinal }
-                .thenBy { it.type.ordinal },
+                .thenBy { it.type.ordinal }
+                // Stable across multiple same-type modules (U6) — e.g. two weapons — so the strip
+                // doesn't flicker frame-to-frame and the overflow cap drops a deterministic cell.
+                .thenBy { it.key },
         )
         .take(maxCells)
 }
@@ -130,6 +133,18 @@ private fun DrawScope.drawModuleGlyph(type: InternalSystemType, center: Offset, 
             color = color,
             topLeft = Offset(center.x - h, center.y - h * 0.45f),
             size = Size(2f * h, h * 0.9f),
+        )
+
+        // Weapon: a forward-pointing barrel/diamond, distinct from the engine's rear triangle.
+        InternalSystemType.WEAPON -> drawPath(
+            path = Path().apply {
+                moveTo(center.x + h, center.y)
+                lineTo(center.x, center.y - h)
+                lineTo(center.x - h, center.y)
+                lineTo(center.x, center.y + h)
+                close()
+            },
+            color = color,
         )
     }
 }

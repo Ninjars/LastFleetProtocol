@@ -80,6 +80,16 @@ sealed interface ItemAttributes {
         val isLimitedRotation: Boolean = false,
         val minAngle: Float = 0f,
         val maxAngle: Float = 0f,
+        /**
+         * HP and density of the turret as a damageable [InternalSystemType.WEAPON] module
+         * (Phase 3 / U6, R6): the converter emits an `InternalSystemSpec` from these so a turret
+         * can be disabled/destroyed (silencing its fire) like any other module. Defaulted so the
+         * existing fleet JSON loads unchanged; real per-archetype values are authored in U11.
+         * Density (vs the round's armour-piercing) governs absorption, like other modules — kept
+         * low because turrets ride exposed on the hull.
+         */
+        val maxHp: Float = 40f,
+        val density: Float = 4f,
     ) : ItemAttributes
 
     /**

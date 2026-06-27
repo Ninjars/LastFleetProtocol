@@ -24,13 +24,28 @@ import kotlin.random.Random
  * Slice B promoted KEEL to the side-arc primary (demoting REACTOR to side-arc
  * overflow). Polygon-based spatial targeting of internal systems (including hitting
  * the Keel's polygon specifically) is deferred to a later damage-model slice.
- * Overflow cascading still uses the existing `shuffled(random)` mechanism — KEEL
- * joins the pool for forward/rear arcs automatically via [InternalSystemType.entries].
+ * Overflow cascading still uses the existing `shuffled(random)` mechanism over the
+ * [CORE_OVERFLOW_TYPES] pool.
+ *
+ * This is the Phase A hit path, retired by U7's area-burst primitive. U6 added the [WEAPON]
+ * system type and deliberately froze this router's overflow to the four core systems
+ * ([CORE_OVERFLOW_TYPES]) rather than `InternalSystemType.entries`: arc routing is non-spatial, so
+ * it must not scatter overflow into weapon modules — spatial weapon damage arrives with the
+ * area-burst in U7. Freezing the pool also keeps Phase A routing behaviour identical as the enum
+ * grows.
  */
 object ArcDamageRouter {
 
     /** Half-width of the forward and rear arcs, in radians (45 degrees). */
     private const val ARC_HALF_WIDTH = (PI / 4.0).toFloat()
+
+    /** The four core systems arc routing distributes over — frozen so enum growth can't widen it. */
+    private val CORE_OVERFLOW_TYPES = listOf(
+        InternalSystemType.REACTOR,
+        InternalSystemType.MAIN_ENGINE,
+        InternalSystemType.BRIDGE,
+        InternalSystemType.KEEL,
+    )
 
     /**
      * Route penetrating damage to internal systems based on impact direction.
@@ -60,8 +75,8 @@ object ArcDamageRouter {
 
         if (remaining <= 0f) return
 
-        // Over-penetration: route remaining damage to the other two systems in random order
-        val secondaryTypes = InternalSystemType.entries
+        // Over-penetration: route remaining damage to the other core systems in random order
+        val secondaryTypes = CORE_OVERFLOW_TYPES
             .filter { it != primaryType }
             .shuffled(random)
 

@@ -75,6 +75,12 @@ sealed interface ImpactEvent {
         val shipName: String,
         val systemType: InternalSystemType,
         val state: DamageState,
+        /**
+         * Stable per-instance id of the module that changed (U6, R6) — disambiguates which of
+         * several same-type modules (e.g. two weapons) this moment belongs to. Defaults blank for
+         * fixtures that don't track instances.
+         */
+        val systemId: String = "",
     ) : ImpactEvent
 }
 
@@ -98,10 +104,12 @@ fun systemStateChangeEvents(
     shipName: String,
 ): List<ImpactEvent.SystemStateChanged> {
     if (after.isEmpty()) return emptyList()
-    val beforeByType = before.associate { it.type to it.state }
+    // Pair before/after by stable instance key (U6) — not by type, which would collapse multiple
+    // same-type modules (e.g. two weapons) into one entry and mis-diff them.
+    val beforeByKey = before.associate { it.key to it.state }
     val events = mutableListOf<ImpactEvent.SystemStateChanged>()
     for (snapshot in after) {
-        val prior = beforeByType[snapshot.type] ?: DamageState.HEALTHY
+        val prior = beforeByKey[snapshot.key] ?: DamageState.HEALTHY
         val worsened = snapshot.state.ordinal > prior.ordinal
         val narratable = snapshot.state == DamageState.DISABLED || snapshot.state == DamageState.DESTROYED
         if (worsened && narratable) {
@@ -111,6 +119,7 @@ fun systemStateChangeEvents(
                 shipName = shipName,
                 systemType = snapshot.type,
                 state = snapshot.state,
+                systemId = snapshot.id,
             )
         }
     }

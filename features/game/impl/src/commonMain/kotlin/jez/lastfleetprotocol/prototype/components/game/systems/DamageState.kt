@@ -29,10 +29,16 @@ enum class DamageState {
 /**
  * A stable, value-typed view of one system's condition for narration (events, icon strip).
  *
- * Keyed by [type] for Phase A's one-system-per-type model; Unit 6 re-keys systems to instances
- * and this snapshot grows a stable id then.
+ * Carries the system's stable instance [id] (Unit 6): `ShipSystems` is instance-keyed, so several
+ * modules can share a [type] (e.g. two weapons) and stay individually addressable. [key] is the
+ * de-duplication / pairing key for the event diff and the strip tiebreak — it falls back to
+ * `type.name` for fixtures that build a snapshot without an id, so the one-per-type fixtures keep
+ * working unchanged.
  */
 data class SystemStateSnapshot(
     val type: InternalSystemType,
     val state: DamageState,
-)
+    val id: String = "",
+) {
+    val key: String get() = id.ifBlank { type.name }
+}

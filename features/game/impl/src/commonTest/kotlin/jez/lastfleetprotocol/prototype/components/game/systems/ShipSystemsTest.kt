@@ -4,7 +4,10 @@ import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemSp
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ShipSystemsTest {
@@ -14,7 +17,8 @@ class ShipSystemsTest {
         maxHp: Float = 100f,
         density: Float = 10f,
         mass: Float = 5f,
-    ) = InternalSystemSpec(type = type, maxHp = maxHp, density = density, mass = mass)
+        id: String = "",
+    ) = InternalSystemSpec(type = type, maxHp = maxHp, density = density, mass = mass, id = id)
 
     private fun defaultSpecs() = listOf(
         makeSpec(InternalSystemType.REACTOR),
@@ -187,5 +191,74 @@ class ShipSystemsTest {
         assertEquals(DamageState.DISABLED, byType[InternalSystemType.MAIN_ENGINE])
         assertEquals(DamageState.DAMAGED, byType[InternalSystemType.BRIDGE])
         assertEquals(DamageState.HEALTHY, byType[InternalSystemType.KEEL])
+    }
+
+    // --- Instance-keyed model (Unit 6, R6): multiple systems of one type, addressable by id ---
+
+    private fun twoWeaponSpecs() = defaultSpecs() + listOf(
+        makeSpec(InternalSystemType.WEAPON, maxHp = 40f, density = 4f, id = "w0"),
+        makeSpec(InternalSystemType.WEAPON, maxHp = 40f, density = 4f, id = "w1"),
+    )
+
+    @Test
+    fun twoSystemsOfSameType_areTrackedAsDistinctInstances() {
+        val systems = ShipSystems(twoWeaponSpecs())
+
+        val weapons = systems.systemsOfType(InternalSystemType.WEAPON)
+        assertEquals(2, weapons.size, "both weapon instances are tracked")
+        assertEquals(setOf("w0", "w1"), weapons.map { it.id }.toSet())
+        // Snapshot exposes one entry per instance (4 core + 2 weapons).
+        assertEquals(6, systems.stateSnapshot().size)
+    }
+
+    @Test
+    fun damagingOneInstance_leavesTheOtherUntouched() {
+        val systems = ShipSystems(twoWeaponSpecs())
+
+        // Destroy w0 only (density 4 vs AP 4 => full absorption); takeDamage directly on the
+        // instance so we don't depend on which one applyDamage(type) picks.
+        systems.systemById("w0")!!.takeDamage(40f)
+
+        assertTrue(systems.systemById("w0")!!.isDestroyed, "the hit weapon is destroyed")
+        assertFalse(systems.systemById("w1")!!.isDestroyed, "the other weapon is untouched")
+        assertTrue(systems.systemById("w1")!!.isFunctional, "and still functional")
+    }
+
+    @Test
+    fun systemById_unknownId_returnsNull() {
+        val systems = ShipSystems(defaultSpecs())
+        assertNull(systems.systemById("no-such-id"))
+    }
+
+    @Test
+    fun blankIdSpecs_resolveToTypeName_keepingOnePerTypeFixturesUnique() {
+        // defaultSpecs() omit ids — each resolves to its type name, so they stay individually
+        // addressable without an explicit id at the construction site.
+        val systems = ShipSystems(defaultSpecs())
+        assertNotNull(systems.systemById("REACTOR"))
+        assertNotNull(systems.systemById("KEEL"))
+        assertEquals(InternalSystemType.REACTOR, systems.systemById("REACTOR")!!.type)
+    }
+
+    @Test
+    fun capabilityPredicates_preserveSemanticsUnderInstanceModel() {
+        // Characterization parity: the legacy reactor/engine/bridge predicates behave the same with
+        // weapon instances present and the keys re-derived per instance.
+        val systems = ShipSystems(twoWeaponSpecs())
+        assertTrue(systems.isPowered())
+        assertTrue(systems.canMove())
+        assertTrue(systems.hasFireControl())
+
+        systems.systemById("w0")!!.takeDamage(40f) // a destroyed weapon must not affect mobility/power
+        assertTrue(systems.canMove(), "a destroyed weapon does not stop the ship moving")
+        assertTrue(systems.hasFireControl(), "nor does it remove fire control")
+        assertFalse(systems.isReactorDestroyed(), "and it is not a reactor")
+    }
+
+    @Test
+    fun getSystem_missingType_throws() {
+        // Legacy throw-on-miss contract preserved for the single-instance core lookups.
+        val systems = ShipSystems(emptyList())
+        assertFailsWith<NoSuchElementException> { systems.getSystem(InternalSystemType.REACTOR) }
     }
 }

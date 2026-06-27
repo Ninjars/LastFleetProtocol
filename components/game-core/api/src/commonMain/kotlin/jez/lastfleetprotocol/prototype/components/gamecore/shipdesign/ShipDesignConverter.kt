@@ -26,9 +26,16 @@ import jez.lastfleetprotocol.prototype.components.gamecore.stats.calculateShipSt
  *
  * Constraints enforced:
  * - A [ShipDesign.placedKeel] is required (Slice B: exactly-one Keel per ship).
- * - At most one module per [InternalSystemType] (multi-module-per-type rejected in v1).
+ * - Exactly one POWER/REACTOR module, mounted on the Keel.
  * - All module `systemType` strings must map to a known [InternalSystemType] enum value.
  * - All turret `turretConfigId` values must resolve in the provided [turretGuns] map.
+ *
+ * Phase 3 / U6 (R6) relaxed the old "at most one module per [InternalSystemType]" rule: systems are
+ * now instance-keyed, so multiple modules of the same type (dual engines, several weapons) are
+ * valid and each becomes an independently damageable system. The rigid slot-category↔type
+ * compatibility check went with it; the one structural invariant kept is the single keel-mounted
+ * reactor (below). Each emitted [InternalSystemSpec] carries a stable [InternalSystemSpec.id]
+ * (the originating slot-assignment / placed-keel id) so weapons and auxiliaries are addressable.
  *
  * Callers that process many designs should destructure the returned `Result` rather
  * than calling `.getOrThrow()` — the combat-load path uses a Result-loop so a single
@@ -170,6 +177,7 @@ fun convertShipDesign(
     // routing in Unit 3 promotes it to the side-arc primary.
     internalSystems.add(
         InternalSystemSpec(
+            id = placedKeel.id,
             type = InternalSystemType.KEEL,
             maxHp = keelAttrs.maxHp,
             density = keelAttrs.armour.density,
@@ -180,7 +188,6 @@ fun convertShipDesign(
 
     val turretConfigs = mutableListOf<TurretConfig>()
     val assignedPowerReactors = mutableListOf<SlotAssignment>()
-    val assignedSystemTypes = mutableSetOf<InternalSystemType>()
     val occupiedSlots = mutableSetOf<Pair<String, String>>()
 
     for (assignment in design.slotAssignments) {
@@ -231,25 +238,16 @@ fun convertShipDesign(
                 val enumType = parseSystemType(typeString) ?: return Result.failure(
                     IllegalArgumentException("Unknown module systemType '$typeString' in ship design '${design.name}' assignment '${assignment.id}'")
                 )
-                if (!slot.category.accepts(enumType)) {
-                    return Result.failure(
-                        IllegalArgumentException(
-                            "Ship design '${design.name}' assignment '${assignment.id}' mounts '$enumType' into incompatible '${slot.category}' slot '${slot.id}'"
-                        )
-                    )
-                }
-                if (!assignedSystemTypes.add(enumType)) {
-                    return Result.failure(
-                        IllegalArgumentException(
-                            "Ship design '${design.name}' has duplicate modules of type '$enumType' — only one per type is allowed in v1"
-                        )
-                    )
-                }
+                // U6 (R6): systems are instance-keyed, so duplicate module types are valid (each is
+                // its own damageable instance) and the rigid slot-category↔type compatibility gate
+                // is gone. The single retained structural invariant — exactly one keel-mounted
+                // reactor — is enforced below via [assignedPowerReactors].
                 if (slot.category == SlotCategory.POWER && enumType == InternalSystemType.REACTOR) {
                     assignedPowerReactors += assignment
                 }
                 internalSystems.add(
                     InternalSystemSpec(
+                        id = assignment.id,
                         type = enumType,
                         maxHp = attrs.maxHp,
                         density = attrs.density,
@@ -261,13 +259,12 @@ fun convertShipDesign(
                 )
             }
             MountedSlotKind.WEAPON -> {
-                if (mountedItemDef.attributes !is ItemAttributes.TurretAttributes) {
-                    return Result.failure(
+                val turretAttrs = mountedItemDef.attributes as? ItemAttributes.TurretAttributes
+                    ?: return Result.failure(
                         IllegalArgumentException(
                             "Ship design '${design.name}' assignment '${assignment.id}' mounted item '${assignment.mountedItemDefinitionId}' is not a turret"
                         )
                     )
-                }
                 if (slot.category != SlotCategory.WEAPON) {
                     return Result.failure(
                         IllegalArgumentException(
@@ -289,6 +286,23 @@ fun convertShipDesign(
                     )
                 val mountPoint = slot.weaponMount?.mountPoint?.let { transformVertex(it, parent.placed) }
                     ?: centroid(slotBounds)
+                // U6 (R6): the turret is also a damageable WEAPON module. Emit an InternalSystemSpec
+                // sharing the assignment id, with the slot polygon (in the canonical class frame,
+                // like every other module) as its bounds, and link the TurretConfig to it via
+                // [TurretConfig.systemId] so the owning Ship silences the turret when the module
+                // is disabled/destroyed.
+                internalSystems.add(
+                    InternalSystemSpec(
+                        id = assignment.id,
+                        type = InternalSystemType.WEAPON,
+                        maxHp = turretAttrs.maxHp,
+                        density = turretAttrs.density,
+                        mass = turretAttrs.mass,
+                        slotId = slot.id,
+                        parentPlacedItemId = assignment.parentPlacedItemId,
+                        bounds = slotBounds.map(toClassFrame),
+                    )
+                )
                 turretConfigs.add(
                     TurretConfig(
                         offsetX = mountPoint.x.raw,
@@ -296,6 +310,7 @@ fun convertShipDesign(
                         pivotX = computeTurretPivotX(mountedItemDef),
                         pivotY = computeTurretPivotY(mountedItemDef),
                         gunData = gunData,
+                        systemId = assignment.id,
                     )
                 )
             }
@@ -454,14 +469,6 @@ private fun centroid(vertices: List<SceneOffset>): SceneOffset {
     val y = vertices.sumOf { it.y.raw.toDouble() }.toFloat() / vertices.size
     return SceneOffset(x.sceneUnit, y.sceneUnit)
 }
-
-private fun SlotCategory.accepts(systemType: InternalSystemType): Boolean =
-    when (this) {
-        SlotCategory.POWER -> systemType == InternalSystemType.REACTOR
-        SlotCategory.PROPULSION -> systemType == InternalSystemType.MAIN_ENGINE
-        SlotCategory.COMMAND -> systemType == InternalSystemType.BRIDGE
-        SlotCategory.WEAPON -> false
-    }
 
 private fun parseSystemType(typeString: String): InternalSystemType? =
     try {

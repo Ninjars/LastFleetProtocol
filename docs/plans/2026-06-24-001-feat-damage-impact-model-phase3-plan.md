@@ -356,7 +356,7 @@ Phase A narrates damage over the **existing** `ArcDamageRouter` hit path (the 4 
 
 **Verification:** the resolver reads correct directional armour per hit; sustained fire on a facing measurably opens it (defence value then hardness) and the change persists.
 
-- [ ] **Unit 6: Instance-keyed systems + weapons-as-modules (R6)**
+- [x] **Unit 6: Instance-keyed systems + weapons-as-modules (R6)**
 
 **Goal:** Replace the one-per-type system map with an instance-keyed model so weapons and multi-instance auxiliaries are damageable, individually iconned modules.
 

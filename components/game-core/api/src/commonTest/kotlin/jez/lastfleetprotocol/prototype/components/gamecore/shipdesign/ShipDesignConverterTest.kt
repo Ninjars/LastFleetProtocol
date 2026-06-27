@@ -209,8 +209,9 @@ class ShipDesignConverterTest {
 
         // Hulls list now includes the Keel + 1 regular hull piece
         assertEquals(2, config.hulls.size)
-        // Internal systems now include KEEL + the 2 modules
-        assertEquals(3, config.internalSystems.size)
+        // Internal systems now include KEEL + the 2 modules + the weapon module (U6: turrets are
+        // damageable WEAPON systems).
+        assertEquals(4, config.internalSystems.size)
         assertEquals(1, config.turretConfigs.size)
         assertTrue(config.movementConfig.forwardThrust > 0f)
         assertTrue(config.totalMass > 0f)
@@ -365,7 +366,38 @@ class ShipDesignConverterTest {
     }
 
     @Test
-    fun errorPath_duplicateModuleType_fails() {
+    fun multiInstance_duplicateModuleType_succeeds_asDistinctInstances() {
+        // U6 (R6): systems are instance-keyed, so two engines are two independent damageable
+        // modules — the old "one module per type" rejection is gone. Each carries its assignment id.
+        val hull = makeHullDef(
+            slots = listOf(
+                rectSlot("hull_engine", SlotCategory.PROPULSION, 10f, 0f),
+                rectSlot("hull_engine_2", SlotCategory.PROPULSION, -10f, 0f),
+            ),
+        )
+        val design = minimalDesign(
+            itemDefs = listOf(hull, makeKeelDef(), makeReactorDef(), makeEngineDef(), makeTurretDef()),
+            slotAssignments = listOf(
+                SlotAssignment("assign_reactor", "pk1", "keel_power", "reactor_def_1", MountedSlotKind.MODULE, "REACTOR"),
+                SlotAssignment("assign_engine", "ph1", "hull_engine", "engine_def_1", MountedSlotKind.MODULE, "MAIN_ENGINE"),
+                SlotAssignment("assign_engine_2", "ph1", "hull_engine_2", "engine_def_1", MountedSlotKind.MODULE, "MAIN_ENGINE"),
+            ),
+        )
+
+        val config = convertShipDesign(design, turretGuns).getOrThrow()
+
+        val engines = config.internalSystems.filter { it.type == InternalSystemType.MAIN_ENGINE }
+        assertEquals(2, engines.size, "both engines are tracked as distinct instances")
+        assertEquals(
+            setOf("assign_engine", "assign_engine_2"),
+            engines.map { it.id }.toSet(),
+            "each engine instance carries its originating assignment id",
+        )
+    }
+
+    @Test
+    fun errorPath_multipleReactors_fails_onExactlyOneInvariant() {
+        // The one structural invariant kept through U6: exactly one keel-mounted reactor.
         val secondPowerSlot = rectSlot("keel_power_2", SlotCategory.POWER, 10f, 0f)
         val design = minimalDesign(
             itemDefs = listOf(
@@ -382,8 +414,7 @@ class ShipDesignConverterTest {
         )
         val result = convertShipDesign(design, turretGuns)
         assertTrue(result.isFailure)
-        assertTrue(result.exceptionOrNull()?.message?.contains("REACTOR") == true)
-        assertTrue(result.exceptionOrNull()?.message?.contains("duplicate modules") == true)
+        assertTrue(result.exceptionOrNull()?.message?.contains("exactly one") == true)
     }
 
     @Test
@@ -614,15 +645,24 @@ class ShipDesignConverterTest {
 
         val config = convertShipDesign(design, turretGuns).getOrThrow()
 
-        assertEquals(4, config.internalSystems.size)
+        // KEEL + reactor + engine + bridge + the weapon module (U6).
+        assertEquals(5, config.internalSystems.size)
         val reactor = config.internalSystems.first { it.type == InternalSystemType.REACTOR }
         assertEquals("keel_power", reactor.slotId)
         assertEquals("pk1", reactor.parentPlacedItemId)
+        assertEquals("assign_reactor", reactor.id)
         assertEquals(4, reactor.bounds.size)
         val engine = config.internalSystems.first { it.type == InternalSystemType.MAIN_ENGINE }
         assertEquals("hull_engine", engine.slotId)
         assertEquals(1200f, config.movementConfig.forwardThrust)
+        // U6: the weapon is a WEAPON system sharing the assignment id, carrying slot bounds, and the
+        // TurretConfig links back to it via systemId.
+        val weapon = config.internalSystems.first { it.type == InternalSystemType.WEAPON }
+        assertEquals("assign_weapon", weapon.id)
+        assertEquals("hull_weapon", weapon.slotId)
+        assertEquals(4, weapon.bounds.size)
         assertEquals(1, config.turretConfigs.size)
+        assertEquals("assign_weapon", config.turretConfigs.first().systemId)
         assertEquals(25f, config.turretConfigs.first().offsetX, 0.01f)
         assertEquals(0f, config.turretConfigs.first().offsetY, 0.01f)
     }
