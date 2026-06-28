@@ -86,6 +86,19 @@ object KineticImpactResolver {
     /** Random variance applied to armour-piercing during the AP penetration check. */
     const val AP_VARIANCE = 0.2f
 
+    // --- To-hit (R15) ---
+
+    /**
+     * Floor on a projectile's hit chance, no matter how much evasion the target stacks (R15).
+     *
+     * Evasion is *the* focus-fire disperser — it makes a light, fast ship costly to hold under
+     * concentrated fire — but it must never make one strictly un-hittable, or sustained pressure
+     * could never finish it (the inverse of an unkillable cripple). Capping miss chance at
+     * `1 - MIN_HIT_CHANCE` guarantees concentrated fire always connects eventually. Placeholder
+     * value; R16 / U11 tunes against the validation fleet.
+     */
+    const val MIN_HIT_CHANCE = 0.05f
+
     // --- AP shaping (placeholders, R16 / U11 tunes) ---
 
     /** Fraction of [ProjectileStats.damage] an AP no-fuse hit chips into surface modules. */
@@ -137,9 +150,15 @@ object KineticImpactResolver {
         combatStats: CombatStats,
         random: Random = Random.Default,
     ): ImpactOutcome {
-        // 1. Hit check: random + toHitModifier vs evasionModifier.
-        val hitRoll = random.nextFloat() + projectile.toHitModifier
-        if (hitRoll < combatStats.evasionModifier) {
+        // 1. Hit check (R15): the target's evasion raises the miss rate against the projectile's
+        // to-hit — the real focus-fire disperser. Clamped to sane bounds: a target can be hard to
+        // hit but never strictly un-hittable (hit chance floored at MIN_HIT_CHANCE), and to-hit
+        // outstripping evasion never drives the hit chance over 100% (miss chance floored at 0).
+        // Equivalent to the old `random + toHit < evasion` comparison while the value is in range,
+        // so it consumes the same single draw in the same position.
+        val missChance = (combatStats.evasionModifier - projectile.toHitModifier)
+            .coerceIn(0f, 1f - MIN_HIT_CHANCE)
+        if (random.nextFloat() < missChance) {
             return ImpactOutcome.Miss
         }
 

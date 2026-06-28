@@ -94,7 +94,7 @@ class KineticImpactResolverTest {
             surfaceNormal = headOnNormal,
             armour = armour(),
             combatStats = CombatStats(evasionModifier = 0.5f),
-            random = FixedRandom(listOf(0.1f)), // 0.1 + 0.1 = 0.2 < 0.5 → miss
+            random = FixedRandom(listOf(0.1f)), // missChance = 0.5 − 0.1 = 0.4; roll 0.1 < 0.4 → miss
         )
         assertIs<ImpactOutcome.Miss>(result)
     }
@@ -108,7 +108,7 @@ class KineticImpactResolverTest {
             surfaceNormal = headOnNormal,
             armour = armour(hardness = 3f),
             combatStats = CombatStats(evasionModifier = 0.5f),
-            random = FixedRandom(listOf(0.2f, 0.5f)), // 0.2 + 0.3 = 0.5 >= 0.5 → not a miss
+            random = FixedRandom(listOf(0.2f, 0.5f)), // missChance = 0.5 − 0.3 = 0.2; roll 0.2 ≮ 0.2 → not a miss
         )
         assertTrue(result !is ImpactOutcome.Miss)
     }
@@ -127,6 +127,66 @@ class KineticImpactResolverTest {
             random = FixedRandom(listOf(0.5f)),
         )
         assertIs<ImpactOutcome.Ricochet>(result)
+    }
+
+    // --- Evasion → to-hit (R15, U10): the focus-fire disperser, clamped to sane bounds ---
+
+    /**
+     * Resolve a head-on AP hit with no to-hit bonus against soft armour, so the *only* thing that
+     * decides Miss vs not is the hit roll vs evasion. The trailing `0f` feeds any post-hit AP draw.
+     */
+    private fun resolveWithEvasion(evasion: Float, toHit: Float, roll: Float): ImpactOutcome =
+        KineticImpactResolver.resolve(
+            projectile = apProjectile(toHitModifier = toHit),
+            currentPenetration = 10f,
+            velocity = headOnVelocity,
+            surfaceNormal = headOnNormal,
+            armour = armour(hardness = 1f),
+            combatStats = CombatStats(evasionModifier = evasion),
+            random = FixedRandom(listOf(roll, 0f)),
+        )
+
+    @Test
+    fun higherEvasion_yieldsMoreMisses_overFixedRollSequence() {
+        val rolls = listOf(0.0f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f)
+        fun missCount(evasion: Float) =
+            rolls.count { resolveWithEvasion(evasion = evasion, toHit = 0f, roll = it) is ImpactOutcome.Miss }
+
+        val low = missCount(0.2f)
+        val high = missCount(0.6f)
+        assertTrue(high > low, "more evasion must disperse more fire (misses: low=$low high=$high)")
+    }
+
+    @Test
+    fun zeroEvasion_alwaysHits_reproducingPreClampBehaviour() {
+        // missChance = (0 − toHit).coerceIn(0, …) = 0 ⇒ no roll can miss, matching the old formula.
+        listOf(0.0f, 0.5f, 0.99f).forEach { roll ->
+            val result = resolveWithEvasion(evasion = 0f, toHit = 0f, roll = roll)
+            assertTrue(result !is ImpactOutcome.Miss, "zero evasion should never miss (roll=$roll)")
+        }
+    }
+
+    @Test
+    fun extremeEvasion_clampedToMinHitChance_stillHittable() {
+        // Absurd evasion caps miss chance at 1 − MIN_HIT_CHANCE, so a near-1 roll still connects:
+        // the floor guarantees concentrated fire is never strictly shut out.
+        val cap = 1f - KineticImpactResolver.MIN_HIT_CHANCE
+        assertTrue(
+            resolveWithEvasion(evasion = 5f, toHit = 0f, roll = cap + 0.01f) !is ImpactOutcome.Miss,
+            "a roll at/above the miss-chance cap must hit even against maximal evasion",
+        )
+        assertIs<ImpactOutcome.Miss>(
+            resolveWithEvasion(evasion = 5f, toHit = 0f, roll = cap - 0.01f),
+        )
+    }
+
+    @Test
+    fun toHitOutstrippingEvasion_neverMisses_noOver100PercentHit() {
+        // missChance floored at 0: a generous to-hit can't push the effective hit chance over 100%.
+        assertTrue(
+            resolveWithEvasion(evasion = 0.1f, toHit = 0.9f, roll = 0.0f) !is ImpactOutcome.Miss,
+            "to-hit beyond evasion clamps miss chance to 0 (always hits)",
+        )
     }
 
     // --- AP branch (R2) ---
