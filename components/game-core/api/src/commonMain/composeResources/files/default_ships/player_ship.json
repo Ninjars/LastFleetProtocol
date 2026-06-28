@@ -41,6 +41,8 @@
                 "maxHp": 150.0,
                 "lift": 200.0,
                 "shipClass": "fighter",
+                "damageControlTeams": 2,
+                "repairRatePerSecond": 5.0,
                 "slots": [
                     {
                         "id": "keel_power",
@@ -183,7 +185,8 @@
                 "systemType": "REACTOR",
                 "maxHp": 100.0,
                 "density": 8.0,
-                "mass": 20.0
+                "mass": 20.0,
+                "repairPriority": 100
             }
         },
         {
@@ -199,7 +202,8 @@
                 "forwardThrust": 1200.0,
                 "lateralThrust": 500.0,
                 "reverseThrust": 500.0,
-                "angularThrust": 300.0
+                "angularThrust": 300.0,
+                "repairPriority": 60
             }
         },
         {
@@ -211,7 +215,8 @@
                 "systemType": "BRIDGE",
                 "maxHp": 60.0,
                 "density": 3.0,
-                "mass": 10.0
+                "mass": 10.0,
+                "repairPriority": 80
             }
         },
         {

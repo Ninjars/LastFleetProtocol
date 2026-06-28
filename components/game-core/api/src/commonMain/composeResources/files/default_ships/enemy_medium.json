@@ -41,6 +41,8 @@
                 "maxHp": 130.0,
                 "lift": 180.0,
                 "shipClass": "frigate",
+                "damageControlTeams": 2,
+                "repairRatePerSecond": 4.0,
                 "slots": [
                     {
                         "id": "keel_power",
@@ -183,7 +185,8 @@
                 "systemType": "REACTOR",
                 "maxHp": 80.0,
                 "density": 6.0,
-                "mass": 15.0
+                "mass": 15.0,
+                "repairPriority": 100
             }
         },
         {
@@ -199,7 +202,8 @@
                 "forwardThrust": 700.0,
                 "lateralThrust": 180.0,
                 "reverseThrust": 250.0,
-                "angularThrust": 120.0
+                "angularThrust": 120.0,
+                "repairPriority": 60
             }
         },
         {
@@ -211,7 +215,8 @@
                 "systemType": "BRIDGE",
                 "maxHp": 50.0,
                 "density": 3.0,
-                "mass": 8.0
+                "mass": 8.0,
+                "repairPriority": 80
             }
         },
         {

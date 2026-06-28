@@ -18,7 +18,15 @@ class ShipSystemsTest {
         density: Float = 10f,
         mass: Float = 5f,
         id: String = "",
-    ) = InternalSystemSpec(type = type, maxHp = maxHp, density = density, mass = mass, id = id)
+        repairPriority: Int = 0,
+    ) = InternalSystemSpec(
+        type = type,
+        maxHp = maxHp,
+        density = density,
+        mass = mass,
+        id = id,
+        repairPriority = repairPriority,
+    )
 
     private fun defaultSpecs() = listOf(
         makeSpec(InternalSystemType.REACTOR),
@@ -253,6 +261,125 @@ class ShipSystemsTest {
         assertTrue(systems.canMove(), "a destroyed weapon does not stop the ship moving")
         assertTrue(systems.hasFireControl(), "nor does it remove fire control")
         assertFalse(systems.isReactorDestroyed(), "and it is not a reactor")
+    }
+
+    // --- Damage control: repair + saturable servicing (Unit 8, R10) ---
+
+    @Test
+    fun repair_restoresHp_butNeverAboveMax() {
+        val system = InternalSystem(makeSpec(InternalSystemType.REACTOR))
+        system.takeDamage(40f) // 60 HP
+        val restored = system.repair(25f)
+        assertEquals(25f, restored, "restores the requested amount when there is room")
+        assertEquals(85f, system.currentHp)
+
+        val overflow = system.repair(100f) // only 15 HP of room left
+        assertEquals(15f, overflow, "clamps so HP never exceeds max")
+        assertEquals(100f, system.currentHp)
+    }
+
+    @Test
+    fun repair_destroyedSystem_isNoOp_dcProof() {
+        val system = InternalSystem(makeSpec(InternalSystemType.REACTOR))
+        system.takeDamage(100f)
+        val restored = system.repair(50f)
+        assertEquals(0f, restored, "a destroyed system is DC-proof — repair restores nothing")
+        assertEquals(0f, system.currentHp)
+        assertTrue(system.isDestroyed, "and stays destroyed")
+    }
+
+    @Test
+    fun serviceDamageControl_repairsDamagedSystems() {
+        val systems = ShipSystems(defaultSpecs())
+        systems.applyDamage(InternalSystemType.REACTOR, 40f, 10f) // 60 HP
+
+        val serviced = systems.serviceDamageControl(teams = 4, repairPerTeam = 10f)
+
+        assertEquals(1, serviced, "only the one damaged system is serviced")
+        assertEquals(70f, systems.getSystem(InternalSystemType.REACTOR).currentHp)
+    }
+
+    @Test
+    fun serviceDamageControl_priorityOrder_servicesHighestPriorityFirst() {
+        val systems = ShipSystems(
+            listOf(
+                makeSpec(InternalSystemType.REACTOR, id = "r", repairPriority = 100),
+                makeSpec(InternalSystemType.WEAPON, id = "w", repairPriority = 10),
+            )
+        )
+        systems.systemById("r")!!.takeDamage(50f) // 50 HP
+        systems.systemById("w")!!.takeDamage(50f) // 50 HP
+
+        // One team → only the highest-priority (reactor) recovers this tick.
+        systems.serviceDamageControl(teams = 1, repairPerTeam = 20f)
+
+        assertEquals(70f, systems.systemById("r")!!.currentHp, "reactor serviced first")
+        assertEquals(50f, systems.systemById("w")!!.currentHp, "weapon left untouched")
+    }
+
+    @Test
+    fun serviceDamageControl_teamsLimitConcurrency() {
+        val systems = ShipSystems(
+            listOf(
+                makeSpec(InternalSystemType.REACTOR, id = "r", repairPriority = 100),
+                makeSpec(InternalSystemType.BRIDGE, id = "b", repairPriority = 80),
+                makeSpec(InternalSystemType.MAIN_ENGINE, id = "e", repairPriority = 60),
+            )
+        )
+        systems.allSystems.forEach { it.takeDamage(50f) }
+
+        val serviced = systems.serviceDamageControl(teams = 2, repairPerTeam = 10f)
+
+        assertEquals(2, serviced, "only capacity-many systems recover")
+        assertEquals(60f, systems.systemById("r")!!.currentHp, "top priority serviced")
+        assertEquals(60f, systems.systemById("b")!!.currentHp, "second priority serviced")
+        assertEquals(50f, systems.systemById("e")!!.currentHp, "third stays offline this tick")
+    }
+
+    @Test
+    fun serviceDamageControl_skipsDestroyedSystems() {
+        val systems = ShipSystems(
+            listOf(
+                makeSpec(InternalSystemType.REACTOR, id = "r", repairPriority = 100),
+                makeSpec(InternalSystemType.BRIDGE, id = "b", repairPriority = 80),
+            )
+        )
+        systems.systemById("r")!!.takeDamage(100f) // destroyed
+        systems.systemById("b")!!.takeDamage(50f) // damaged
+
+        val serviced = systems.serviceDamageControl(teams = 4, repairPerTeam = 10f)
+
+        assertEquals(1, serviced, "destroyed reactor is skipped despite higher priority")
+        assertTrue(systems.systemById("r")!!.isDestroyed, "and stays destroyed")
+        assertEquals(60f, systems.systemById("b")!!.currentHp, "the recoverable bridge is repaired")
+    }
+
+    @Test
+    fun serviceDamageControl_noTeamsOrNoRate_isNoOp() {
+        val systems = ShipSystems(defaultSpecs())
+        systems.applyDamage(InternalSystemType.REACTOR, 40f, 10f)
+
+        assertEquals(0, systems.serviceDamageControl(teams = 0, repairPerTeam = 10f))
+        assertEquals(0, systems.serviceDamageControl(teams = 2, repairPerTeam = 0f))
+        assertEquals(60f, systems.getSystem(InternalSystemType.REACTOR).currentHp, "no repair applied")
+    }
+
+    @Test
+    fun serviceDamageControl_pristineShip_isNoOp() {
+        val systems = ShipSystems(defaultSpecs())
+        assertEquals(0, systems.serviceDamageControl(teams = 4, repairPerTeam = 10f))
+    }
+
+    @Test
+    fun serviceDamageControl_disabledCriticalRecoversToFunctional_overTicks() {
+        val systems = ShipSystems(defaultSpecs())
+        systems.applyDamage(InternalSystemType.MAIN_ENGINE, 67f, 10f) // disabled (33 HP)
+        assertFalse(systems.canMove(), "disabled engine grounds the ship")
+
+        // DC claws it back above the disable threshold over a few ticks.
+        repeat(10) { systems.serviceDamageControl(teams = 1, repairPerTeam = 10f) }
+
+        assertTrue(systems.canMove(), "DC re-enables the engine, restoring mobility")
     }
 
     @Test

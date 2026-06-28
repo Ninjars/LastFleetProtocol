@@ -222,6 +222,46 @@ class ShipDesignConverterTest {
     }
 
     @Test
+    fun damageControl_fieldsFlowFromAttributesToRuntime() {
+        // Keel carries the ship-level DC dial; modules carry repair priority (Phase 3 / U8, R10).
+        val keel = ItemDefinition(
+            id = "keel_def_1",
+            name = "Test Keel",
+            vertices = triangleVertices,
+            attributes = ItemAttributes.KeelAttributes(
+                armour = SerializableArmourStats(hardness = 3f, density = 1.5f),
+                sizeCategory = "medium",
+                mass = 40f,
+                maxHp = 150f,
+                lift = 500f,
+                shipClass = "fighter",
+                damageControlTeams = 3,
+                repairRatePerSecond = 7.5f,
+                slots = listOf(rectSlot("keel_power", SlotCategory.POWER, 0f, 0f)),
+            ),
+        )
+        val reactor = ItemDefinition(
+            id = "reactor_def_1",
+            name = "Reactor",
+            vertices = emptyList(),
+            attributes = ItemAttributes.ModuleAttributes(
+                systemType = "REACTOR", maxHp = 100f, density = 8f, mass = 20f,
+                repairPriority = 100,
+            ),
+        )
+        val design = minimalDesign(
+            itemDefs = listOf(makeHullDef(), keel, reactor, makeEngineDef(), makeTurretDef()),
+        )
+
+        val config = convertShipDesign(design, turretGuns).getOrThrow()
+
+        assertEquals(3, config.combatStats.damageControlTeams, "DC team count reaches CombatStats")
+        assertEquals(7.5f, config.combatStats.repairRatePerSecond, "DC repair rate reaches CombatStats")
+        val reactorSpec = config.internalSystems.first { it.type == InternalSystemType.REACTOR }
+        assertEquals(100, reactorSpec.repairPriority, "module repair priority reaches the spec")
+    }
+
+    @Test
     fun happyPath_multiHull_preservesBothHulls() {
         val design = minimalDesign(
             hulls = listOf(

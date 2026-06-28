@@ -78,6 +78,36 @@ class ShipSystems(
     }
 
     /**
+     * Service the damage-control queue for one tick (Phase 3 / U8, R10) — the saturable repair dial.
+     *
+     * At most [teams] systems are repaired concurrently, each by [repairPerTeam] HP. Candidates are
+     * the systems that still [needsRepair][InternalSystem.needsRepair] (damaged or disabled, never
+     * destroyed — destruction is the DC-proof kill ratchet, KTD7), ordered loss-critical-first by
+     * [InternalSystem.repairPriority] (descending), then most-hurt-first (lowest HP), then by stable
+     * [InternalSystem.id] so the choice is deterministic. The caller runs this **before** loss
+     * evaluation so a same-tick claw-back of a disabled critical isn't pre-empted.
+     *
+     * Closed-form, zero allocation beyond the transient candidate list; a no-op (returns 0) when
+     * there is no capacity, no repair rate, or nothing to repair.
+     *
+     * @return the number of systems serviced this tick.
+     */
+    fun serviceDamageControl(teams: Int, repairPerTeam: Float): Int {
+        if (teams <= 0 || repairPerTeam <= 0f) return 0
+        val queue = systems
+            .filter { it.needsRepair }
+            .sortedWith(
+                compareByDescending<InternalSystem> { it.repairPriority }
+                    .thenBy { it.currentHp }
+                    .thenBy { it.id }
+            )
+        if (queue.isEmpty()) return 0
+        val serviced = if (queue.size > teams) queue.subList(0, teams) else queue
+        for (system in serviced) system.repair(repairPerTeam)
+        return serviced.size
+    }
+
+    /**
      * A stable, value-typed snapshot of every system's [DamageState] for narration — the icon
      * strip (Unit 3) and the combat-event seam (Unit 2) read from this rather than from live
      * [InternalSystem] references (R7, Unit 1). Carries each system's stable [InternalSystem.id]

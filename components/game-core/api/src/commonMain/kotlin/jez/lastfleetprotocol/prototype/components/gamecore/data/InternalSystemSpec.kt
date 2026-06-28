@@ -23,6 +23,15 @@ data class InternalSystemSpec(
     val parentPlacedItemId: String? = null,
     val bounds: List<SceneOffset> = emptyList(),
     val id: String = "",
+    /**
+     * Damage-control servicing order (Phase 3 / U8, R10): a saturable repair team picks the
+     * highest-priority system that still [needsRepair][jez.lastfleetprotocol.prototype.components.game.systems.InternalSystem]
+     * first, so loss-critical systems (reactor, bridge, engine) claw back ahead of peripherals.
+     * Higher value = serviced sooner; ties break on most-hurt-then-stable-id. Default `0` (lowest)
+     * keeps un-authored fixtures and peripherals at the back of the queue. Authored per module in
+     * the fleet JSON; real values are tuned in U11.
+     */
+    val repairPriority: Int = 0,
 ) {
     val disableThreshold: Float get() = maxHp * (2f / 3f)
 }

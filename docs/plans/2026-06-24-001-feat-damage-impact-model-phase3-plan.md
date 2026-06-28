@@ -476,7 +476,7 @@ separately-compiling commits.
 
 **Verification:** AP and HE produce visibly different damage stories; bursts damage modules + weaken armour in one frame; a fixed seed is reproducible cross-platform; no `ArcDamageRouter` references remain.
 
-- [ ] **Unit 8: Damage control (R10)**
+- [x] **Unit 8: Damage control (R10)**
 
 **Goal:** A saturable repair dial — `damageControlTeams` servicing damaged/disabled systems by repair priority; destroyed is permanent.
 

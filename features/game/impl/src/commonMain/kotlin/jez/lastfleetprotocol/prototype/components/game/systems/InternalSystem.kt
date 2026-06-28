@@ -33,6 +33,15 @@ class InternalSystem(
     /** Online and contributing — neither disabled nor destroyed. The capability-query predicate. */
     val isFunctional: Boolean get() = !isDisabled && !isDestroyed
 
+    /** Damage-control servicing order (R10, U8) — read straight off the spec. */
+    val repairPriority: Int get() = spec.repairPriority
+
+    /**
+     * Has lost HP but is still recoverable — damaged or disabled, not destroyed. The damage-control
+     * queue (U8) services only systems for which this holds; a destroyed system is DC-proof.
+     */
+    val needsRepair: Boolean get() = !isDestroyed && currentHp < spec.maxHp
+
     /**
      * The module's condition as a narratable [DamageState] (R7, Unit 1), derived from HP.
      *
@@ -58,5 +67,22 @@ class InternalSystem(
         val absorbed = amount.coerceAtMost(currentHp)
         currentHp -= absorbed
         return absorbed
+    }
+
+    /**
+     * Restore up to [amount] HP via damage control (R10, U8), clamped so HP never exceeds
+     * [InternalSystemSpec.maxHp]. A destroyed system is DC-proof — repair on it is a no-op and the
+     * kill stays permanent (KTD7). Re-enabling is implicit: [isDisabled] is computed from HP, so a
+     * disabled system that climbs back above the threshold reports functional again. There is no
+     * hidden max-HP erosion — the dial is purely the rate at which this is called.
+     *
+     * @return the amount of HP actually restored.
+     */
+    fun repair(amount: Float): Float {
+        if (isDestroyed || amount <= 0f) return 0f
+
+        val restored = amount.coerceAtMost(spec.maxHp - currentHp)
+        currentHp += restored
+        return restored
     }
 }

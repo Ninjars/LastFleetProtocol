@@ -339,6 +339,17 @@ class Ship(
             is ShipLifecycle.Destroyed -> Unit // Actor is being / has been removed.
         }
 
+        // Damage control (U8, R10) runs BEFORE loss evaluation (updateLifecycle) so a same-tick
+        // claw-back of a disabled critical isn't pre-empted by the loss check (KTD7). Destroyed
+        // systems are DC-proof, so this can never reverse a kill — it only restores recoverable
+        // systems. Skipped once the ship is itself Destroyed (nothing left to service).
+        if (lifecycle !is ShipLifecycle.Destroyed) {
+            shipSystems.serviceDamageControl(
+                teams = spec.combatStats.damageControlTeams,
+                repairPerTeam = spec.combatStats.repairRatePerSecond * deltaTimeInMilliseconds * 0.001f,
+            )
+        }
+
         updateLifecycle(deltaTimeInMilliseconds)
     }
 

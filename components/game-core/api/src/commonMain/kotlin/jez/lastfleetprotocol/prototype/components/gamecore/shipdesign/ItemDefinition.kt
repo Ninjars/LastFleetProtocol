@@ -68,6 +68,12 @@ sealed interface ItemAttributes {
         val lateralThrust: Float = 0f,
         val reverseThrust: Float = 0f,
         val angularThrust: Float = 0f,
+        /**
+         * Damage-control servicing order (Phase 3 / U8, R10) — copied onto the emitted
+         * [InternalSystemSpec.repairPriority]. Higher = repaired sooner; default `0`. Authored
+         * higher on loss-critical modules (reactor/bridge/engine) so DC restores capability first.
+         */
+        val repairPriority: Int = 0,
     ) : ItemAttributes
 
     @Serializable
@@ -90,6 +96,12 @@ sealed interface ItemAttributes {
          */
         val maxHp: Float = 40f,
         val density: Float = 4f,
+        /**
+         * Damage-control servicing order for the turret-as-[InternalSystemType.WEAPON] module
+         * (Phase 3 / U8, R10). Defaults `0` — weapons sit behind the loss-critical core systems in
+         * the repair queue, so DC restores power/helm/guidance before re-arming a silenced turret.
+         */
+        val repairPriority: Int = 0,
     ) : ItemAttributes
 
     /**
@@ -112,6 +124,15 @@ sealed interface ItemAttributes {
         val maxHp: Float = 100f,
         val lift: Float = 0f,
         val shipClass: String = "",
+        /**
+         * Ship-level damage-control dial (Phase 3 / U8, R10), carried by the keel because it scopes
+         * the whole hull. [damageControlTeams] = systems serviceable concurrently each tick;
+         * [repairRatePerSecond] = HP restored per team per second. The converter copies these onto
+         * [jez.lastfleetprotocol.prototype.components.gamecore.data.CombatStats]. Defaults (`1` team,
+         * `0` rate) keep an un-authored keel repair-free; U11 tunes per class.
+         */
+        val damageControlTeams: Int = 1,
+        val repairRatePerSecond: Float = 0f,
         override val slots: List<SlotDefinition> = emptyList(),
     ) : ItemAttributes, ExternalPartAttributes
 }

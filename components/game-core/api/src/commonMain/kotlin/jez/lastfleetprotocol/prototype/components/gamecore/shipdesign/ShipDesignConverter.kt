@@ -261,6 +261,7 @@ fun convertShipDesign(
                         slotId = slot.id,
                         parentPlacedItemId = assignment.parentPlacedItemId,
                         bounds = slotBounds.map(toClassFrame),
+                        repairPriority = attrs.repairPriority,
                     )
                 )
             }
@@ -307,6 +308,7 @@ fun convertShipDesign(
                         slotId = slot.id,
                         parentPlacedItemId = assignment.parentPlacedItemId,
                         bounds = slotBounds.map(toClassFrame),
+                        repairPriority = turretAttrs.repairPriority,
                     )
                 )
                 turretConfigs.add(
@@ -361,7 +363,11 @@ fun convertShipDesign(
     return Result.success(
         ShipConfig(
             hulls = hulls,
-            combatStats = CombatStats(evasionModifier = defaultEvasionModifier),
+            combatStats = CombatStats(
+                evasionModifier = defaultEvasionModifier,
+                damageControlTeams = keelAttrs.damageControlTeams,
+                repairRatePerSecond = keelAttrs.repairRatePerSecond,
+            ),
             movementConfig = movementConfig,
             internalSystems = internalSystems,
             turretConfigs = turretConfigs,
