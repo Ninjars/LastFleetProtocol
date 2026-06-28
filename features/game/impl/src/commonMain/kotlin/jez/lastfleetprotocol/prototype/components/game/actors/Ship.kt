@@ -7,15 +7,20 @@ import com.pandulapeter.kubriko.Kubriko
 import com.pandulapeter.kubriko.actor.Actor
 import com.pandulapeter.kubriko.actor.body.BoxBody
 import com.pandulapeter.kubriko.actor.traits.Dynamic
+import com.pandulapeter.kubriko.helpers.extensions.cos
 import com.pandulapeter.kubriko.helpers.extensions.get
 import com.pandulapeter.kubriko.helpers.extensions.length
 import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
+import com.pandulapeter.kubriko.helpers.extensions.sin
 import com.pandulapeter.kubriko.manager.ActorManager
 import com.pandulapeter.kubriko.manager.ViewportManager
 import com.pandulapeter.kubriko.types.AngleRadians
 import com.pandulapeter.kubriko.types.SceneOffset
 import com.pandulapeter.kubriko.types.SceneSize
 import jez.lastfleetprotocol.prototype.components.game.ai.AIModule
+import jez.lastfleetprotocol.prototype.components.game.combat.Geometry2D
+import jez.lastfleetprotocol.prototype.components.game.systems.ArmourSegment
+import jez.lastfleetprotocol.prototype.components.game.systems.ArmourSegments
 import jez.lastfleetprotocol.prototype.components.game.navigation.ShipNavigator
 import jez.lastfleetprotocol.prototype.components.game.physics.ShipPhysics
 import jez.lastfleetprotocol.prototype.components.game.render.literal.NoOpShipRenderer
@@ -429,6 +434,54 @@ class Ship(
     /** Test whether a scene-space point is inside any of this ship's hull polygons. */
     fun isPointInHull(point: SceneOffset): Boolean =
         hullColliders.any { it.collisionMask.isSceneOffsetInside(point) }
+
+    /**
+     * Persistent per-perimeter armour segments in the canonical frame (Phase 3 / U5 + U7): one set
+     * built from every hull piece's faithful polygon + its directional armour. Combat (the area
+     * burst, AP no-fuse, HE strip) weakens these; the resolver reads the struck segment's current
+     * armour. Empty for hull-less / unreconciled fixtures.
+     */
+    internal val armourSegments: ArmourSegments = ArmourSegments(
+        spec.hulls.flatMap { hull ->
+            ArmourSegments.fromHullPolygon(hull.canonicalVertices, hull.armour).segments
+        },
+    )
+
+    /**
+     * Map a world-space point into this ship's canonical ship-local frame (U7): translate by the
+     * ship centre and apply the inverse hull rotation (+X = forward). The canonical hull polygon,
+     * module `bounds`, and [armourSegments] all live in this frame, so a world impact maps straight
+     * onto them.
+     */
+    fun worldToCanonicalLocal(world: SceneOffset): SceneOffset {
+        val dx = world.x.raw - body.position.x.raw
+        val dy = world.y.raw - body.position.y.raw
+        val c = body.rotation.cos
+        val s = body.rotation.sin
+        // Inverse rotation (rotate by −θ): x' = dx·c + dy·s, y' = −dx·s + dy·c.
+        return SceneOffset((dx * c + dy * s).sceneUnit, (-dx * s + dy * c).sceneUnit)
+    }
+
+    /**
+     * The precise inner-hull gate (U7): true only if [world] lands inside the faithful hull polygon,
+     * not merely the broad-phase class rectangle. A projectile that clears the rectangle collider
+     * but fails this flies through unaffected — the rectangle's slop never manufactures a hit.
+     * Falls back to the rectangle test for unreconciled fixtures (no canonical polygon).
+     */
+    fun isWorldPointInFaithfulHull(world: SceneOffset): Boolean {
+        val local = worldToCanonicalLocal(world)
+        val reconciled = spec.hulls.filter { it.canonicalVertices.isNotEmpty() }
+        if (reconciled.isEmpty()) return isPointInHull(world)
+        return reconciled.any { Geometry2D.pointInPolygon(local.x.raw, local.y.raw, it.canonicalVertices) }
+    }
+
+    /**
+     * The external armour segment a [world] impact struck — the one whose edge is nearest the
+     * contact point in the canonical frame (U7). Feeds the resolver the true struck-facing armour
+     * (current, weakened) and its outward normal, replacing the bullet-to-centre normal guess.
+     */
+    fun struckSegmentFor(world: SceneOffset): ArmourSegment? =
+        armourSegments.nearestExternal(worldToCanonicalLocal(world))
 
     /**
      * Find the forward-most hull vertex (+X in ship-local space) and return it

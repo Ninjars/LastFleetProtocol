@@ -173,6 +173,12 @@ fun convertShipDesign(
         target = hullBoundsForClass(keelAttrs.shipClass),
     )
 
+    // Reconcile each hull piece's polygon into the canonical frame too (U7): this faithful polygon
+    // is the precise inner-hull hit gate and the source geometry for the ship's armour segments.
+    for (i in hulls.indices) {
+        hulls[i] = hulls[i].copy(canonicalVertices = hulls[i].vertices.map(toClassFrame))
+    }
+
     // Slice B: Keel is tracked as an internal system (KEEL) with its own HP. Damage
     // routing in Unit 3 promotes it to the side-arc primary.
     internalSystems.add(

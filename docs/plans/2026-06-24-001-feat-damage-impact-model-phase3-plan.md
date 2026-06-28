@@ -388,6 +388,16 @@ Phase A narrates damage over the **existing** `ArcDamageRouter` hit path (the 4 
 
 **Verification:** the full meaningful-module roster is damageable and individually narratable; turret destruction silences fire; legacy predicates behave unchanged.
 
+> **U7 collision decision (confirmed 2026-06-28):** keep the **class-rectangle collider as the
+> broad phase** (cheap Kubriko trigger) and add a **precise inner-hull gate**: on a broad-phase hit,
+> map the contact into the canonical ship-local frame and test it against the faithful hull polygon.
+> A projectile that clears the rectangle but misses the real hull **flies through unaffected**
+> (treated like `Miss` — not consumed, continues to other targets), so the rectangle's slop never
+> manufactures phantom hits. The precise gate also yields the real struck-segment outward normal
+> (feeds directional armour + burst placement), replacing the bullet-to-centre normal approximation.
+> We deliberately do **not** switch the live Kubriko collider to faithful polygons in U7 (lower
+> regression risk); the broad/precise split is the long-term system.
+
 - [ ] **Unit 7: AP/HE resolution + area-burst primitive (R1, R2, R2b, R3, R8)**
 
 **Goal:** Replace `ArcDamageRouter` with the AP/HE-branched resolution and the shared area-burst primitive; add the projectile stat fields and the seeded RNG seam.

@@ -62,7 +62,12 @@ class ShipSystems(
         return applyDamageTo(system, damage, armourPiercing)
     }
 
-    private fun applyDamageTo(system: InternalSystem, damage: Float, armourPiercing: Float): Float {
+    /**
+     * Apply [damage] to a specific [system] instance with the same density-vs-[armourPiercing]
+     * absorption as [applyDamage] (U7 area-burst entry point — the burst overlaps module bounds and
+     * damages each struck instance directly). [system] must belong to this `ShipSystems`.
+     */
+    fun applyDamageTo(system: InternalSystem, damage: Float, armourPiercing: Float): Float {
         if (damage <= 0f || armourPiercing <= 0f) return 0f
         val effectiveDamage = if (system.spec.density >= armourPiercing) {
             damage
