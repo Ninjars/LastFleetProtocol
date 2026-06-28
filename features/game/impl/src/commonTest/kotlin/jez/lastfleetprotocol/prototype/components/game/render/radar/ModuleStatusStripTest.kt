@@ -105,6 +105,38 @@ class ModuleStatusStripTest {
 
     // --- Colour ramp: exhaustive over DamageState, hidden when healthy ---
 
+    // --- Repair-progress border reveal (U8): bottom → sides up → top at ~95% ---
+
+    @Test
+    fun repairBorder_zeroProgress_drawsNothing() {
+        val reveal = repairBorderReveal(0f)
+        assertEquals(false, reveal.drawBottom)
+        assertEquals(0f, reveal.sideFraction)
+        assertEquals(false, reveal.drawTop)
+    }
+
+    @Test
+    fun repairBorder_lowProgress_isBottomAndPartialSidesOnly() {
+        val reveal = repairBorderReveal(0.3f)
+        assertTrue(reveal.drawBottom, "bottom edge appears as soon as repair starts")
+        assertEquals(0.3f, reveal.sideFraction, "sides extend up by the repair fraction")
+        assertTrue(!reveal.drawTop, "top is not closed until near completion")
+    }
+
+    @Test
+    fun repairBorder_topClosesOnlyNearCompletion() {
+        assertTrue(!repairBorderReveal(0.94f).drawTop, "below the threshold the box is still open")
+        assertTrue(repairBorderReveal(REPAIR_BORDER_TOP_REVEAL).drawTop, "at the threshold the top closes")
+        assertTrue(repairBorderReveal(1f).drawTop, "fully repaired draws the complete box")
+    }
+
+    @Test
+    fun repairBorder_clampsOutOfRangeProgress() {
+        assertEquals(0f, repairBorderReveal(-0.5f).sideFraction)
+        assertEquals(1f, repairBorderReveal(1.5f).sideFraction)
+        assertTrue(repairBorderReveal(1.5f).drawTop)
+    }
+
     @Test
     fun colour_healthy_hasNoColour() {
         assertNull(

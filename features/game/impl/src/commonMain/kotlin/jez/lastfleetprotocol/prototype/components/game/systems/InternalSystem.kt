@@ -33,6 +33,15 @@ class InternalSystem(
     /** Online and contributing — neither disabled nor destroyed. The capability-query predicate. */
     val isFunctional: Boolean get() = !isDisabled && !isDestroyed
 
+    /**
+     * Current HP as a fraction in `[0, 1]` of [InternalSystemSpec.maxHp]. Surfaced on the narration
+     * snapshot so the radar can render damage-control repair progress (U8) — the value rises as DC
+     * claws HP back and reaches 1.0 exactly when the module returns to healthy. A spec with no max
+     * HP reads full (never "damaged").
+     */
+    val hpFraction: Float
+        get() = if (spec.maxHp > 0f) (currentHp / spec.maxHp).coerceIn(0f, 1f) else 1f
+
     /** Damage-control servicing order (R10, U8) — read straight off the spec. */
     val repairPriority: Int get() = spec.repairPriority
 

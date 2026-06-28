@@ -114,7 +114,7 @@ class ShipSystems(
      * (U6) so multiple modules of the same type stay individually addressable.
      */
     fun stateSnapshot(): List<SystemStateSnapshot> =
-        systems.map { SystemStateSnapshot(it.type, it.damageState, it.id) }
+        systems.map { SystemStateSnapshot(it.type, it.damageState, it.id, it.hpFraction) }
 
     /** True if any reactor-type instance is destroyed (single reactor today; faithful under U6). */
     fun isReactorDestroyed(): Boolean =

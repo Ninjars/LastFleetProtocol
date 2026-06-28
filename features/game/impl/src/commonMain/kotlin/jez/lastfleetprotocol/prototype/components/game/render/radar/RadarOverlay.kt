@@ -689,10 +689,23 @@ class RadarOverlay(
         // the §9 legibility checkpoint surface: a watcher should read *which* systems a ship is
         // losing, not just that it is hurt. Drawn for drifting ships too (their module truth still
         // tells the story of how they got there).
+        // Repair-progress frame (U8): only ships with damage control draw it, in their team colour
+        // (player blue / enemy red) — a watcher reads which modules the repair teams are clawing
+        // back. Null for a ship with no DC, so no misleading "repairing" frame appears.
+        val repairBorderColor = if (ship.spec.combatStats.repairRatePerSecond > 0f) {
+            when (ship.teamId) {
+                Ship.TEAM_PLAYER -> theme.friendly
+                Ship.TEAM_ENEMY -> theme.hostile
+                else -> theme.neutral
+            }
+        } else {
+            null
+        }
         drawModuleStatusStrip(
             cells = moduleStatusStrip(ship.shipSystems.stateSnapshot()),
             center = center,
             theme = theme,
+            repairBorderColor = repairBorderColor,
         )
     }
 

@@ -39,6 +39,12 @@ data class SystemStateSnapshot(
     val type: InternalSystemType,
     val state: DamageState,
     val id: String = "",
+    /**
+     * Current HP as a fraction in `[0, 1]` of the module's max (U8). The radar repair-progress
+     * border reveals upward with this value, completing as the module heals back to full and the
+     * strip drops it. Defaults to full so fixtures that omit it never render a partial border.
+     */
+    val hpFraction: Float = 1f,
 ) {
     val key: String get() = id.ifBlank { type.name }
 }

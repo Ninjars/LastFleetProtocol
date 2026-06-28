@@ -45,6 +45,44 @@ const val MODULE_CELL_SPACING_PX = 20f
 const val MODULE_STRIP_Y_OFFSET_PX = 32f
 
 /**
+ * Half-extent of the repair-progress border box, screen-space px. Slightly larger than
+ * [MODULE_GLYPH_HALF_PX] so the team-coloured frame reads cleanly around the severity glyph.
+ */
+const val REPAIR_BORDER_HALF_PX = MODULE_GLYPH_HALF_PX + 2f
+
+/** Stroke width of the repair-progress border, screen-space px. */
+const val REPAIR_BORDER_STROKE_PX = 1.5f
+
+/**
+ * Progress at which the **top** edge of the repair border is finally drawn (U8). Held just under
+ * 1.0 so the closed box is visible for a beat before the module heals to full and the strip drops
+ * its glyph — i.e. you see the box complete, *then* the icon disappears.
+ */
+const val REPAIR_BORDER_TOP_REVEAL = 0.95f
+
+/**
+ * Which edges of the repair-progress border to draw for a given repair [progress] in `[0, 1]`
+ * (the module's HP fraction). The frame reveals **upward**: the bottom edge appears first, the two
+ * sides extend up by [sideFraction], and the top edge closes the box only at
+ * [REPAIR_BORDER_TOP_REVEAL]. Pure (and unit-tested) so the reveal logic is verifiable without a
+ * draw scope.
+ */
+data class RepairBorderReveal(
+    val drawBottom: Boolean,
+    val sideFraction: Float,
+    val drawTop: Boolean,
+)
+
+fun repairBorderReveal(progress: Float): RepairBorderReveal {
+    val p = progress.coerceIn(0f, 1f)
+    return RepairBorderReveal(
+        drawBottom = p > 0f,
+        sideFraction = p,
+        drawTop = p >= REPAIR_BORDER_TOP_REVEAL,
+    )
+}
+
+/**
  * Select the impaired-module cells to render, most-severe first, capped at [maxCells].
  *
  * Healthy modules are dropped (the strip is hidden when every module is healthy). Ordering is
@@ -88,6 +126,7 @@ fun DrawScope.drawModuleStatusStrip(
     cells: List<SystemStateSnapshot>,
     center: Offset,
     theme: BattleTheme,
+    repairBorderColor: Color? = null,
 ) {
     if (cells.isEmpty()) return
     val totalWidth = (cells.size - 1) * MODULE_CELL_SPACING_PX
@@ -95,7 +134,43 @@ fun DrawScope.drawModuleStatusStrip(
     val y = center.y + MODULE_STRIP_Y_OFFSET_PX
     cells.forEachIndexed { i, cell ->
         val color = moduleStatusColor(cell.state, theme) ?: return@forEachIndexed
-        drawModuleGlyph(cell.type, Offset(startX + i * MODULE_CELL_SPACING_PX, y), color)
+        val cellCenter = Offset(startX + i * MODULE_CELL_SPACING_PX, y)
+        drawModuleGlyph(cell.type, cellCenter, color)
+        // Damage-control repair progress (U8): a team-coloured frame that reveals upward as the
+        // module heals. Only for recoverable (non-destroyed) modules on a ship that actually has
+        // damage control — destroyed modules are DC-proof, so they get no progress frame.
+        if (repairBorderColor != null && cell.state != DamageState.DESTROYED) {
+            drawRepairBorder(cellCenter, repairBorderColor, cell.hpFraction)
+        }
+    }
+}
+
+/**
+ * Draw the upward-revealing repair-progress border (U8) around the glyph at [center], in [color],
+ * for repair [progress] (the module's HP fraction). See [repairBorderReveal] for the reveal model:
+ * bottom first, sides growing up, top closing at [REPAIR_BORDER_TOP_REVEAL]. Screen-space, +Y down,
+ * so "up" is toward smaller Y.
+ */
+private fun DrawScope.drawRepairBorder(center: Offset, color: Color, progress: Float) {
+    val reveal = repairBorderReveal(progress)
+    val b = REPAIR_BORDER_HALF_PX
+    val left = center.x - b
+    val right = center.x + b
+    val bottom = center.y + b
+    val top = center.y - b
+    val w = REPAIR_BORDER_STROKE_PX
+
+    if (reveal.drawBottom) {
+        drawLine(color, Offset(left, bottom), Offset(right, bottom), strokeWidth = w)
+    }
+    // Sides extend up from the bottom by the revealed fraction of the full box height.
+    val sideTopY = bottom - reveal.sideFraction * (2f * b)
+    if (reveal.sideFraction > 0f) {
+        drawLine(color, Offset(left, bottom), Offset(left, sideTopY), strokeWidth = w)
+        drawLine(color, Offset(right, bottom), Offset(right, sideTopY), strokeWidth = w)
+    }
+    if (reveal.drawTop) {
+        drawLine(color, Offset(left, top), Offset(right, top), strokeWidth = w)
     }
 }
 
