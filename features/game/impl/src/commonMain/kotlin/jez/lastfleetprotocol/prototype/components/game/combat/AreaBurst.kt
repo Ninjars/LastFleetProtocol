@@ -10,7 +10,7 @@ import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
  * AP fuse terminus, an HE detonation, or (U9) a volatile-module cascade — so this object only knows
  * "circle ∩ geometry → apply", not where bursts come from.
  *
- * Replaces `ArcDamageRouter`'s direction-bucketed routing with spatial overlap. Closed-form and
+ * Replaced `ArcDamageRouter`'s direction-bucketed routing with spatial overlap (U7e). Closed-form and
  * allocation-free over [ShipSystems.allSystems] / [ArmourSegments.segments]; a radius-0 burst is a
  * point hit (only the module containing the centre).
  */

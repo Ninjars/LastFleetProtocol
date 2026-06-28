@@ -20,6 +20,7 @@ import jez.lastfleetprotocol.prototype.components.game.utils.centroidOrNull
 import jez.lastfleetprotocol.prototype.components.game.audio.BattleSoundPlayer
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.CombatEventLogger
+import jez.lastfleetprotocol.prototype.components.game.combat.CombatRandom
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.debug.DebugVisualiser
 import jez.lastfleetprotocol.prototype.components.game.input.InputController
@@ -827,6 +828,16 @@ class GameStateManager(
     private val playerShips = mutableListOf<Ship>()
     private val enemyShips = mutableListOf<Ship>()
 
+    /**
+     * Battle-scoped deterministic RNG seam (Phase 3 / U7, KTD8). One [CombatRandom] per battle hands
+     * every projectile a per-shot sub-seed in spawn order, so a battle is replayable for its seed
+     * (threaded down through each spawned [Ship] → [Turret] → [Gun] → [Bullet]). [nextBattleSeed] is
+     * bumped in [clearScene] so successive battles still diverge (run-to-run variety); deriving the
+     * seed from a recorded/shared value for full replay tooling is the deferred KTD8 follow-up.
+     */
+    private var nextBattleSeed: Long = 1L
+    private var combatRandom: CombatRandom = CombatRandom(nextBattleSeed)
+
     val activePlayerShips: List<Ship> get() = playerShips
     val activeEnemyShips: List<Ship> get() = enemyShips
 
@@ -1390,6 +1401,9 @@ class GameStateManager(
             shipSystems = systems,
             drawingOrder = drawOrder,
             displayName = displayName,
+            // Battle-scoped deterministic RNG (KTD8): one shared CombatRandom hands each shot a
+            // per-projectile sub-seed in spawn order.
+            nextProjectileRandom = { combatRandom.nextProjectileRandom() },
         )
 
         ship.onLifecycleTransition = ::onShipLifecycleTransition
@@ -1521,6 +1535,9 @@ class GameStateManager(
         // overlay after the scene is gone (U6). startScene re-zeroes the rest.
         settleJob?.cancel()
         _displayedResult.value = null
+        // Fresh deterministic RNG for the next battle (KTD8): a new seed so successive battles
+        // diverge, while each remains replayable from its own seed.
+        combatRandom = CombatRandom(++nextBattleSeed)
     }
 
     /**

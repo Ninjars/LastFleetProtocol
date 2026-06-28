@@ -46,8 +46,10 @@ class BattleEventsTest {
     }
 
     @Test
-    fun deflectOutcome_mapsToDeflectEventAtContactPosition() {
-        val event = impactEventFor(ImpactOutcome.Deflect, contact, "enemy", "player")
+    fun noFuseOutcome_mapsToDeflectEventAtContactPosition() {
+        // AP no-fuse reads as the "struck square, didn't get through" deflect moment (U7c/e).
+        val outcome = ImpactOutcome.NoFuse(surfaceDamage = 2f, weakenAmount = 10f, armourPiercing = 7f)
+        val event = impactEventFor(outcome, contact, "enemy", "player")
         assertEquals(
             ImpactEvent.Deflect(position = contact, shooterTeamId = "enemy", struckTeamId = "player"),
             event,
@@ -55,8 +57,8 @@ class BattleEventsTest {
     }
 
     @Test
-    fun penetrateOutcome_mapsToPenetrateEventCarryingDamageMagnitude() {
-        val outcome = ImpactOutcome.Penetrate(damage = 42f, armourPiercing = 7f)
+    fun burstOutcome_mapsToPenetrateEventCarryingPayloadMagnitude() {
+        val outcome = ImpactOutcome.Burst(depth = 3f, radius = 5f, payload = 42f, armourPiercing = 7f, weakenAmount = 1f)
         val event = impactEventFor(outcome, contact, "player", "enemy")
         assertEquals(
             ImpactEvent.Penetrate(
@@ -65,6 +67,15 @@ class BattleEventsTest {
                 struckTeamId = "enemy",
                 damage = 42f,
             ),
+            event,
+        )
+    }
+
+    @Test
+    fun overpenetrateOutcome_mapsToPenetrateEventCarryingItsLightDamage() {
+        val event = impactEventFor(ImpactOutcome.Overpenetrate(damage = 4f), contact, "player", "enemy")
+        assertEquals(
+            ImpactEvent.Penetrate(position = contact, shooterTeamId = "player", struckTeamId = "enemy", damage = 4f),
             event,
         )
     }

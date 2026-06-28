@@ -147,17 +147,28 @@ fun impactEventFor(
         struckTeamId = struckTeamId,
     )
 
-    is ImpactOutcome.Deflect -> ImpactEvent.Deflect(
+    // AP no-fuse reads as the old "struck square, didn't get through" deflect moment — even though it
+    // now chips + weakens the facing (R5), the marker semantics match.
+    is ImpactOutcome.NoFuse -> ImpactEvent.Deflect(
         position = contactPoint,
         shooterTeamId = shooterTeamId,
         struckTeamId = struckTeamId,
     )
 
-    is ImpactOutcome.Penetrate -> ImpactEvent.Penetrate(
+    // Both the through-and-through (Overpenetrate) and the terminal area-burst (Burst) read as a
+    // penetration marker; the magnitude distinguishes a light tick from a deep hit.
+    is ImpactOutcome.Overpenetrate -> ImpactEvent.Penetrate(
         position = contactPoint,
         shooterTeamId = shooterTeamId,
         struckTeamId = struckTeamId,
         damage = outcome.damage,
+    )
+
+    is ImpactOutcome.Burst -> ImpactEvent.Penetrate(
+        position = contactPoint,
+        shooterTeamId = shooterTeamId,
+        struckTeamId = struckTeamId,
+        damage = outcome.payload,
     )
 }
 

@@ -30,6 +30,7 @@ import jez.lastfleetprotocol.prototype.components.gamecore.data.TurretConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.data.hullBoundsForClass
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.random.Random
 
 /**
  * A ship in the game world. Can be player-controlled or AI-controlled depending
@@ -61,6 +62,13 @@ class Ship(
      * that construct ships directly.
      */
     val displayName: String = "$teamId ${spec.shipClass}",
+    /**
+     * Draws the deterministic per-projectile RNG for this ship's shots (Phase 3 / U7, KTD8) — the
+     * battle's shared `CombatRandom.nextProjectileRandom`, threaded down to each [Turret]'s [Gun].
+     * `GameStateManager` supplies one battle-scoped source so every shot replays for a fixed seed;
+     * the default `{ Random.Default }` keeps test fixtures unseeded.
+     */
+    private val nextProjectileRandom: () -> Random = { Random.Default },
 ) : Targetable, Dynamic, Parent {
 
     /**
@@ -134,6 +142,7 @@ class Ship(
             // U6 (R6): link the turret to its damageable WEAPON module so a disabled/destroyed
             // module silences this turret (and only this one).
             weaponModuleOperational = { isWeaponModuleOperational(tc.systemId) },
+            nextProjectileRandom = nextProjectileRandom,
         )
     }
 

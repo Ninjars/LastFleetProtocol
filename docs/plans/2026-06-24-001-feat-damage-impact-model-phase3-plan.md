@@ -398,7 +398,7 @@ Phase A narrates damage over the **existing** `ArcDamageRouter` hit path (the 4 
 > We deliberately do **not** switch the live Kubriko collider to faithful polygons in U7 (lower
 > regression risk); the broad/precise split is the long-term system.
 
-- [ ] **Unit 7: AP/HE resolution + area-burst primitive (R1, R2, R2b, R3, R8)**
+- [x] **Unit 7: AP/HE resolution + area-burst primitive (R1, R2, R2b, R3, R8)**
 
 **Goal:** Replace `ArcDamageRouter` with the AP/HE-branched resolution and the shared area-burst primitive; add the projectile stat fields and the seeded RNG seam.
 
@@ -425,16 +425,20 @@ separately-compiling commits.
   (`isWorldPointInFaithfulHull` — broad-phase rectangle slop no longer fabricates hits; near-misses
   fly through), world→canonical mapping, and `struckSegmentFor` (true struck-facing normal);
   `ShipSystems.applyDamageTo(instance,…)`. `AreaBurstTest` + `ShipFaithfulHullTest`. *(commit `7f66406`)*
-- [ ] **U7c — resolver AP/HE branch** *(coupled with U7e)*. Enrich `ImpactOutcome` (AP: deflect /
-  no-fuse-weaken / pierce-to-depth burst / true-overpen; HE: surface-strip / pierce-once-compromised
-  burst); resolve against the struck segment's **current (weakened)** armour from `struckSegmentFor`
-  (also fixes the latent rotated-ship `forNormal` bug). Rewrite `KineticImpactResolverTest` (today's
-  low-AP→`Deflect` becomes AP no-fuse + chip, R5).
-- [ ] **U7e — Bullet re-point + retire `ArcDamageRouter`** *(coupled with U7c)*. `Bullet`: precise-hull
-  gate (fly through on miss) → resolve → branch → place `AreaBurst` in the canonical frame (seeded via
-  `CombatRandom`) + weaken the struck segment; map new outcomes onto the existing Ricochet/Deflect/
-  Penetrate marker events in `impactEventFor`. **Remove `ArcDamageRouter` + its test.** Build/test JVM
-  **and** Android.
+- [x] **U7c — resolver AP/HE branch** *(coupled with U7e)*. `ImpactOutcome` reshaped to
+  `Miss`/`Ricochet`/`NoFuse`(AP chip+weaken)/`Overpenetrate`(AP clean-through)/`Burst`(AP pierce-to-depth
+  + HE surface-strip `depth=0` / HE pierce-once-compromised); `resolve` branches on `ammoType` and reads
+  the **pre-resolved struck-facing current armour** the caller supplies (resolver no longer calls
+  `forNormal` — fixes the latent rotated-ship bug; directional resolution stays in `ArmourSegments`).
+  AP/HE shaping fractions are named placeholder constants (R16/U11 tunes). `KineticImpactResolverTest`
+  rewritten (low-AP→`NoFuse`+weaken).
+- [x] **U7e — Bullet re-point + retire `ArcDamageRouter`** *(coupled with U7c)*. `Bullet`: precise-hull
+  gate (`isWorldPointInFaithfulHull` — near-miss flies through, not consumed) → `struckSegmentFor` →
+  resolve → branch → place `AreaBurst` at the contact advanced `depth` along the canonical travel
+  direction + weaken the struck segment; seeded per-projectile `Random` threaded
+  Ship→Turret→Gun→Bullet from a battle-scoped `CombatRandom` in `GameStateManager` (reset per scene).
+  `impactEventFor` maps the new outcomes onto the existing Ricochet/Deflect/Penetrate markers; tests
+  updated. **`ArcDamageRouter` + its test removed.** Built + tested JVM (green) and Android compile (green).
 
 **Files:**
 - Modify: `components/game-core/api/.../gamecore/data/ProjectileStats.kt` (add ammo type, secondary/burst payload + radius, AP depth params, HE pierce params — fields only; tuning deferred)

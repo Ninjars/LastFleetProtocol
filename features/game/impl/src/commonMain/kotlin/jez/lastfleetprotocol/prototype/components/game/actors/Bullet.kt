@@ -10,16 +10,18 @@ import com.pandulapeter.kubriko.actor.traits.Visible
 import com.pandulapeter.kubriko.collision.Collidable
 import com.pandulapeter.kubriko.collision.CollisionDetector
 import com.pandulapeter.kubriko.collision.mask.CircleCollisionMask
+import com.pandulapeter.kubriko.helpers.extensions.cos
 import com.pandulapeter.kubriko.helpers.extensions.get
 import com.pandulapeter.kubriko.helpers.extensions.maxDimension
 import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
+import com.pandulapeter.kubriko.helpers.extensions.sin
 import com.pandulapeter.kubriko.manager.ActorManager
 import com.pandulapeter.kubriko.manager.StateManager
 import com.pandulapeter.kubriko.manager.ViewportManager
 import com.pandulapeter.kubriko.types.AngleRadians
 import com.pandulapeter.kubriko.types.SceneOffset
 import com.pandulapeter.kubriko.types.SceneSize
-import jez.lastfleetprotocol.prototype.components.game.combat.ArcDamageRouter
+import jez.lastfleetprotocol.prototype.components.game.combat.AreaBurst
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactOutcome
 import jez.lastfleetprotocol.prototype.components.game.combat.KineticImpactResolver
@@ -28,8 +30,10 @@ import jez.lastfleetprotocol.prototype.components.game.combat.systemStateChangeE
 import jez.lastfleetprotocol.prototype.components.game.data.DrawOrder
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ProjectileStats
 import jez.lastfleetprotocol.prototype.components.game.managers.AudioManager
+import jez.lastfleetprotocol.prototype.components.game.systems.ArmourSegment
 import kotlin.math.exp
 import kotlin.math.sqrt
+import kotlin.random.Random
 import kotlin.reflect.KClass
 
 data class BulletData(
@@ -44,6 +48,13 @@ internal class Bullet(
     val projectileStats: ProjectileStats,
     val teamId: String,
     override val collidableTypes: List<KClass<out Collidable>>,
+    /**
+     * Deterministic per-projectile RNG (Phase 3 / U7, KTD8). Created once at spawn from the battle's
+     * [jez.lastfleetprotocol.prototype.components.game.combat.CombatRandom] so the whole resolution —
+     * to-hit, ricochet, AP variance, HE pierce depth — replays identically for a fixed battle seed.
+     * Defaults to [Random.Default] for unseeded callers (test fixtures, ambient fire).
+     */
+    private val random: Random = Random.Default,
 ) : Visible, Dynamic, CollisionDetector {
     override val isAlwaysActive: Boolean = true
     private var remainingLifetimeMs: Int = projectileStats.lifetimeMs
@@ -160,37 +171,37 @@ internal class Bullet(
             if (ship.teamId == teamId) continue // Skip friendly ships
             if (!ship.isValidTarget()) continue
 
-            // Approximate contact normal: direction from bullet to ship centre, inverted
-            // (pointing outward from ship hull toward bullet).
-            val dx = body.position.x.raw - ship.body.position.x.raw
-            val dy = body.position.y.raw - ship.body.position.y.raw
-            val dist = sqrt(dx * dx + dy * dy)
-            val contactNormal = if (dist > 1e-6f) {
-                SceneOffset((dx / dist).sceneUnit, (dy / dist).sceneUnit)
-            } else {
-                SceneOffset(0f.sceneUnit, (-1f).sceneUnit)
-            }
-
             val contactPoint = body.position
 
-            // Use the struck hull's armour for impact resolution. Pass the
-            // drag-decayed `currentPenetration` (item C unit 2) so the resolver's
-            // penetration check + Penetrate.armourPiercing reflect velocity-at-impact,
-            // not the muzzle value.
+            // Precise inner-hull gate (Phase 3 / U7): the class-rectangle collider is only the broad
+            // phase. A bullet that cleared the rectangle but misses the faithful hull flies through
+            // unaffected — it is NOT consumed, so the rectangle's slop can't manufacture phantom hits.
+            if (!ship.isWorldPointInFaithfulHull(contactPoint)) continue
+
+            // The struck facing: its outward normal (ship-local) and current (weakened) armour feed
+            // the resolver, replacing the old bullet-to-centre normal guess. Fall back to the hull's
+            // base armour + a bullet-to-centre normal for unreconciled fixtures with no segments.
+            val struckSegment: ArmourSegment? = ship.struckSegmentFor(contactPoint)
+            val surfaceNormal = struckSegment
+                ?.let { localNormalToWorld(it.normalX, it.normalY, ship) }
+                ?: bulletToCentreNormal(ship)
+            val struckArmour = struckSegment?.armour ?: hullCollider.hullDefinition.armour
+
+            // Pass the drag-decayed `currentPenetration` (item C unit 2) so the resolver reflects
+            // velocity-at-impact, and the seeded per-projectile `random` (KTD8).
             val outcome = KineticImpactResolver.resolve(
                 projectile = projectileStats,
                 currentPenetration = currentPenetration,
                 velocity = velocity,
-                contactNormal = contactNormal,
-                armour = hullCollider.hullDefinition.armour,
+                surfaceNormal = surfaceNormal,
+                armour = struckArmour,
                 combatStats = ship.spec.combatStats,
+                random = random,
             )
 
-            // Battle event emission (Radar View Phase 1 / U5, R10): one call at the
-            // resolution site, mapped via the pure `impactEventFor` (Miss → null,
-            // nothing emitted — origin decision). `BattleEvents.emit` isolates each
-            // subscriber in its own try/catch, so a bad presentation consumer can
-            // never throw back into this combat path.
+            // Battle event emission (Radar View Phase 1 / U5, R10): mapped via the pure
+            // `impactEventFor` (Miss → null). `BattleEvents.emit` isolates each subscriber in its own
+            // try/catch, so a bad presentation consumer can never throw back into this combat path.
             impactEventFor(
                 outcome = outcome,
                 contactPoint = contactPoint,
@@ -199,46 +210,108 @@ internal class Bullet(
             )?.let(BattleEvents::emit)
 
             when (outcome) {
-                is ImpactOutcome.Miss -> {
-                    // Bullet continues — check remaining targets
-                    continue
-                }
+                is ImpactOutcome.Miss -> continue // bullet continues — check remaining targets
 
                 is ImpactOutcome.Ricochet -> {
                     actorManager.remove(this)
                     return
                 }
 
-                is ImpactOutcome.Deflect -> {
+                is ImpactOutcome.NoFuse -> {
+                    // Surface chip + persistent facing weakening (R5) — no internal burst.
+                    struckSegment?.weaken(outcome.weakenAmount)
+                    applyBurst(ship, contactPoint, depth = 0f, radius = 0f, payload = outcome.surfaceDamage, armourPiercing = outcome.armourPiercing, weakenAmount = 0f)
                     actorManager.remove(this)
                     return
                 }
 
-                is ImpactOutcome.Penetrate -> {
-                    // Module-level narration (Phase 3 Unit 2, R13): snapshot the struck ship's
-                    // system states either side of routing and emit the worsening transitions
-                    // (disabled/destroyed) through the same BattleEvents seam. The snapshot diff
-                    // is pure (`systemStateChangeEvents`); emission is isolated per-subscriber.
-                    val beforeStates = ship.shipSystems.stateSnapshot()
-                    ArcDamageRouter.routeDamage(
-                        impactWorld = contactPoint,
-                        shipPosition = ship.body.position,
-                        shipRotation = ship.body.rotation,
-                        shipSystems = ship.shipSystems,
-                        damage = outcome.damage,
-                        armourPiercing = outcome.armourPiercing,
-                    )
-                    systemStateChangeEvents(
-                        before = beforeStates,
-                        after = ship.shipSystems.stateSnapshot(),
-                        position = contactPoint,
-                        teamId = ship.teamId,
-                        shipName = ship.displayName,
-                    ).forEach(BattleEvents::emit)
+                is ImpactOutcome.Overpenetrate -> {
+                    // Clean through light armour — a light surface tick.
+                    applyBurst(ship, contactPoint, depth = 0f, radius = 0f, payload = outcome.damage, armourPiercing = currentPenetration, weakenAmount = 0f)
+                    actorManager.remove(this)
+                    return
+                }
+
+                is ImpactOutcome.Burst -> {
+                    // Always chip the entry facing too (R5); the burst itself weakens what it reaches.
+                    struckSegment?.weaken(outcome.weakenAmount)
+                    applyBurst(ship, contactPoint, depth = outcome.depth, radius = outcome.radius, payload = outcome.payload, armourPiercing = outcome.armourPiercing, weakenAmount = outcome.weakenAmount)
                     actorManager.remove(this)
                     return
                 }
             }
+        }
+    }
+
+    /**
+     * Place an [AreaBurst] in the struck ship's canonical frame: the contact point advanced [depth]
+     * metres inward along the projectile's travel direction. Snapshots system state either side of the
+     * burst and emits the worsening module transitions (Phase 3 Unit 2, R13) through `BattleEvents`.
+     */
+    private fun applyBurst(
+        ship: Ship,
+        contactPoint: SceneOffset,
+        depth: Float,
+        radius: Float,
+        payload: Float,
+        armourPiercing: Float,
+        weakenAmount: Float,
+    ) {
+        val canonicalContact = ship.worldToCanonicalLocal(contactPoint)
+        val (dirX, dirY) = canonicalTravelDirection(ship)
+        val spec = AreaBurst.Spec(
+            centerX = canonicalContact.x.raw + dirX * depth,
+            centerY = canonicalContact.y.raw + dirY * depth,
+            radius = radius,
+            payload = payload,
+            armourPiercing = armourPiercing,
+            weakenAmount = weakenAmount,
+        )
+        val before = ship.shipSystems.stateSnapshot()
+        AreaBurst.apply(spec, ship.shipSystems, ship.armourSegments)
+        systemStateChangeEvents(
+            before = before,
+            after = ship.shipSystems.stateSnapshot(),
+            position = contactPoint,
+            teamId = ship.teamId,
+            shipName = ship.displayName,
+        ).forEach(BattleEvents::emit)
+    }
+
+    /** Rotate a ship-local outward normal into world space by the ship's current rotation. */
+    private fun localNormalToWorld(nx: Float, ny: Float, ship: Ship): SceneOffset {
+        val c = ship.body.rotation.cos
+        val s = ship.body.rotation.sin
+        return SceneOffset((nx * c - ny * s).sceneUnit, (nx * s + ny * c).sceneUnit)
+    }
+
+    /** The projectile's unit travel direction expressed in the ship's canonical (local) frame. */
+    private fun canonicalTravelDirection(ship: Ship): Pair<Float, Float> {
+        val vx = velocity.x.raw
+        val vy = velocity.y.raw
+        val len = sqrt(vx * vx + vy * vy)
+        if (len < 1e-6f) return 0f to 0f
+        val c = ship.body.rotation.cos
+        val s = ship.body.rotation.sin
+        // Inverse ship rotation (rotate by −θ): x' = vx·c + vy·s, y' = −vx·s + vy·c.
+        val ux = vx / len
+        val uy = vy / len
+        return (ux * c + uy * s) to (-ux * s + uy * c)
+    }
+
+    /**
+     * Fallback contact normal — direction from bullet to ship centre (outward). Used only for
+     * unreconciled fixtures that expose no armour segments; reconciled ships use the struck facing's
+     * true normal.
+     */
+    private fun bulletToCentreNormal(ship: Ship): SceneOffset {
+        val dx = body.position.x.raw - ship.body.position.x.raw
+        val dy = body.position.y.raw - ship.body.position.y.raw
+        val dist = sqrt(dx * dx + dy * dy)
+        return if (dist > 1e-6f) {
+            SceneOffset((dx / dist).sceneUnit, (dy / dist).sceneUnit)
+        } else {
+            SceneOffset(0f.sceneUnit, (-1f).sceneUnit)
         }
     }
 

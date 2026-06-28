@@ -23,6 +23,7 @@ import jez.lastfleetprotocol.prototype.components.game.data.DrawOrder
 import jez.lastfleetprotocol.prototype.components.game.data.Gun
 import jez.lastfleetprotocol.prototype.components.gamecore.data.GunData
 import jez.lastfleetprotocol.prototype.components.gamecore.data.effectiveRangeM
+import kotlin.random.Random
 
 /**
  * Turret size in scene units (isoceles triangle half-dimensions).
@@ -47,6 +48,12 @@ class Turret(
      * and test fixtures with no linked module.
      */
     private val weaponModuleOperational: () -> Boolean = { true },
+    /**
+     * Draws the deterministic per-projectile RNG for each shot (Phase 3 / U7, KTD8) — passed straight
+     * through to the [Gun]. Supplied by the owning [Ship] from the battle's `CombatRandom`; defaults
+     * to `{ Random.Default }` for test fixtures and unarmed mounts.
+     */
+    private val nextProjectileRandom: () -> Random = { Random.Default },
 ) : Child(
     parent = parent,
     offsetFromParentPivot = offsetFromParentPivot,
@@ -121,6 +128,7 @@ class Turret(
             gunData = gunData,
             teamId = teamId,
             shooterVelocity = { shooter.velocity },
+            nextProjectileRandom = nextProjectileRandom,
         )
     }
 
