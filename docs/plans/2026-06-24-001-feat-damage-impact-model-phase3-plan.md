@@ -439,6 +439,11 @@ separately-compiling commits.
   Ship→Turret→Gun→Bullet from a battle-scoped `CombatRandom` in `GameStateManager` (reset per scene).
   `impactEventFor` maps the new outcomes onto the existing Ricochet/Deflect/Penetrate markers; tests
   updated. **`ArcDamageRouter` + its test removed.** Built + tested JVM (green) and Android compile (green).
+  **To-hit is rolled once per ship** (`rolledAgainstShips` latch): Kubriko re-tests collisions every
+  overlapping frame (not enter-only), so a lingering shell would otherwise re-roll each frame —
+  inflating hit chance and making the seeded RNG draw-count framerate-dependent. A missed ship is
+  latched out; *other* ships remain hittable; a precise-hull fly-through does **not** latch (no roll
+  happened), so a ship that later moves onto a still-flying shell still resolves. `BulletToHitLatchTest`.
 
 **Files:**
 - Modify: `components/game-core/api/.../gamecore/data/ProjectileStats.kt` (add ammo type, secondary/burst payload + radius, AP depth params, HE pierce params — fields only; tuning deferred)

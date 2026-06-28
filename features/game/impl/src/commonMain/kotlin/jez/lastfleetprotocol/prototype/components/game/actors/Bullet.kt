@@ -82,6 +82,17 @@ internal class Bullet(
      * penetration reaches the hit path during C (not just E).
      */
     private var currentPenetration: Float = projectileStats.armourPiercing
+
+    /**
+     * Ships this projectile has already rolled to-hit against (Phase 3 / U7). To-hit is rolled **once
+     * per ship**: Kubriko re-tests collisions every frame the masks overlap (not just on enter, see
+     * `CollisionManagerImpl`), so without this latch a shell lingering inside a hull would re-roll
+     * each frame — inflating hit chance and making the seeded RNG draw-count framerate-dependent
+     * (breaking KTD8 replay). A shell that misses one ship may still strike *others*; a precise-hull
+     * fly-through deliberately does NOT mark the ship (no roll happened), so a ship that later moves
+     * onto a still-flying shell can still be struck.
+     */
+    private val rolledAgainstShips = mutableSetOf<Ship>()
     override val body = BoxBody(
         initialPosition = initialPosition,
         initialRotation = initialRotation,
@@ -170,6 +181,8 @@ internal class Bullet(
             val ship = hullCollider.parentShip
             if (ship.teamId == teamId) continue // Skip friendly ships
             if (!ship.isValidTarget()) continue
+            // Already rolled (and missed) this ship — don't re-roll on a later overlapping frame.
+            if (ship in rolledAgainstShips) continue
 
             val contactPoint = body.position
 
@@ -210,7 +223,12 @@ internal class Bullet(
             )?.let(BattleEvents::emit)
 
             when (outcome) {
-                is ImpactOutcome.Miss -> continue // bullet continues — check remaining targets
+                is ImpactOutcome.Miss -> {
+                    // Rolled and missed: latch this ship out of future frames so it's never re-rolled,
+                    // then fly on — the shell may still hit other ships.
+                    rolledAgainstShips.add(ship)
+                    continue
+                }
 
                 is ImpactOutcome.Ricochet -> {
                     actorManager.remove(this)
