@@ -543,7 +543,7 @@ separately-compiling commits.
 
 **Verification:** both loss textures occur and read distinctly; withdrawal is recoverable and finishable; victory/targeting behave correctly with the new state.
 
-- [ ] **Unit 10: Light-ship evasion stat (R15)**
+- [x] **Unit 10: Light-ship evasion stat (R15)**
 
 **Goal:** Wire light-ship evasion into the to-hit check — the real focus-fire disperser. A discrete, testable code change, delivered independently of the iterative balance pass.
 
