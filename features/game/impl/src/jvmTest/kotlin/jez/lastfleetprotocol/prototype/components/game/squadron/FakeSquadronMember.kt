@@ -24,8 +24,8 @@ class FakeSquadronMember(
         position = sceneOffset(x, y)
     }
 
-    fun liftFail() {
-        lifecycle = ShipLifecycle.LiftFailed
+    fun withdraw() {
+        lifecycle = ShipLifecycle.Withdrawing
     }
 
     fun destroy() {

@@ -62,6 +62,15 @@ internal fun isSelectableSlot(slot: SpawnSlotConfig): Boolean =
     slot.teamId == Ship.TEAM_PLAYER && !slot.withAI
 
 /**
+ * Whether a ship still counts toward its side in the match tally (Phase 3 / U9, R9): `Active` or
+ * `Withdrawing`. A withdrawing cripple is still on the plot — its side is not defeated until it is
+ * removed / destroyed, and it may recover to `Active`. `Destroyed` ships (removed the same hook) do
+ * not contest.
+ */
+private fun Ship.isContesting(): Boolean =
+    lifecycle is ShipLifecycle.Active || lifecycle is ShipLifecycle.Withdrawing
+
+/**
  * One successfully-spawned ship paired with the grouping fields off its slot. The pure
  * input to [groupIntoSquadrons] — keeps the grouping logic (Unit 2) testable without a
  * live Kubriko harness or heavy `Ship` construction.
@@ -1420,14 +1429,15 @@ class GameStateManager(
     /**
      * Single hook for all ship lifecycle transitions. Branches on [newState] to
      * separate observer concerns (match-tally fires on any transition, via the
-     * `none { is Active }` filter) from terminal concerns (cause-tagged logging
+     * still-contesting filter) from terminal concerns (cause-tagged logging
      * and backing-list cleanup fire only on [ShipLifecycle.Destroyed]).
      *
-     * Victory fires the instant a Keel is destroyed (entry into
-     * [ShipLifecycle.LiftFailed]), even though the ship's actor remains in the
-     * scene for the drift window. The ship removes itself from the actor manager
-     * when it transitions to `Destroyed` — [GameStateManager] only mutates its
-     * own backing team lists here.
+     * A `Withdrawing` ship still counts as **contesting** (U9, R9): a side is
+     * defeated only once it has no `Active` *and* no `Withdrawing` ships left — a
+     * cripple limping off the plot must not instant-defeat its own side, and it can
+     * recover to `Active` before its drift timer expires. The ship removes itself
+     * from the actor manager when it transitions to `Destroyed` — [GameStateManager]
+     * only mutates its own backing team lists here.
      *
      * Intentionally does **not** pause the Kubriko loop when the result fires:
      * doing so freezes any in-flight drift animations mid-countdown, breaking the
@@ -1438,11 +1448,11 @@ class GameStateManager(
     internal fun onShipLifecycleTransition(ship: Ship, newState: ShipLifecycle) {
         // Match-tally on every transition. Gate on _gameResult so we don't re-fire
         // after the match has already been resolved (e.g., the terminal
-        // LiftFailed → Destroyed(LIFT_FAILURE) transition on the last enemy ship).
+        // Withdrawing → Destroyed(WITHDRAWN) transition on the last enemy ship).
         if (_gameResult.value == null) {
             val result = when {
-                playerShips.none { it.lifecycle is ShipLifecycle.Active } -> GameResult.DEFEAT
-                enemyShips.none { it.lifecycle is ShipLifecycle.Active } -> GameResult.VICTORY
+                playerShips.none { it.isContesting() } -> GameResult.DEFEAT
+                enemyShips.none { it.isContesting() } -> GameResult.VICTORY
                 else -> null
             }
             if (result != null) {
@@ -1466,7 +1476,7 @@ class GameStateManager(
             // decision), after the victory bookkeeping above so a throwing event
             // consumer (already isolated inside BattleEvents.emit) can never starve
             // the match tally. Fires at terminal Destroyed — the moment the icon
-            // leaves the plot — not at LiftFailed entry, which is a status change
+            // leaves the plot — not at Withdrawing entry, which is a status change
             // the radar shows via statusDisabled decoration (R11).
             BattleEvents.emit(
                 ImpactEvent.ShipLost(

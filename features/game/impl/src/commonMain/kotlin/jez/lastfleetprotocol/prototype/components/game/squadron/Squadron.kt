@@ -43,8 +43,8 @@ fun Ship.asSquadronMember(id: String): SquadronMember = object : SquadronMember 
  * @property order the persistent player-set [StandingOrder].
  * @property combatState the reactive [CombatState] (Unengaged / Engaged(lockedTarget, direction)).
  * @property posture the standing/active engagement posture.
- * @property survivingMemberCount Active + LiftFailed members (0 ⇒ eliminated).
- * @property eliminated whether no Active *or* LiftFailed members remain.
+ * @property survivingMemberCount Active + Withdrawing members (0 ⇒ eliminated).
+ * @property eliminated whether no Active *or* Withdrawing members remain.
  */
 data class SquadronStateRecord(
     val squadronId: String,
@@ -60,7 +60,7 @@ data class SquadronStateRecord(
 /**
  * Runtime squadron — the unit of command (R1). Owns references to its member ships
  * (via [SquadronMember]), derives a cluster anchor + heading from **Active members only**
- * (LiftFailed/Destroyed excluded so a dying ship never skews the cluster), and carries the
+ * (Withdrawing/Destroyed excluded so a dying ship never skews the cluster), and carries the
  * `(order, combatState)` command pair.
  *
  * Pure runtime simulation state. Deterministic and allocation-conscious; no `Math.random`
@@ -128,26 +128,26 @@ class Squadron(
     // ---- Membership-derived geometry (Active members only) -------------------
 
     /**
-     * Active-or-LiftFailed count. 0 ⇒ eliminated. Single-pass int loop — no intermediate list
+     * Active-or-Withdrawing count. 0 ⇒ eliminated. Single-pass int loop — no intermediate list
      * (PERF-01; called multiple times per tick).
      */
     fun survivingMemberCount(): Int {
         var count = 0
         for (i in members.indices) {
             val lc = members[i].lifecycle
-            if (lc is ShipLifecycle.Active || lc is ShipLifecycle.LiftFailed) count++
+            if (lc is ShipLifecycle.Active || lc is ShipLifecycle.Withdrawing) count++
         }
         return count
     }
 
     /**
-     * True when no Active *or* LiftFailed members remain. Short-circuits on the first surviving
+     * True when no Active *or* Withdrawing members remain. Short-circuits on the first surviving
      * member (PERF-01) — no list allocation.
      */
     fun isEliminated(): Boolean {
         for (i in members.indices) {
             val lc = members[i].lifecycle
-            if (lc is ShipLifecycle.Active || lc is ShipLifecycle.LiftFailed) return false
+            if (lc is ShipLifecycle.Active || lc is ShipLifecycle.Withdrawing) return false
         }
         return true
     }

@@ -119,14 +119,17 @@ class SelfPreservationDriftTests {
         )
     }
 
-    /** Damage every non-keel/non-reactor-fatal system enough to push aggregate health below the threshold without destroying the ship. */
+    /** Drop aggregate health below the damaged threshold while keeping every system FUNCTIONAL. */
     private fun damageBelowThreshold(ship: Ship) {
-        // Knock out the bridge and engine (each ~half their HP) — enough to drop aggregate health
-        // below DAMAGED_HEALTH_FRACTION while keeping reactor + keel intact (ship stays Active).
+        // U9: a *disabled* bridge / two disabled hard-criticals would trip Withdrawing. This test wants
+        // a damaged-but-Active ship (the self-preservation reposition heuristic keys off aggregate
+        // health, not lifecycle), so every system is chipped hard but stays above its ⅔-loss disable
+        // threshold. Totals: (40 + 30 + 25 + 60) / 360 ≈ 0.43 ≤ DAMAGED_HEALTH_FRACTION, all functional.
         // armourPiercing <= system density ⇒ full damage absorbed (densities here are 3..10).
-        ship.shipSystems.applyDamage(InternalSystemType.BRIDGE, damage = 55f, armourPiercing = 1f)
-        ship.shipSystems.applyDamage(InternalSystemType.MAIN_ENGINE, damage = 75f, armourPiercing = 1f)
-        ship.shipSystems.applyDamage(InternalSystemType.REACTOR, damage = 60f, armourPiercing = 1f)
-        ship.updateLifecycle(16) // resolve lifecycle; reactor/keel intact ⇒ stays Active.
+        ship.shipSystems.applyDamage(InternalSystemType.REACTOR, damage = 60f, armourPiercing = 1f) // 100 → 40
+        ship.shipSystems.applyDamage(InternalSystemType.MAIN_ENGINE, damage = 50f, armourPiercing = 1f) // 80 → 30
+        ship.shipSystems.applyDamage(InternalSystemType.BRIDGE, damage = 35f, armourPiercing = 1f) // 60 → 25
+        ship.shipSystems.applyDamage(InternalSystemType.KEEL, damage = 60f, armourPiercing = 1f) // 120 → 60
+        ship.updateLifecycle(16) // resolve lifecycle; every system functional ⇒ stays Active.
     }
 }

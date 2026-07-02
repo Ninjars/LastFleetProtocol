@@ -44,6 +44,9 @@ object DefaultBattleTheme : BattleTheme {
     override val eventDeflect: Color = Color(0xFF8E97A1)
     override val eventPenetrate: Color = Color(0xFFFF7A1F)
     override val eventShipLoss: Color = Color(0xFFFF2D2D)
+    // A hot white-gold flash for a cook-off — reads as a bright internal explosion, distinct from
+    // the orange penetration burst and the red ship-loss starburst.
+    override val eventVolatile: Color = Color(0xFFFFE64A)
 
     // --- Ship status decoration ---
     override val statusDamaged: Color = Color(0xFFFFB74D)

@@ -62,6 +62,23 @@ sealed interface ImpactEvent {
     ) : ImpactEvent
 
     /**
+     * A volatile module cooked off (Phase 3 / U9, R8): after its short destruction fuse, an internal
+     * blast fired from the module. The dramatic "ammunition cook-off / reactor cascade" moment — a
+     * distinct, loud explosion marker on the plot, larger than a penetration. Plain data ([radius]
+     * sizes the VFX; [shipName] collates it in the combat log) so the marker outlives the ship that
+     * blew up. Emitted by `Ship.serviceVolatileFuses` (and once at the ship's own destruction so a
+     * kill-frame cook-off still reads).
+     */
+    data class VolatileDetonation(
+        override val position: SceneOffset,
+        val teamId: String,
+        /** Canonical-frame burst radius (metres) — scales the explosion VFX. */
+        val radius: Float,
+        /** Battle-stable, human-legible ship id (e.g. `"enemy cruiser 2"`) — the collation key. */
+        val shipName: String,
+    ) : ImpactEvent
+
+    /**
      * A module crossed into a new capability-loss band (Phase 3 Unit 2, R13): the narration moment
      * behind "turret silenced", "engine knocked out", "reactor gone". Plain data like its siblings —
      * [systemType] + new [state] rather than a live system reference, so a marker can outlive the

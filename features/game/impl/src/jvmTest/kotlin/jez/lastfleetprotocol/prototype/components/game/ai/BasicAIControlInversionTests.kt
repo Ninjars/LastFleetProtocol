@@ -186,27 +186,26 @@ class BasicAIControlInversionTests {
         assertEquals(before, shooter.destination, "held ship issues no new move-to-engage")
     }
 
-    // --- LiftFailed: neither fire-control nor movement (lifecycle-gated) ---
+    // --- Withdrawing: uncommandable + AI-gated, but still targetable (U9, R9) ---
 
     @Test
-    fun liftFailedShip_runsNeitherFireControlNorMovement() {
-        // Lifecycle gating lives in Ship.update (LiftFailed/Destroyed branches skip AI entirely).
-        // We assert the gate by checking isValidTarget flips and that a disabled bridge (no
-        // fire-control) yields no target — the AI-visible consequence. Drive the ship to LiftFailed.
+    fun withdrawingShip_isUncommandableButStillTargetable() {
+        // Lifecycle gating lives in Ship.update (the Withdrawing/Destroyed branches skip the AI +
+        // navigation pass entirely, and turret firing is disabled synchronously on the transition out
+        // of Active). Drive the ship to Withdrawing via a destroyed bridge (uncommandable, DC-proof).
         lateinit var enemy: Ship
         val systems = makeSystems()
         val shooter = armedShip(position = point(0f, 0f), systems = systems) { listOf(enemy) }
         enemy = armedShip(position = point(800f, 0f), teamId = Ship.TEAM_ENEMY)
 
-        // Kill the keel → LiftFailed on next lifecycle tick.
-        systems.applyDamage(InternalSystemType.KEEL, damage = 10_000f, armourPiercing = 20f)
+        // Kill the bridge → Withdrawing on the next lifecycle tick (offline command, not a hull kill).
+        systems.applyDamage(InternalSystemType.BRIDGE, damage = 10_000f, armourPiercing = 20f)
         shooter.updateLifecycle(16)
-        assertIs<jez.lastfleetprotocol.prototype.components.game.actors.ShipLifecycle.LiftFailed>(shooter.lifecycle)
+        assertIs<jez.lastfleetprotocol.prototype.components.game.actors.ShipLifecycle.Withdrawing>(shooter.lifecycle)
 
-        // In production Ship.update never calls ai.update for a LiftFailed ship (the lifecycle
-        // branch skips the AI/navigation pass entirely). Verify the gate's observable contract: a
-        // LiftFailed ship is not a valid target, so it neither fires nor is fired upon.
-        assertEquals(false, shooter.isValidTarget(), "LiftFailed ship is not a valid target")
+        // Unlike the old LiftFailed contract, a Withdrawing ship is still a valid *target* — it can be
+        // finished off for a permanent kill — even though it is uncommandable and its guns are silenced.
+        assertEquals(true, shooter.isValidTarget(), "a Withdrawing ship can still be finished off")
     }
 
     @Test

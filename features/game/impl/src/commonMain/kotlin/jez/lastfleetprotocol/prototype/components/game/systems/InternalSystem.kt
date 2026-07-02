@@ -2,6 +2,7 @@ package jez.lastfleetprotocol.prototype.components.game.systems
 
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemSpec
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType
+import jez.lastfleetprotocol.prototype.components.gamecore.data.VolatileDestruction
 
 /**
  * Runtime state for a single internal system.
@@ -44,6 +45,23 @@ class InternalSystem(
 
     /** Damage-control servicing order (R10, U8) — read straight off the spec. */
     val repairPriority: Int get() = spec.repairPriority
+
+    /** The module's volatile cook-off payload (R8, U9), or `null` if inert. */
+    val volatile: VolatileDestruction? get() = spec.volatile
+
+    /**
+     * Whether this module's volatile cook-off has already fired (R8, U9). The persistent latch that
+     * stops a destroyed volatile module from re-detonating on a later frame / a later burst — a
+     * destroyed module stays destroyed and cooks off exactly once. Set by `Ship.serviceVolatileFuses`
+     * when the fuse expires (or on the ship's own destruction). A no-op for inert modules.
+     */
+    var hasFiredVolatileBurst: Boolean = false
+        private set
+
+    /** Latch this module's volatile burst as fired so it never cooks off twice (R8, U9). */
+    fun markVolatileFired() {
+        hasFiredVolatileBurst = true
+    }
 
     /**
      * Has lost HP but is still recoverable — damaged or disabled, not destroyed. The damage-control

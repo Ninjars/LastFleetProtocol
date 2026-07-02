@@ -55,6 +55,10 @@ fun formatCombatLogLine(event: ImpactEvent): String? = when (event) {
     is ImpactEvent.ShipLost ->
         "[combat] ${event.shipName} — SHIP LOST (${event.cause})"
 
+    // Volatile cook-off (U9, R8) — a story beat worth narrating alongside module losses.
+    is ImpactEvent.VolatileDetonation ->
+        "[combat] ${event.shipName} — VOLATILE DETONATION"
+
     // Per-hit projectile outcomes are radar-marker concerns, not story narration.
     is ImpactEvent.Ricochet,
     is ImpactEvent.Deflect,

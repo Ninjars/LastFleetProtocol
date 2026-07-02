@@ -121,8 +121,40 @@ class ShipSystems(
         systemsOfType(InternalSystemType.REACTOR).any { it.isDestroyed }
 
     /**
-     * True once the Keel's HP reaches zero. Slice B: triggers the transition into
-     * [ShipLifecycle.LiftFailed] on the owning [Ship].
+     * Count of **hard-critical** instances (reactor / main-engine / keel — [HARD_CRITICAL_TYPES])
+     * that are destroyed (Phase 3 / U9, R9). Destroying any one is a permanent kill: these are the
+     * systems whose loss is unrecoverable and catastrophic (power, propulsion, structure). The
+     * bridge is deliberately NOT here — losing it strands a ship in `Withdrawing` (uncommandable),
+     * it does not blow the hull up. Drives the two-texture loss evaluation in `Ship.updateLifecycle`.
+     */
+    fun destroyedHardCriticalCount(): Int =
+        systems.count { it.type in HARD_CRITICAL_TYPES && it.isDestroyed }
+
+    /**
+     * Count of hard-critical instances ([HARD_CRITICAL_TYPES]) that are **disabled but not
+     * destroyed** — i.e. still recoverable by damage control (Phase 3 / U9, R9). When this exceeds
+     * the ship's DC hold capacity the ship can no longer sustain itself and withdraws; DC clawing one
+     * back can bring it back within capacity (recovery). Destroyed criticals are excluded (they are
+     * the permanent-kill texture, counted by [destroyedHardCriticalCount]).
+     */
+    fun disabledHardCriticalCount(): Int =
+        systems.count { it.type in HARD_CRITICAL_TYPES && it.isDisabled && !it.isDestroyed }
+
+    /**
+     * True when the ship has a bridge and **no** bridge is functional (Phase 3 / U9, R9) — every
+     * bridge instance is disabled or destroyed. An uncommandable ship withdraws from the battle. A
+     * *disabled* bridge is recoverable (DC can claw it back → the ship returns to `Active`); a
+     * *destroyed* bridge is DC-proof, so the ship stays in `Withdrawing` and exits on the timer unless
+     * it is finished off first. A bridge-less fixture reports `false` (it can't lose what it lacks).
+     */
+    fun isBridgeOffline(): Boolean {
+        val bridges = systemsOfType(InternalSystemType.BRIDGE)
+        return bridges.isNotEmpty() && bridges.none { it.isFunctional }
+    }
+
+    /**
+     * True once the Keel's HP reaches zero. Slice B: fed into the two-texture loss evaluation on the
+     * owning [Ship] — keel destruction is a permanent kill ([HARD_CRITICAL_TYPES]).
      *
      * Null-safe by construction — a ShipSystems built without a KEEL spec (test fixtures predating
      * Slice B, any helper bypassing the converter gate) reports `false` rather than crashing
@@ -187,5 +219,18 @@ class ShipSystems(
          * **Placeholder — tunable** against playtest feel during execution.
          */
         const val DAMAGED_HEALTH_FRACTION = 0.6f
+
+        /**
+         * The hard-critical system types (Phase 3 / U9, R9): destroying any one is a permanent kill,
+         * and enough of them disabled beyond DC capacity trips a withdrawal. Reactor (power),
+         * main-engine (propulsion), keel (structure) — the systems a ship cannot fight or survive
+         * without. The bridge is excluded on purpose (its loss withdraws, not kills — see
+         * [isBridgeOffline]).
+         */
+        val HARD_CRITICAL_TYPES = setOf(
+            InternalSystemType.REACTOR,
+            InternalSystemType.MAIN_ENGINE,
+            InternalSystemType.KEEL,
+        )
     }
 }

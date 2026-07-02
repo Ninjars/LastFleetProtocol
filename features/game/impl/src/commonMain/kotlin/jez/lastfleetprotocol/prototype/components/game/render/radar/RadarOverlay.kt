@@ -63,7 +63,7 @@ import kotlin.math.hypot
  * [BattleEvents] into a scene-scoped [ImpactMarkerTracker] (R10) — subscription
  * attaches in [onAdded], detaches in [onRemoved], and `clearScene` resets the
  * emission point as a backstop — plus ship-status decoration from lifecycle and
- * damage state (R11): a drifting `LiftFailed` ship draws in `statusDisabled`, an
+ * damage state (R11): a drifting `Withdrawing` ship draws in `statusDisabled`, an
  * Active-but-hurt ship gains a `statusDamaged` core dot. Markers age in [update]
  * on the same gated sim delta as trails, so pause freezes TTLs.
  */
@@ -614,12 +614,12 @@ class RadarOverlay(
 
     /**
      * Ship icon + velocity vector + status decoration (R11). The status read is a
-     * lifecycle inventory ([ShipLifecycle]: Active / LiftFailed / Destroyed —
+     * lifecycle inventory ([ShipLifecycle]: Active / Withdrawing / Destroyed —
      * Destroyed never reaches here, ships are pre-filtered):
      *
-     *  - `LiftFailed` (drifting, controls dead): the whole icon strokes in
-     *    `statusDisabled` instead of its faction colour — the ship literally reads
-     *    as switched off.
+     *  - `Withdrawing` (drifting, controls dead, leaving combat): the whole icon
+     *    strokes in `statusDisabled` instead of its faction colour — the ship
+     *    literally reads as switched off.
      *  - `Active` but any internal system below max HP: faction icon plus a
      *    `statusDamaged` core dot — hurt, still fighting.
      */
@@ -636,7 +636,7 @@ class RadarOverlay(
         // point: it shows the actual hit box against the constant-size symbol.
         drawHullBounds(ship, cameraPosition, scaleFactor, viewportCenter)
 
-        val isDrifting = ship.lifecycle is ShipLifecycle.LiftFailed
+        val isDrifting = ship.lifecycle is ShipLifecycle.Withdrawing
         val factionColor = when {
             isDrifting -> theme.statusDisabled
             ship.teamId == Ship.TEAM_PLAYER -> theme.friendly
@@ -762,6 +762,16 @@ class RadarOverlay(
                 val color = theme.eventShipLoss.fadedBy(fade)
                 drawCross(center = center, armPx = arm, color = color, diagonal = false)
                 drawCross(center = center, armPx = arm * 0.7f, color = color, diagonal = true)
+            }
+
+            is ImpactEvent.VolatileDetonation -> {
+                // A cook-off: a bright filled flash that expands hard as it fades, with a spiky
+                // 8-arm burst over it — reads as an explosion, distinct from a plain penetration.
+                val color = theme.eventVolatile.fadedBy(fade)
+                val r = VOLATILE_MARKER_SIZE_PX * (1f + VOLATILE_EXPANSION * (1f - fade))
+                drawCircle(color = color, radius = r, center = center)
+                drawCross(center = center, armPx = r * 1.4f, color = color, diagonal = false)
+                drawCross(center = center, armPx = r * 1.1f, color = color, diagonal = true)
             }
 
             // Narrated by the module-status icon strip (U3) + console log, never recorded as a
@@ -907,6 +917,12 @@ class RadarOverlay(
 
         /** How much the penetration burst grows over its fade (fraction of its size). */
         const val PENETRATE_EXPANSION = 0.9f
+
+        /** Base half-extent of a volatile cook-off flash (px) — bigger than a hit, below a ship loss. */
+        const val VOLATILE_MARKER_SIZE_PX = 10f
+
+        /** How much the volatile detonation grows over its fade (fraction of its size). */
+        const val VOLATILE_EXPANSION = 1.2f
 
         /** Per-axis component of a unit diagonal (1/√2) so × arms match + arm length. */
         const val DIAGONAL_COMPONENT = 0.70710678f

@@ -71,12 +71,15 @@ interface BattleTheme {
     /** Ship-loss marker. */
     val eventShipLoss: Color
 
+    /** Volatile cook-off / cascade detonation marker — a loud internal blast, distinct from a hit. */
+    val eventVolatile: Color
+
     // --- Ship status decoration ---
 
     /** Damaged-ship decoration. */
     val statusDamaged: Color
 
-    /** Disabled / drifting (LiftFailed) decoration. */
+    /** Disabled / drifting (Withdrawing) decoration. */
     val statusDisabled: Color
 
     // --- Module-status icon strip (Phase 3, Unit 8 / R12) ---

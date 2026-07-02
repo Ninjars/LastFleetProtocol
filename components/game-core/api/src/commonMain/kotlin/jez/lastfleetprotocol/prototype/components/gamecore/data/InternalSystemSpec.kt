@@ -32,9 +32,33 @@ data class InternalSystemSpec(
      * the fleet JSON; real values are tuned in U11.
      */
     val repairPriority: Int = 0,
+    /**
+     * Optional volatile-destruction payload (Phase 3 / U9, R8). Non-null ⇒ this module cooks off when
+     * destroyed: after a short fuse, an area burst of [VolatileDestruction.strength] over
+     * [VolatileDestruction.radius] fires from the module's location (see `Ship.serviceVolatileFuses`).
+     * The burst can chain into neighbouring modules — an ammunition cook-off / reactor cascade — and
+     * push a ship past its loss threshold. Default `null` = inert (the fixture / peripheral default).
+     */
+    val volatile: VolatileDestruction? = null,
 ) {
     val disableThreshold: Float get() = maxHp * (2f / 3f)
 }
+
+/**
+ * The cook-off payload of a [InternalSystemSpec.volatile] module (Phase 3 / U9, R8): when the module
+ * is destroyed, an [jez.lastfleetprotocol.prototype.components.game.combat.AreaBurst] of [strength]
+ * over [radius] (canonical-frame metres) fires from the module after a short presentation fuse. A
+ * cascade is emergent — the burst can destroy neighbouring volatile modules, each lighting its own
+ * fuse. Magnitudes are authored per module in the fleet JSON; real values are tuned in U11.
+ *
+ * @property radius burst radius in canonical-frame metres. Must be > 0 to reach any neighbour.
+ * @property strength damage payload deposited into each overlapped module (an internal blast, so it
+ *   is applied with a high effective armour-piercing — density does not shield an interior module).
+ */
+data class VolatileDestruction(
+    val radius: Float,
+    val strength: Float,
+)
 
 /**
  * Runtime taxonomy of a meaningful internal system (Phase 3 / U6, R6). [type] is a non-unique

@@ -18,7 +18,11 @@ import com.pandulapeter.kubriko.types.AngleRadians
 import com.pandulapeter.kubriko.types.SceneOffset
 import com.pandulapeter.kubriko.types.SceneSize
 import jez.lastfleetprotocol.prototype.components.game.ai.AIModule
+import jez.lastfleetprotocol.prototype.components.game.combat.AreaBurst
+import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.Geometry2D
+import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
+import jez.lastfleetprotocol.prototype.components.game.combat.systemStateChangeEvents
 import jez.lastfleetprotocol.prototype.components.game.systems.ArmourSegment
 import jez.lastfleetprotocol.prototype.components.game.systems.ArmourSegments
 import jez.lastfleetprotocol.prototype.components.game.navigation.ShipNavigator
@@ -79,12 +83,14 @@ class Ship(
         private set
 
     /**
-     * Drift countdown in milliseconds for the `LiftFailed` window. Populated when
-     * the ship transitions `Active → LiftFailed`, decremented each frame, and read
-     * by [updateLifecycle] to decide when to move on to `Destroyed(LIFT_FAILURE)`.
+     * Drift countdown in milliseconds for the `Withdrawing` window. Populated when
+     * the ship transitions `Active → Withdrawing`, decremented each frame, and read
+     * by [updateLifecycle] to decide when to move on to `Destroyed(WITHDRAWN)`. A
+     * recovery (`Withdrawing → Active`) leaves it stale; the next withdrawal re-seeds
+     * it on entry, so a ship that recovers and later re-withdraws gets a fresh window.
      *
      * Kept as a private side-channel (rather than a data class field on
-     * `LiftFailed`) so the lifecycle's identity stays stable across the drift
+     * `Withdrawing`) so the lifecycle's identity stays stable across the drift
      * window — that's what lets the `next == lifecycle` guard in [updateLifecycle]
      * suppress the per-frame transition hook.
      *
@@ -96,9 +102,9 @@ class Ship(
     /**
      * Fires at *every* lifecycle transition. Subscribers branch on [ShipLifecycle]
      * to distinguish observer concerns (match-tally, UI) from terminal concerns
-     * (cause-tagged logging, team-list cleanup). Victory fires the instant a Keel
-     * is destroyed (entry into `LiftFailed`), even though the ship's actor remains
-     * in the scene during drift.
+     * (cause-tagged logging, team-list cleanup). A `Withdrawing` ship still counts
+     * as contesting in the match tally (it drifts on the plot); only its removal /
+     * destruction, or a recovery back to `Active`, changes the tally.
      *
      * Ship itself handles its own actor-manager removal on the `Destroyed`
      * transition — no second callback is needed for that.
@@ -285,7 +291,7 @@ class Ship(
     private val renderer: ShipRenderer = NoOpShipRenderer
 
     override fun DrawScope.draw() {
-        // All hull presentation (including the LiftFailed drift desaturation) lives
+        // All hull presentation (including the Withdrawing drift desaturation) lives
         // behind the renderer seam, so the bound NoOpShipRenderer costs nothing per
         // frame. Drift visibility on the radar itself is a U5 concern (statusDisabled).
         with(renderer) {
@@ -293,7 +299,7 @@ class Ship(
                 hullLocalVertices = hullLocalVertices,
                 fillColor = teamFillColor,
                 strokeColor = teamStrokeColor,
-                isDrifting = lifecycle is ShipLifecycle.LiftFailed,
+                isDrifting = lifecycle is ShipLifecycle.Withdrawing,
             )
         }
     }
@@ -326,7 +332,7 @@ class Ship(
                 updateAccelerationEstimate(deltaTimeInMilliseconds)
             }
 
-            is ShipLifecycle.LiftFailed -> {
+            is ShipLifecycle.Withdrawing -> {
                 // Drift path: no AI, no navigation, no thrust, no turret updates. Drag
                 // keeps running so the ship decelerates naturally. Countdown inside
                 // updateLifecycle.
@@ -348,43 +354,86 @@ class Ship(
                 teams = spec.combatStats.damageControlTeams,
                 repairPerTeam = spec.combatStats.repairRatePerSecond * deltaTimeInMilliseconds * 0.001f,
             )
+            // Volatile cook-off fuses (U9, R8) run AFTER DC (a destroyed volatile module is DC-proof,
+            // so DC never un-primes a fuse) and BEFORE loss evaluation, so a cascade that destroys a
+            // critical this frame is seen by updateLifecycle the same frame (cascade → kill).
+            serviceVolatileFuses(deltaTimeInMilliseconds)
         }
 
         updateLifecycle(deltaTimeInMilliseconds)
     }
 
-    override fun isValidTarget(): Boolean = lifecycle is ShipLifecycle.Active
+    // A Withdrawing ship is combat-ineffective but still a valid *target* — it can be finished off
+    // for a permanent kill (R9). Destroyed is never targetable. Consumed by Bullet, BasicAI, Turret,
+    // and the squadron contact/focus scans, so all of them treat withdrawal consistently.
+    override fun isValidTarget(): Boolean =
+        lifecycle is ShipLifecycle.Active || lifecycle is ShipLifecycle.Withdrawing
 
     /**
-     * Resolve the next lifecycle state, fire transition hooks, and tick the drift
-     * countdown. Called once per frame at the end of [update].
+     * The capability verdict for the ship's current systems (Phase 3 / U9, R9) — the two-texture loss
+     * model, independent of the current lifecycle state so both entry and recovery read it:
      *
-     * Transition order (reactor-priority):
-     * 1. `Active` + reactor destroyed → `Destroyed(HULL)` directly (skips LiftFailed).
-     * 2. `Active` + keel destroyed    → `LiftFailed` (drift window begins).
-     * 3. `LiftFailed`                 → tick [driftRemainingMs]; when ≤ 0 → `Destroyed(LIFT_FAILURE)`.
+     * - **`Destroyed(HULL)`** — a hard-critical system (reactor / main-engine / keel) is destroyed.
+     *   The permanent, unrecoverable kill; a volatile cascade that destroys one lands here too. This
+     *   *replaces* the old per-type reactor/keel instakills with a uniform rule.
+     * - **`Withdrawing`** — the ship can't fight but isn't dead: its bridge is offline (uncommandable),
+     *   or its *disabled* (recoverable) hard-criticals outnumber its damage-control teams (can't
+     *   sustain). A destroyed bridge is DC-proof, so that ship never recovers and exits on the timer;
+     *   a merely-disabled cause can be clawed back to `Active`.
+     * - **`Active`** — fully combat-capable (or hurt within tolerance).
      *
-     * A same-frame reactor+keel double-kill lands on `Destroyed(HULL)` — no drift.
-     * The `LiftFailed` state is a singleton, so within the drift window the `next`
-     * value equals `lifecycle` and the transition hook is skipped — the hook only
-     * fires once on entry and once on the Destroyed transition.
+     * Bridge is deliberately *not* a hard-critical: losing it withdraws a ship rather than blowing it
+     * up (design decision, U9). Hard-critical destruction takes precedence over withdrawal.
+     */
+    private fun capabilityVerdict(): ShipLifecycle = when {
+        shipSystems.destroyedHardCriticalCount() >= PERMANENT_KILL_DESTROYED_CRITICALS ->
+            ShipLifecycle.Destroyed(DestructionCause.HULL)
+
+        shipSystems.isBridgeOffline() ||
+            shipSystems.disabledHardCriticalCount() > spec.combatStats.damageControlTeams ->
+            ShipLifecycle.Withdrawing
+
+        else -> ShipLifecycle.Active
+    }
+
+    /**
+     * Resolve the next lifecycle state, fire transition hooks, and tick the drift countdown. Called
+     * once per frame at the end of [update], after damage control and volatile-fuse servicing so the
+     * verdict reflects same-tick claw-backs and cascades.
+     *
+     * Two-texture loss (U9, R9), driven by [capabilityVerdict]:
+     * - `Active` → `Destroyed(HULL)` (hard-critical destroyed) or `Withdrawing` (uncommandable /
+     *   can't sustain; seeds the drift window). A pristine verdict leaves it `Active` (no-op).
+     * - `Withdrawing` → `Destroyed(HULL)` (finished off / cascade) | `Active` (damage control clawed
+     *   it back — recovery) | tick [driftRemainingMs], and `Destroyed(WITHDRAWN)` when it reaches 0.
+     *
+     * `Active`/`Withdrawing` are singletons, so a no-change frame has `next == lifecycle` and the
+     * transition hook is skipped — the hook fires only on genuine transitions (into Withdrawing, back
+     * to Active on recovery, and on Destroyed).
      */
     fun updateLifecycle(deltaTimeInMilliseconds: Int) {
         val next: ShipLifecycle? = when (lifecycle) {
-            is ShipLifecycle.Active -> when {
-                shipSystems.isReactorDestroyed() -> ShipLifecycle.Destroyed(DestructionCause.HULL)
-                shipSystems.isKeelDestroyed() -> {
-                    driftRemainingMs = DRIFT_WINDOW_MS
-                    ShipLifecycle.LiftFailed
+            is ShipLifecycle.Active -> when (val verdict = capabilityVerdict()) {
+                is ShipLifecycle.Destroyed -> verdict
+                ShipLifecycle.Withdrawing -> {
+                    driftRemainingMs = DRIFT_WINDOW_MS // seed the drift window on entry.
+                    ShipLifecycle.Withdrawing
                 }
-
+                // Fully capable → no change.
                 else -> null
             }
 
-            is ShipLifecycle.LiftFailed -> {
-                driftRemainingMs -= deltaTimeInMilliseconds
-                if (driftRemainingMs <= 0) ShipLifecycle.Destroyed(DestructionCause.LIFT_FAILURE)
-                else ShipLifecycle.LiftFailed
+            is ShipLifecycle.Withdrawing -> when (capabilityVerdict()) {
+                // A hard-critical went down while withdrawing — finished off / cascade tipped it over.
+                is ShipLifecycle.Destroyed -> ShipLifecycle.Destroyed(DestructionCause.HULL)
+                // Damage control clawed the offending systems back within capacity — recover.
+                ShipLifecycle.Active -> ShipLifecycle.Active
+                // Still combat-ineffective: run the drift timer to withdrawal.
+                else -> {
+                    driftRemainingMs -= deltaTimeInMilliseconds
+                    if (driftRemainingMs <= 0) ShipLifecycle.Destroyed(DestructionCause.WITHDRAWN)
+                    else ShipLifecycle.Withdrawing
+                }
             }
 
             is ShipLifecycle.Destroyed -> null
@@ -395,13 +444,19 @@ class Ship(
         val previous = lifecycle
         lifecycle = next
 
-        // Entering a non-Active state disables turret firing synchronously. This
-        // sidesteps the Kubriko ActorManager child-update-ordering race — a turret
-        // update scheduled for the same frame as the parent's transition won't see
-        // the stale `Active` state.
+        // Turret firing follows the Active pivot synchronously (sidesteps the Kubriko child-update
+        // ordering race): disabled the instant the ship leaves Active, re-enabled the instant damage
+        // control brings it back (recovery). A turret re-enabled with a null target simply idles until
+        // the ship's AI/command re-assigns one next frame.
         if (previous is ShipLifecycle.Active && next !is ShipLifecycle.Active) {
             for (turret in turrets) turret.setFiringEnabled(false)
+        } else if (previous !is ShipLifecycle.Active && next is ShipLifecycle.Active) {
+            for (turret in turrets) turret.setFiringEnabled(true)
         }
+
+        // A ship that dies with a primed-but-not-yet-cooked-off volatile module still shows the
+        // explosion at the kill frame (U9, R8) — its own update() will stop once it self-removes below.
+        if (next is ShipLifecycle.Destroyed) emitVolatileBoomOnDeath()
 
         try {
             onLifecycleTransition?.invoke(this, next)
@@ -418,6 +473,140 @@ class Ship(
             // guard the side-effect.
             if (::actorManager.isInitialized) actorManager.remove(this)
         }
+    }
+
+    /**
+     * Fuses in flight for volatile modules that have been destroyed but not yet cooked off (U9, R8):
+     * module id → remaining fuse in ms. A short presentation delay so the explosion reads as a
+     * consequence of the destruction, not simultaneous with it. Empty on the common path (no volatile
+     * module destroyed), so servicing is a cheap early-out.
+     */
+    private val volatileFuses = mutableMapOf<String, Int>()
+
+    /**
+     * Volatile cook-off servicing (U9, R8) — run each frame from [update] between damage control and
+     * loss evaluation. Lights a fuse for every newly-destroyed volatile module, ticks the lit fuses,
+     * and detonates the ones that reach zero. A detonation ([detonateVolatile]) fires an intra-ship
+     * [AreaBurst] which may destroy neighbouring volatile modules — those are picked up on the next
+     * frame's scan, so a cascade unfolds burst-by-burst. The per-module `hasFiredVolatileBurst` latch
+     * guarantees each module cooks off exactly once across frames and bursts.
+     *
+     * `internal` so tests can drive the fuse in isolation (mirroring [update]'s DC → fuses → loss
+     * ordering) without the physics/navigation machinery.
+     */
+    internal fun serviceVolatileFuses(deltaTimeInMilliseconds: Int) {
+        for (system in shipSystems.allSystems) {
+            if (system.volatile != null && system.isDestroyed &&
+                !system.hasFiredVolatileBurst && system.id !in volatileFuses
+            ) {
+                volatileFuses[system.id] = VOLATILE_FUSE_MS
+            }
+        }
+        if (volatileFuses.isEmpty()) return
+        // Iterate a key snapshot so detonation-time removals don't mutate under the loop.
+        for (id in volatileFuses.keys.toList()) {
+            val remaining = (volatileFuses[id] ?: continue) - deltaTimeInMilliseconds
+            if (remaining <= 0) {
+                volatileFuses.remove(id)
+                detonateVolatile(id)
+            } else {
+                volatileFuses[id] = remaining
+            }
+        }
+    }
+
+    /**
+     * Detonate one volatile module's cook-off (U9, R8): place an [AreaBurst] at the module's bounds
+     * centroid in the canonical frame, latch it fired, emit the explosion VFX + any module-loss
+     * narration the blast caused. The blast uses a near-zero armour-piercing so the density term never
+     * shields an interior module (`density ≥ armourPiercing ⇒ full payload`) — it is already inside
+     * the hull. No-op if the module is gone or carries no bounds.
+     */
+    private fun detonateVolatile(moduleId: String) {
+        val system = shipSystems.systemById(moduleId) ?: return
+        val v = system.volatile ?: return
+        system.markVolatileFired()
+        val centroid = boundsCentroid(system.spec.bounds) ?: return
+        val before = shipSystems.stateSnapshot()
+        AreaBurst.apply(
+            AreaBurst.Spec(
+                centerX = centroid.first,
+                centerY = centroid.second,
+                radius = v.radius,
+                payload = v.strength,
+                armourPiercing = VOLATILE_BURST_ARMOUR_PIERCING,
+                weakenAmount = 0f,
+            ),
+            shipSystems,
+            armourSegments,
+        )
+        val world = canonicalLocalToWorld(centroid.first, centroid.second)
+        BattleEvents.emit(
+            ImpactEvent.VolatileDetonation(
+                position = world,
+                teamId = teamId,
+                radius = v.radius,
+                shipName = displayName,
+            ),
+        )
+        systemStateChangeEvents(
+            before = before,
+            after = shipSystems.stateSnapshot(),
+            position = world,
+            teamId = teamId,
+            shipName = displayName,
+        ).forEach(BattleEvents::emit)
+    }
+
+    /**
+     * On the ship's own destruction, fire the explosion VFX for any volatile module that is destroyed
+     * but hasn't cooked off yet (U9, R8) — so a reactor/magazine kill still *looks* like it blew up
+     * even though the ship (and its `update`) is about to leave the scene. Visual only: the intra-ship
+     * burst damage is moot on a ship that is being removed.
+     */
+    private fun emitVolatileBoomOnDeath() {
+        for (system in shipSystems.allSystems) {
+            val v = system.volatile ?: continue
+            if (!system.isDestroyed || system.hasFiredVolatileBurst) continue
+            system.markVolatileFired()
+            volatileFuses.remove(system.id)
+            val centroid = boundsCentroid(system.spec.bounds) ?: continue
+            BattleEvents.emit(
+                ImpactEvent.VolatileDetonation(
+                    position = canonicalLocalToWorld(centroid.first, centroid.second),
+                    teamId = teamId,
+                    radius = v.radius,
+                    shipName = displayName,
+                ),
+            )
+        }
+    }
+
+    /** Centroid (mean vertex) of a canonical-frame polygon, or `null` for an empty polygon. */
+    private fun boundsCentroid(bounds: List<SceneOffset>): Pair<Float, Float>? {
+        if (bounds.isEmpty()) return null
+        var sx = 0f
+        var sy = 0f
+        for (p in bounds) {
+            sx += p.x.raw
+            sy += p.y.raw
+        }
+        return (sx / bounds.size) to (sy / bounds.size)
+    }
+
+    /**
+     * Inverse of [worldToCanonicalLocal]: map a canonical ship-local point back into world space —
+     * rotate by the ship's heading, then translate by its centre. Used to anchor the volatile-burst
+     * VFX marker (which lives in world space) at the module's location.
+     */
+    private fun canonicalLocalToWorld(localX: Float, localY: Float): SceneOffset {
+        val c = body.rotation.cos
+        val s = body.rotation.sin
+        // Rotate by +θ then translate: worldX = x·c − y·s + posX, worldY = x·s + y·c + posY.
+        return SceneOffset(
+            (localX * c - localY * s + body.position.x.raw).sceneUnit,
+            (localX * s + localY * c + body.position.y.raw).sceneUnit,
+        )
     }
 
     /**
@@ -521,10 +710,34 @@ class Ship(
         const val TEAM_ENEMY = "enemy"
 
         /**
-         * Drift window after Keel destruction before the ship is removed from the scene.
-         * Tuneable in playtest — starting value per Slice B plan's Deferred to Implementation.
+         * Drift window a `Withdrawing` ship stays on the plot before it is removed (leaves combat).
+         * Recovery back to `Active` (damage control claws it back) can happen any time inside this
+         * window. Tuneable in playtest — starting value; U11 tunes.
          */
         const val DRIFT_WINDOW_MS = 3000
+
+        /**
+         * How many destroyed hard-critical systems (reactor / main-engine / keel) constitute a
+         * permanent kill (U9, R9). `1` per design: destroying *any* one hard-critical is catastrophic
+         * and unrecoverable. A named constant (not an inline `>= 1`) so U11 can retune the lethality of
+         * a single deep hit without hunting through the loss logic.
+         */
+        const val PERMANENT_KILL_DESTROYED_CRITICALS = 1
+
+        /**
+         * Presentation fuse (ms) between a volatile module being destroyed and its cook-off explosion
+         * (U9, R8). Short — long enough to read the destruction as the *cause* of the blast, not
+         * simultaneous with it. ~1/3 s starting value; tuneable in playtest.
+         */
+        const val VOLATILE_FUSE_MS = 333
+
+        /**
+         * Armour-piercing value used for a volatile cook-off's internal blast (U9, R8). Near-zero so
+         * the area-burst density term never shields an interior module (`density ≥ armourPiercing ⇒
+         * full payload`) — the blast originates *inside* the hull, past the armour. Positive (the burst
+         * ignores a non-positive AP).
+         */
+        const val VOLATILE_BURST_ARMOUR_PIERCING = 0.0001f
 
         /**
          * Smoothing factor applied to single-frame acceleration samples to feed

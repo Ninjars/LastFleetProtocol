@@ -25,6 +25,7 @@ private object PhosphorGreenTheme : BattleTheme {
     override val eventDeflect: Color = Color(0xFFAAFF44)
     override val eventPenetrate: Color = Color(0xFFEFFFE0)
     override val eventShipLoss: Color = Color(0xFF44FF00)
+    override val eventVolatile: Color = Color(0xFFEAFF7A)
     override val statusDamaged: Color = Color(0xFF88FF22)
     override val statusDisabled: Color = Color(0xFF338833)
     override val moduleStatusDamaged: Color = Color(0xFFCCFF66)
@@ -70,6 +71,7 @@ class DefaultBattleThemeTest {
         "eventDeflect" to { it.eventDeflect },
         "eventPenetrate" to { it.eventPenetrate },
         "eventShipLoss" to { it.eventShipLoss },
+        "eventVolatile" to { it.eventVolatile },
         "statusDamaged" to { it.statusDamaged },
         "statusDisabled" to { it.statusDisabled },
         "moduleStatusDamaged" to { it.moduleStatusDamaged },

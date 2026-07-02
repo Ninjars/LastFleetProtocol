@@ -47,8 +47,8 @@ class SquadronStateTests {
     }
 
     @Test
-    fun liftFailedMemberExcludedFromAnchorButCountsForSurvival() {
-        val dying = FakeSquadronMember("s2", x = 1000f, y = 1000f).apply { liftFail() }
+    fun withdrawingMemberExcludedFromAnchorButCountsForSurvival() {
+        val dying = FakeSquadronMember("s2", x = 1000f, y = 1000f).apply { withdraw() }
         val sq = squadron(FakeSquadronMember("s1", x = 0f, y = 0f), dying)
         val anchor = sq.anchor()!!
         assertEquals(0f, anchor.x.raw, 0.001f)
@@ -69,12 +69,12 @@ class SquadronStateTests {
     }
 
     @Test
-    fun eliminatedWhenNoActiveOrLiftFailedRemain() {
+    fun eliminatedWhenNoActiveOrWithdrawingRemain() {
         val a = FakeSquadronMember("s1")
         val b = FakeSquadronMember("s2")
         val sq = squadron(a, b)
         a.destroy()
-        b.liftFail()
+        b.withdraw()
         assertFalse(sq.isEliminated())
         b.destroy()
         assertTrue(sq.isEliminated())

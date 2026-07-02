@@ -507,7 +507,7 @@ separately-compiling commits.
 
 **Verification:** DC visibly saves ships and lets cripples fight on without immortality; destroyed systems stay destroyed; concentration beats DC, dispersion doesn't.
 
-- [ ] **Unit 9: Two-texture loss + `Withdrawing` lifecycle (R9, R8 cascade)**
+- [x] **Unit 9: Two-texture loss + `Withdrawing` lifecycle (R9, R8 cascade)**
 
 **Goal:** Capability-driven loss — offline criticals beyond DC capacity → a recoverable `Withdrawing` state; destroyed criticals / volatile cascades → permanent kill.
 
@@ -542,6 +542,20 @@ separately-compiling commits.
 - Integration: a side with only `Withdrawing`/destroyed ships counts as defeated; a single `Withdrawing` ship does **not** trigger instant victory while it's still on the plot.
 
 **Verification:** both loss textures occur and read distinctly; withdrawal is recoverable and finishable; victory/targeting behave correctly with the new state.
+
+**Implementation notes (landed 2026-07-02).** `LiftFailed` was folded into `Withdrawing`
+(`DestructionCause.LIFT_FAILURE` → `WITHDRAWN`). Two decisions taken during execution (both tunable
+in U11): **(1)** the hard-critical (permanent-kill) set is **REACTOR / MAIN_ENGINE / KEEL** only —
+destroying any one is `Destroyed(HULL)` (`Ship.PERMANENT_KILL_DESTROYED_CRITICALS = 1`). The
+**BRIDGE is *not* hard-critical**: a bridge going offline (disabled *or* destroyed) forces
+`Withdrawing` (uncommandable); a destroyed bridge is DC-proof so that ship is stuck withdrawing and
+exits on the timer unless finished off, while a disabled bridge is recoverable. Withdrawal also
+trips when disabled hard-criticals exceed `damageControlTeams`. **(2)** Volatile cook-off has a short
+**presentation fuse** (`Ship.VOLATILE_FUSE_MS = 333`) before detonation and emits a distinct
+`ImpactEvent.VolatileDetonation` explosion VFX (radar marker + `theme.eventVolatile` + sound event);
+fuses are serviced per-frame in `Ship.update` (between DC and loss eval), a per-module
+`hasFiredVolatileBurst` latch prevents double-fire, and a ship hard-killed with an un-cooked-off
+volatile module still booms at the kill frame.
 
 - [x] **Unit 10: Light-ship evasion stat (R15)**
 

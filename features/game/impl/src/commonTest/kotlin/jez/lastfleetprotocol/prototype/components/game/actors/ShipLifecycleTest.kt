@@ -13,18 +13,15 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * Slice B Unit 3 — verifies the [ShipLifecycle] state machine, the single
- * `onLifecycleTransition` hook (subscribers branch on the new state to separate
- * observer concerns from terminal cleanup), and the drift window. These tests
- * drive [Ship.updateLifecycle] directly; side effects that require a Kubriko
- * harness (actor removal, draw scope) are not exercised here.
+ * Phase 3 / U9 — verifies the two-texture [ShipLifecycle] state machine: hard-critical destruction
+ * (reactor / main-engine / keel) is a permanent `Destroyed(HULL)` kill; a bridge going offline or
+ * disabled hard-criticals beyond damage-control capacity trip a recoverable `Withdrawing`; damage
+ * control can claw a ship back to `Active`; and the drift timer removes an unrecovered cripple as
+ * `Destroyed(WITHDRAWN)`. These drive [Ship.updateLifecycle] directly; side effects that require a
+ * Kubriko harness (actor removal, draw scope) are not exercised here.
  */
 class ShipLifecycleTest {
 
-    /**
-     * Extracts `cause` only when the new state is `Destroyed` — the single-hook
-     * subscription pattern that replaces the old separate `onDestroyedCallback`.
-     */
     private fun capturingHooks(): Pair<MutableList<ShipLifecycle>, MutableList<DestructionCause>> {
         val transitions = mutableListOf<ShipLifecycle>()
         val destructions = mutableListOf<DestructionCause>()
@@ -53,7 +50,7 @@ class ShipLifecycleTest {
         )
     )
 
-    private fun makeSpec() = ShipSpec(
+    private fun makeSpec(damageControlTeams: Int = 1) = ShipSpec(
         totalMass = 100f,
         movementConfig = MovementConfig(
             forwardThrust = 0f,
@@ -61,16 +58,33 @@ class ShipLifecycleTest {
             reverseThrust = 0f,
             angularThrust = 0f,
         ),
-        combatStats = CombatStats(evasionModifier = 1f),
+        combatStats = CombatStats(evasionModifier = 1f, damageControlTeams = damageControlTeams),
         hulls = emptyList(),
     )
 
-    private fun makeShip(systems: ShipSystems = makeSystems()) = Ship(
-        spec = makeSpec(),
+    private fun makeShip(
+        systems: ShipSystems = makeSystems(),
+        damageControlTeams: Int = 1,
+    ) = Ship(
+        spec = makeSpec(damageControlTeams),
         initialPosition = SceneOffset.Zero,
         teamId = Ship.TEAM_ENEMY,
         shipSystems = systems,
     )
+
+    /** Destroy a system instance outright (HP → 0). */
+    private fun ShipSystems.destroy(type: InternalSystemType) {
+        systemsOfType(type).first().takeDamage(1_000_000f)
+    }
+
+    /** Damage a system exactly to disabled-but-not-destroyed (HP at the disable threshold floor). */
+    private fun ShipSystems.disable(type: InternalSystemType) {
+        val sys = systemsOfType(type).first()
+        // Disabled when currentHp <= maxHp - disableThreshold (= maxHp/3). Leave a sliver above zero.
+        val target = sys.spec.maxHp - sys.spec.disableThreshold
+        sys.takeDamage(sys.currentHp - (target - 1f))
+        check(sys.isDisabled && !sys.isDestroyed) { "expected $type disabled, not destroyed" }
+    }
 
     // --- Initial state ---
 
@@ -88,7 +102,7 @@ class ShipLifecycleTest {
         assertIs<ShipLifecycle.Active>(ship.lifecycle)
     }
 
-    // --- Reactor destruction → Destroyed(HULL) ---
+    // --- Hard-critical destruction → permanent Destroyed(HULL) ---
 
     @Test
     fun reactorDestroyed_transitionsToDestroyedHull() {
@@ -97,52 +111,61 @@ class ShipLifecycleTest {
         val (transitions, destructions) = capturingHooks()
         wireShip(ship, transitions, destructions)
 
-        // Drive reactor HP to zero.
-        systems.applyDamage(InternalSystemType.REACTOR, damage = 10_000f, armourPiercing = 20f)
-        assertTrue(systems.isReactorDestroyed())
-
+        systems.destroy(InternalSystemType.REACTOR)
         ship.updateLifecycle(16)
 
-        assertIs<ShipLifecycle.Destroyed>(ship.lifecycle).also {
-            assertEquals(DestructionCause.HULL, it.cause)
-        }
+        assertEquals(DestructionCause.HULL, assertIs<ShipLifecycle.Destroyed>(ship.lifecycle).cause)
         assertEquals(1, transitions.size)
-        assertIs<ShipLifecycle.Destroyed>(transitions.first())
         assertEquals(listOf(DestructionCause.HULL), destructions)
         assertFalse(ship.isValidTarget())
     }
 
-    // --- Keel destruction → LiftFailed → drift → Destroyed(LIFT_FAILURE) ---
+    @Test
+    fun mainEngineDestroyed_transitionsToDestroyedHull() {
+        val systems = makeSystems()
+        val ship = makeShip(systems)
+        systems.destroy(InternalSystemType.MAIN_ENGINE)
+        ship.updateLifecycle(16)
+        assertEquals(DestructionCause.HULL, assertIs<ShipLifecycle.Destroyed>(ship.lifecycle).cause)
+    }
 
     @Test
-    fun keelDestroyed_transitionsToLiftFailed_notYetDestroyed() {
+    fun keelDestroyed_transitionsToDestroyedHull_notWithdrawing() {
+        // U9 change: keel is now a hard-critical → destroying it is a permanent kill, not the old
+        // drift-into-LiftFailed path.
+        val systems = makeSystems()
+        val ship = makeShip(systems)
+        systems.destroy(InternalSystemType.KEEL)
+        ship.updateLifecycle(16)
+        assertEquals(DestructionCause.HULL, assertIs<ShipLifecycle.Destroyed>(ship.lifecycle).cause)
+    }
+
+    // --- Bridge offline → Withdrawing (targetable, uncommandable) ---
+
+    @Test
+    fun bridgeDestroyed_transitionsToWithdrawing_stillValidTarget() {
         val systems = makeSystems()
         val ship = makeShip(systems)
         val (transitions, destructions) = capturingHooks()
         wireShip(ship, transitions, destructions)
 
-        systems.applyDamage(InternalSystemType.KEEL, damage = 10_000f, armourPiercing = 20f)
-        assertTrue(systems.isKeelDestroyed())
-
+        systems.destroy(InternalSystemType.BRIDGE)
         ship.updateLifecycle(16)
 
-        assertIs<ShipLifecycle.LiftFailed>(ship.lifecycle)
+        assertIs<ShipLifecycle.Withdrawing>(ship.lifecycle)
         assertEquals(Ship.DRIFT_WINDOW_MS, ship.driftRemainingMs)
         assertEquals(1, transitions.size)
-        assertIs<ShipLifecycle.LiftFailed>(transitions.first())
-        assertTrue(
-            destructions.isEmpty(),
-            "terminal cleanup must not fire at LiftFailed entry",
-        )
-        assertFalse(ship.isValidTarget(), "LiftFailed ship is not a valid target")
+        assertIs<ShipLifecycle.Withdrawing>(transitions.first())
+        assertTrue(destructions.isEmpty(), "no terminal cleanup at Withdrawing entry")
+        assertTrue(ship.isValidTarget(), "a Withdrawing ship can still be finished off")
     }
 
     @Test
-    fun liftFailed_countdownDecrementsPerFrame() {
+    fun withdrawing_countdownDecrementsPerFrame() {
         val systems = makeSystems()
         val ship = makeShip(systems)
-        systems.applyDamage(InternalSystemType.KEEL, damage = 10_000f, armourPiercing = 20f)
-        ship.updateLifecycle(16) // Active → LiftFailed, drift countdown seeded.
+        systems.destroy(InternalSystemType.BRIDGE)
+        ship.updateLifecycle(16) // Active → Withdrawing, drift seeded.
         assertEquals(Ship.DRIFT_WINDOW_MS, ship.driftRemainingMs)
 
         ship.updateLifecycle(1000)
@@ -153,80 +176,119 @@ class ShipLifecycleTest {
     }
 
     @Test
-    fun liftFailed_hookFiresOnceAcrossManyFrames() {
-        // Regression: previously LiftFailed was a data class carrying remainingMs,
-        // so `next == lifecycle` never held during the countdown and the transition
-        // hook fired every frame. With LiftFailed as a data object, only the entry
-        // transition and the terminal Destroyed transition should invoke the hook.
-        val systems = makeSystems()
-        val ship = makeShip(systems)
-        val (transitions, _) = capturingHooks()
-        val destructions = mutableListOf<DestructionCause>()
-        wireShip(ship, transitions, destructions)
-
-        systems.applyDamage(InternalSystemType.KEEL, damage = 10_000f, armourPiercing = 20f)
-        ship.updateLifecycle(16) // → LiftFailed (1 transition)
-
-        // Tick 100 frames inside the drift window. None should fire the hook.
-        repeat(100) { ship.updateLifecycle(16) }
-
-        assertEquals(
-            1,
-            transitions.size,
-            "hook must not fire during the drift window — only on entry and exit",
-        )
-        assertIs<ShipLifecycle.LiftFailed>(ship.lifecycle)
-    }
-
-    @Test
-    fun liftFailed_countdownReachesZero_transitionsToDestroyedLiftFailure() {
+    fun withdrawing_hookFiresOnceAcrossManyFrames() {
+        // Withdrawing is a data object, so `next == lifecycle` holds during the countdown and the hook
+        // fires only on entry (a destroyed bridge is DC-proof, so this cripple never recovers).
         val systems = makeSystems()
         val ship = makeShip(systems)
         val (transitions, destructions) = capturingHooks()
         wireShip(ship, transitions, destructions)
 
-        systems.applyDamage(InternalSystemType.KEEL, damage = 10_000f, armourPiercing = 20f)
-        ship.updateLifecycle(16) // Active → LiftFailed
+        systems.destroy(InternalSystemType.BRIDGE)
+        ship.updateLifecycle(16) // → Withdrawing (1 transition)
+        repeat(100) { ship.updateLifecycle(16) } // still inside the drift window
 
-        // Fast-forward past the drift window
-        ship.updateLifecycle(Ship.DRIFT_WINDOW_MS + 100)
+        assertEquals(1, transitions.size, "hook fires only on entry, not per drift frame")
+        assertIs<ShipLifecycle.Withdrawing>(ship.lifecycle)
+    }
 
-        val destroyed = assertIs<ShipLifecycle.Destroyed>(ship.lifecycle)
-        assertEquals(DestructionCause.LIFT_FAILURE, destroyed.cause)
-        // onLifecycleTransition fired twice: once for LiftFailed, once for Destroyed.
+    @Test
+    fun withdrawing_countdownReachesZero_transitionsToDestroyedWithdrawn() {
+        val systems = makeSystems()
+        val ship = makeShip(systems)
+        val (transitions, destructions) = capturingHooks()
+        wireShip(ship, transitions, destructions)
+
+        systems.destroy(InternalSystemType.BRIDGE)
+        ship.updateLifecycle(16) // Active → Withdrawing
+        ship.updateLifecycle(Ship.DRIFT_WINDOW_MS + 100) // past the window
+
+        assertEquals(DestructionCause.WITHDRAWN, assertIs<ShipLifecycle.Destroyed>(ship.lifecycle).cause)
         assertEquals(2, transitions.size)
-        assertIs<ShipLifecycle.LiftFailed>(transitions[0])
+        assertIs<ShipLifecycle.Withdrawing>(transitions[0])
         assertIs<ShipLifecycle.Destroyed>(transitions[1])
-        // Terminal-cleanup branch (cause capture) ran exactly once, at the Destroyed transition.
-        assertEquals(listOf(DestructionCause.LIFT_FAILURE), destructions)
+        assertEquals(listOf(DestructionCause.WITHDRAWN), destructions)
     }
 
-    // --- Reactor-priority: reactor kill wins over same-frame keel kill ---
+    @Test
+    fun disabledHardCriticalsBeyondCapacity_transitionToWithdrawing() {
+        // Two disabled hard-criticals with a single DC team (capacity 1) can't be sustained → withdraw.
+        val systems = makeSystems()
+        val ship = makeShip(systems, damageControlTeams = 1)
+        systems.disable(InternalSystemType.MAIN_ENGINE)
+        systems.disable(InternalSystemType.KEEL)
+        ship.updateLifecycle(16)
+        assertIs<ShipLifecycle.Withdrawing>(ship.lifecycle)
+    }
 
     @Test
-    fun sameFrameReactorAndKeelDestruction_resolvesAsDestroyedHull() {
-        // A single massive hit zeros both KEEL and REACTOR. updateLifecycle runs
-        // after damage is applied; reactor check wins → Destroyed(HULL) directly,
-        // no transient LiftFailed observed externally.
+    fun oneDisabledHardCritical_withinCapacity_staysActive() {
+        // A single disabled hard-critical is within a 1-team DC hold capacity → the ship fights on.
+        val systems = makeSystems()
+        val ship = makeShip(systems, damageControlTeams = 1)
+        systems.disable(InternalSystemType.MAIN_ENGINE)
+        ship.updateLifecycle(16)
+        assertIs<ShipLifecycle.Active>(ship.lifecycle)
+    }
+
+    // --- Recovery: damage control claws a disabled bridge back → Active ---
+
+    @Test
+    fun withdrawing_recoversToActive_whenDisabledSystemsRepaired() {
         val systems = makeSystems()
         val ship = makeShip(systems)
         val (transitions, destructions) = capturingHooks()
         wireShip(ship, transitions, destructions)
 
-        systems.applyDamage(InternalSystemType.REACTOR, damage = 10_000f, armourPiercing = 20f)
-        systems.applyDamage(InternalSystemType.KEEL, damage = 10_000f, armourPiercing = 20f)
+        systems.disable(InternalSystemType.BRIDGE) // recoverable — disabled, not destroyed
+        ship.updateLifecycle(16)
+        assertIs<ShipLifecycle.Withdrawing>(ship.lifecycle)
 
+        // Claw the bridge back above the disable threshold, then re-evaluate.
+        systems.systemsOfType(InternalSystemType.BRIDGE).first().repair(1_000f)
         ship.updateLifecycle(16)
 
-        val destroyed = assertIs<ShipLifecycle.Destroyed>(ship.lifecycle)
-        assertEquals(DestructionCause.HULL, destroyed.cause)
-        // Only one transition observed externally — no transient LiftFailed.
-        assertEquals(1, transitions.size)
-        assertIs<ShipLifecycle.Destroyed>(transitions.first())
+        assertIs<ShipLifecycle.Active>(ship.lifecycle)
+        assertEquals(2, transitions.size, "one transition into Withdrawing, one back to Active")
+        assertIs<ShipLifecycle.Withdrawing>(transitions[0])
+        assertIs<ShipLifecycle.Active>(transitions[1])
+        assertTrue(destructions.isEmpty(), "recovery is not a destruction")
+    }
+
+    // --- Finishing a withdrawing ship: a destroyed hard-critical kills it ---
+
+    @Test
+    fun withdrawing_finishedOff_transitionsToDestroyedHull() {
+        val systems = makeSystems()
+        val ship = makeShip(systems)
+        systems.destroy(InternalSystemType.BRIDGE)
+        ship.updateLifecycle(16) // → Withdrawing
+        assertIs<ShipLifecycle.Withdrawing>(ship.lifecycle)
+
+        systems.destroy(InternalSystemType.REACTOR) // finishing blow
+        ship.updateLifecycle(16)
+        assertEquals(DestructionCause.HULL, assertIs<ShipLifecycle.Destroyed>(ship.lifecycle).cause)
+    }
+
+    // --- Hard-critical precedence over withdrawal on the same frame ---
+
+    @Test
+    fun sameFrameBridgeOfflineAndReactorDestroyed_resolvesAsDestroyedHull() {
+        val systems = makeSystems()
+        val ship = makeShip(systems)
+        val (transitions, destructions) = capturingHooks()
+        wireShip(ship, transitions, destructions)
+
+        systems.destroy(InternalSystemType.BRIDGE)
+        systems.destroy(InternalSystemType.REACTOR)
+        ship.updateLifecycle(16)
+
+        assertEquals(DestructionCause.HULL, assertIs<ShipLifecycle.Destroyed>(ship.lifecycle).cause)
+        assertEquals(1, transitions.size, "no transient Withdrawing — kill wins directly")
         assertEquals(listOf(DestructionCause.HULL), destructions)
     }
 
-    // --- Hook idempotence ---
+    // --- Hook idempotence / null-safety ---
 
     @Test
     fun alreadyDestroyedShip_updateLifecycleIsNoOp() {
@@ -235,10 +297,8 @@ class ShipLifecycleTest {
         val (transitions, destructions) = capturingHooks()
         wireShip(ship, transitions, destructions)
 
-        systems.applyDamage(InternalSystemType.REACTOR, damage = 10_000f, armourPiercing = 20f)
+        systems.destroy(InternalSystemType.REACTOR)
         ship.updateLifecycle(16) // → Destroyed(HULL)
-
-        // Further updates on a Destroyed ship should NOT re-fire hooks.
         ship.updateLifecycle(16)
         ship.updateLifecycle(16)
 
@@ -246,32 +306,23 @@ class ShipLifecycleTest {
         assertEquals(1, destructions.size)
     }
 
-    // --- Hook is never invoked when there is no transition ---
-
     @Test
     fun noTransition_hookNotInvoked() {
         val ship = makeShip()
         var transitionCount = 0
         ship.onLifecycleTransition = { _, _ -> transitionCount++ }
-
         repeat(10) { ship.updateLifecycle(16) }
-
         assertEquals(0, transitionCount)
     }
-
-    // --- Missing hook subscriber doesn't crash ---
 
     @Test
     fun nullHook_updateLifecycleSilentlySucceeds() {
         val systems = makeSystems()
         val ship = makeShip(systems)
-        // Hook intentionally not assigned.
-        systems.applyDamage(InternalSystemType.REACTOR, damage = 10_000f, armourPiercing = 20f)
+        systems.destroy(InternalSystemType.REACTOR)
         ship.updateLifecycle(16)
         assertIs<ShipLifecycle.Destroyed>(ship.lifecycle)
     }
-
-    // --- New state value passed to onLifecycleTransition matches ship.lifecycle ---
 
     @Test
     fun onLifecycleTransition_receivesNewState() {
@@ -279,47 +330,41 @@ class ShipLifecycleTest {
         val ship = makeShip(systems)
         var observed: ShipLifecycle? = null
         ship.onLifecycleTransition = { s, next ->
-            // The parameter matches the ship's live lifecycle.
             observed = next
             assertEquals(s.lifecycle, next)
         }
-        systems.applyDamage(InternalSystemType.KEEL, damage = 10_000f, armourPiercing = 20f)
+        systems.destroy(InternalSystemType.BRIDGE)
         ship.updateLifecycle(16)
-        assertIs<ShipLifecycle.LiftFailed>(observed)
+        assertIs<ShipLifecycle.Withdrawing>(observed)
     }
 
-    // --- Interaction with isValidTarget across states ---
+    // --- isValidTarget across states ---
 
     @Test
-    fun isValidTarget_returnsFalseDuringLiftFailed() {
+    fun isValidTarget_returnsTrueDuringWithdrawing() {
         val systems = makeSystems()
         val ship = makeShip(systems)
         assertTrue(ship.isValidTarget())
-        systems.applyDamage(InternalSystemType.KEEL, damage = 10_000f, armourPiercing = 20f)
+        systems.destroy(InternalSystemType.BRIDGE)
         ship.updateLifecycle(16)
-        assertFalse(ship.isValidTarget(), "LiftFailed ship is not a valid target")
+        assertTrue(ship.isValidTarget(), "a Withdrawing ship is still a valid target")
     }
 
     @Test
     fun isValidTarget_returnsFalseAfterDestroyed() {
         val systems = makeSystems()
         val ship = makeShip(systems)
-        systems.applyDamage(InternalSystemType.REACTOR, damage = 10_000f, armourPiercing = 20f)
+        systems.destroy(InternalSystemType.REACTOR)
         ship.updateLifecycle(16)
         assertFalse(ship.isValidTarget())
     }
-
-    // --- Smoke: Active transition returns null when reactor not destroyed, keel not destroyed ---
 
     @Test
     fun partialSystemDamage_doesNotTransition() {
         val systems = makeSystems()
         val ship = makeShip(systems)
-        systems.applyDamage(InternalSystemType.REACTOR, damage = 30f, armourPiercing = 20f)
-        systems.applyDamage(InternalSystemType.KEEL, damage = 30f, armourPiercing = 20f)
-        assertFalse(systems.isReactorDestroyed())
-        assertFalse(systems.isKeelDestroyed())
-
+        systems.systemsOfType(InternalSystemType.REACTOR).first().takeDamage(30f)
+        systems.systemsOfType(InternalSystemType.KEEL).first().takeDamage(30f)
         ship.updateLifecycle(16)
         assertIs<ShipLifecycle.Active>(ship.lifecycle)
     }
