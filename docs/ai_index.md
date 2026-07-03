@@ -38,6 +38,12 @@ Start here for AI-assisted development in this repository.
 - `docs/ship.md` for ship mechanics and behavior details (contains some v1-era material;
   see `docs/game_design.md` §7 for what is kept/parked).
 - `docs/weapons.md` for weapon systems and balancing context.
+- `docs/fleet_design.md` — the keel/hull/ship/weapon catalog: armour and weapon tier
+  progression, hull outlines, ship roster with budgets, TTK targets, and required resolver
+  changes. The reference for any balance retune or roster authoring.
+- `docs/factions.md` — setting bible (the Keelworks), ship-design generational narrative,
+  and faction archetypes. Guidance for future faction/content/narrative work; not current
+  implementation scope.
 
 ## Suggested Agent Read Order
 
@@ -55,3 +61,5 @@ Start here for AI-assisted development in this repository.
 - Game runtime/render/audio/loading change → `docs/ai_kubriko_constraints.md`
 - Game system design / coordinates / data-driven values → `docs/game_engine_principles.md`
 - Balance/mechanics behavior question → `docs/ship.md` and `docs/weapons.md`
+- Ship/weapon roster numbers, TTK targets, armour/weapon tiers → `docs/fleet_design.md`
+- Faction, setting, or narrative direction → `docs/factions.md`
