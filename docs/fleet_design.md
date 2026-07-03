@@ -106,7 +106,12 @@ armour is paper; the design target is: *a dedicated HE ship opens a same-tier fa
 
 Four turret classes (L/M/H/SH) × two ammo archetypes, plus one fixed mount. Fixed (spinal)
 mounts carry one bore class heavier than the hull's turret class at ~0.7× the mass — that is
-their entire reason to exist (the bomber's lance).
+their entire reason to exist (the bomber's lance; medium/heavy spinal variants in §7.5).
+"Fixed" is not literal: every spinal mount has a **micro-traverse arc of ±2°–2.5°** (4–5°
+total, authored via `WeaponMountDefinition.minArc/maxArc`) so a well-flown approach holds a
+firing solution without frame-perfect alignment. The hull is still the mount — ships with a
+spinal primary need the spinal-aim / attack-run AI behaviours (see
+`docs/plans/2026-07-03-001-feat-spinal-weapons-combat-ai-plan.md`).
 
 ### 4.1 Stat table (JSON-ready for `turret_guns.json`)
 
@@ -136,7 +141,8 @@ Ammo-archetype parameters:
 | `ap_heavy` | 10 | depthCoeff 0.03, overpenCutoff 12 | — |
 | `ap_superheavy` | 16 | depthCoeff 0.02, overpenCutoff 14 | — |
 
-Turret masses: L 8, M 25, H 90, SH 200; `lance_light` fixed mount 15.
+Turret masses: L 8, M 25, H 90, SH 200; `lance_light` fixed mount 15. Spinal mounts author
+`minArc/maxArc = ∓2.5°` about `defaultFacing` (the §4 micro-traverse).
 
 ### 4.2 The toHit ladder is the anti-light axis
 
@@ -363,6 +369,24 @@ Budget sheets: `spend = keel + modules + turrets + armour`; remainder is speed m
   the main battery — screens and interceptors are its escorts' problem, and an unescorted
   Sovereign vs a Shrike pack is a slow, losing siege in reverse.
 
+### 7.5 Spinal-mount variants (deferred — not in the validation eight)
+
+The fixed-mount rule (§4: one bore class heavier, ~0.7× mass, ±2°–2.5° micro-arc) scales up
+the keel classes. These are the designed extension points once the spinal-aim AI lands:
+
+- **Falchion — gun destroyer** (Sabre hull, medium keel). 1 × spinal `ap_heavy` (mass ~63)
+  + 1 × `pd_light`. Heavy-class alpha on a medium silhouette: it duels above its weight but
+  must *point at* its work — chase posture with spinal-aim, dead rear arc, and a long reload
+  it spends exposed. Spend ≈ 80+57+71+50 = 258 ≤ 320.
+- **Basilisk — siege monitor** (Courser hull, heavy keel). 1 × spinal `ap_superheavy`
+  (mass ~140) + 2 × `he_medium` wings + 2 × `pd_light`. A dreadnought's gun without a
+  dreadnought's cost — the foundry-poor nation's answer to the Sovereign (see
+  `docs/factions.md`: a natural Veresk Combine hull). Spend ≈ 300+135+206+180 = 821 ≤ 1,200.
+
+Both work under the existing "close" engagement posture *only if* the ship preferentially
+aims its hull at the spinal firing solution; that behaviour plus the bomber attack-run logic
+are specced in `docs/plans/2026-07-03-001-feat-spinal-weapons-combat-ai-plan.md`.
+
 **Slot-position doctrine** (narrative and mechanics agree): magazines adjacent to their
 turrets (cook-off risk where the guns are — flank hits silence batteries loudly); reactors
 deep amidships on the keel line (only deep pens or cascades reach them — reactor kills feel
@@ -460,8 +484,8 @@ Fire-control / signals / aux modules remain deferred per `game_design.md` S4.
 - **Q1.** Should `pd_light` get a concussive (proximity) variant when the concussive family
   unparks, making screens also the missile/AA answer? (Leans yes — see `docs/factions.md` on
   how missiles reshape the screen role.)
-- **Q2.** Fixed mounts for mediums (a spinal `ap_heavy` on a Sabre variant — a "gun destroyer")
-  — mechanically free under this system; deferred to keep the validation roster at 8.
+- **Q2.** ~~Fixed mounts for mediums~~ — resolved into §7.5 (Falchion gun destroyer, Basilisk
+  siege monitor), gated on the spinal-aim AI plan; kept out of the validation eight.
 - **Q3.** Does the Ark (cargo superheavy) justify an escort/convoy scenario type in skirmish
   scope, or is it faction/campaign material only?
 - **Q4.** Evasion currently encodes both agility *and* silhouette size. If light hulls get big
