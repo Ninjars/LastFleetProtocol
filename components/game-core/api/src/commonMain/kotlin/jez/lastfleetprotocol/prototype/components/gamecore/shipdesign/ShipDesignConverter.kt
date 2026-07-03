@@ -15,6 +15,7 @@ import jez.lastfleetprotocol.prototype.components.gamecore.data.hullBoundsForCla
 import jez.lastfleetprotocol.prototype.components.gamecore.data.MovementConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ShipConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.data.TurretConfig
+import jez.lastfleetprotocol.prototype.components.gamecore.data.VolatileDestruction
 import jez.lastfleetprotocol.prototype.components.gamecore.stats.calculateShipStats
 
 /**
@@ -262,6 +263,7 @@ fun convertShipDesign(
                         parentPlacedItemId = assignment.parentPlacedItemId,
                         bounds = slotBounds.map(toClassFrame),
                         repairPriority = attrs.repairPriority,
+                        volatile = attrs.volatile?.let { VolatileDestruction(radius = it.radius, strength = it.strength) },
                     )
                 )
             }
@@ -364,7 +366,9 @@ fun convertShipDesign(
         ShipConfig(
             hulls = hulls,
             combatStats = CombatStats(
-                evasionModifier = defaultEvasionModifier,
+                // Per-ship evasion (R15) wins when the keel authors it; otherwise the caller's
+                // global fallback keeps un-authored designs unchanged.
+                evasionModifier = keelAttrs.evasionModifier ?: defaultEvasionModifier,
                 damageControlTeams = keelAttrs.damageControlTeams,
                 repairRatePerSecond = keelAttrs.repairRatePerSecond,
             ),

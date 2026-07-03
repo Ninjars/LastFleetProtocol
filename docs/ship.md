@@ -62,6 +62,42 @@ Additionally, internal systems have a number of features:
 
 - immune to being disabled. Eg, Emergency Battery and Ablative Armour.
 
+## Phase 3 impact model
+
+The Phase 3 damage overhaul makes loss *legible* — a ship dies with a story you can read.
+
+- **Instance-keyed systems.** Systems are keyed by stable instance id (not one-per-type), so weapons
+  and multi-instance auxiliaries are individually damageable and iconned. Turrets are `WEAPON`
+  modules: disabling/destroying one silences that turret.
+- **Per-module state machine.** Each system derives `healthy → damaged → disabled (≥⅔ HP lost) →
+  destroyed` from its HP. Destroyed is permanent (damage-control-proof).
+- **Directional hybrid armour.** `ArmourStats` carries base `hardness` + `density` with per-facing
+  `front/side/rear` multipliers; each perimeter segment derives its armour by its outward normal's
+  alignment to the ship axes (a smooth blend — no cliff at facing boundaries). So angling the bow
+  toward fire is a real, legible choice. Sustained fire **weakens** the struck segment persistently
+  (defence value fast, hardness slowly — the combined-arms currency); it never restores within a
+  battle.
+- **Damage control** is a saturable dial on the keel: `damageControlTeams` systems serviced per tick
+  by repair priority, at `repairRatePerSecond` HP/team. It restores damaged/disabled systems and can
+  claw a cripple back to `Active`, but destroyed systems are beyond it. Repair *rate* is the balance
+  lever. DC services *before* loss evaluation each tick so a same-tick claw-back isn't pre-empted.
+- **Two-texture loss.** Destroying any *hard-critical* (reactor / main-engine / keel) — or a volatile
+  cascade that does — is a permanent `Destroyed(HULL)` kill. Otherwise, an offline bridge
+  (uncommandable) or disabled hard-criticals exceeding DC capacity trip the ship into `Withdrawing`:
+  a recoverable, drifting, uncommandable state that is still a valid *target* (finishable) and still
+  counts as *contesting* for victory until its drift timer removes it or DC recovers it.
+- **Volatile cook-off.** A module may carry a `volatile {radius, strength}` payload (authored on
+  fleet reactors and magazines). When destroyed it detonates after a short presentation fuse, an
+  intra-ship area burst that can cascade into neighbours — the "reactor cascade".
+- **Evasion.** Each ship authors an `evasionModifier` (keel-scoped) feeding the to-hit check — the
+  focus-fire disperser. Light/fast ships are costly to hold under concentrated fire; a slow cruiser
+  is an easy target. Never makes a ship strictly un-hittable.
+
+The hand-authored **validation fleet** (`default_ships/*.json` + `turret_guns.json`) exercises this
+across contrasting roles: an evasive HE light fighter, a combined-arms frigate, and a thick-armoured
+deep-critical cruiser. The fleet-authoring invariant: any force meant to beat thick armour fields HE
+coverage (combined arms is a composition property, since there is no mid-combat ammo switching).
+
 ## Slot-Based Authoring
 
 Ship design JSON format v4 uses slot assignments for runtime systems instead of free-placed modules

@@ -16,30 +16,39 @@ Weapons come in a number of base types, corresponding to the type of attack they
   range due to the nature of their projectiles. Rather than trying to defeat enemy armour they
   focus on delivering thermal energy to the target to overload internal systems.
 
-#### Kinetic projectiles
+#### Kinetic projectiles (Phase 3 — AP vs HE)
 
 Fired from cannons, machine guns and similar weapons, or at point blank range by a penetrating
 missile, kinetic projectiles inherit the velocity of the ship firing them and travel in simple
-trajectories.
-The trajectory is based on the firing weapon's facing, with an amount of inaccuracy determined by
-the weapon's accuracy stat.
-When a kinetic projectile collides with a valid target target (a ship on the opposite team) a
-sequence of checks are resolved.
+trajectories, with inaccuracy from the weapon's aim tolerance.
 
-- Check if the projectile hits: random variable + projectile "to hit" modifier vs target's "evasion"
-  modifier.
-    - If miss, the check sequence terminates and projectile continues on and may impact other ships.
-- If hit, check for a ricochet by checking the angle of incidence of the impact, factoring in the
-  armour segment's slope and hardness attributes, and a small random variable.
-    - if angle is too shallow given the armour's hardness the projectile ricochets and disintegrates
-      harmlessly, terminating the check sequence.
-- If the projectile catches, check to see if the round penetrates, by comparing the projectile's
-  armour piercing attribute to the armour's hardness attribute, and a small random variable.
-    - If the projectile fails to penetrate the armour it disintegrates harmlessly, terminating the
-      check sequence.
-- If the round penetrates a "penetrating hit" is resolved, using the projectile's damage and armour
-  piercing attributes, to find the damage inflicted on the target's internal systems.
-- See "Penetrating hits" section.
+Phase 3 splits kinetic ammunition into two **archetypes** (`ProjectileStats.ammoType`), resolved by
+`KineticImpactResolver` against the *struck armour segment* (directional, currently-weakened — see
+`docs/ship.md`). There is no mid-combat ammo switching; archetype is per weapon.
+
+- **AP (armour-piercing)** — deep, fail-prone, poor against light craft. On a hit that doesn't
+  ricochet: if penetration < the facing's hardness it **no-fuses** (a surface chip that also
+  *weakens* the facing — the combined-arms currency, so sustained AP eventually opens thick armour);
+  if it pierces, it fuses to a depth ∝ `damage × overpen-margin × apDepthCoefficient` and deposits an
+  **area burst**; against thin armour with a large margin (> `apOverpenCutoff`) it **over-penetrates**
+  and exits, depositing almost nothing (AP is wasteful on light ships).
+- **HE (high-explosive)** — reliable surface damage, strips armour, kills exposed turrets, and turns
+  devastating once a facing is opened. HE never fails by hardness: while the struck facing's density
+  is above `hePierceCompromiseThreshold` it detonates on the **surface** (partial payload + heavy
+  armour weakening); once weakened past the threshold it **pierces** to a random short depth
+  (≤ `heMaxPierceDepth`) for the full `burstDamage` payload.
+
+Common flow: **to-hit** (`random < evasion − toHit`, floored so a target is never strictly
+un-hittable) → **ricochet** (shallow incidence off hard armour) → **ammo-typed resolution** above.
+Every stochastic draw comes from a seeded per-projectile `Random` (`CombatRandom`), so a fixed battle
+seed replays identically on JVM and Android.
+
+The four bundled archetypes in `turret_guns.json`: `turret_light` (rapid HE PDC), `turret_he_medium`
+(HE main — the combined-arms opener), `turret_standard` (AP main), `turret_heavy` (deep-critical AP,
+over-penetrates light craft). See "Area bursts" below for how a burst applies.
+
+> **Concussive, beam, and thermal families remain deferred** (Phase 3 is kinetic-only). The sections
+> below describe the intended future model, not shipped behaviour.
 
 #### Concussive projectiles
 
@@ -82,30 +91,24 @@ slope to see how much of their beam or projectile's energy is transferred to the
 compare that to the armour's thermal resistance to see how much damage is dealt to that armour
 section.
 
-#### Penetrating hits
+#### Area bursts (Phase 3 — supersedes the single-line "penetrating hit" trace)
 
-- Inflicted by kinetic projectiles that defeat the armour of a target.
-- A line is drawn from the point of impact in the direction of the projectile's vector within the
-  bounds of the target ship, with a small random deviation to represent the projectile scattering on
-  impact.
-- Ship design format v4 exposes transformed slot polygons on `InternalSystemSpec.bounds`; E should
-  consume those polygons directly when ordering systems crossed by the penetrating line.
-- Systems mounted in `POWER`, `PROPULSION`, and `COMMAND` slots provide those bounds through
-  `SlotAssignment` conversion. The Keel's built-in `KEEL` system uses the transformed Keel exterior
-  polygon as its bounds.
-- Weapon mount metadata (`WeaponMountDefinition.mountPoint`, `defaultFacing`, `minArc`, `maxArc`)
-  describes turret pivot/facing. The slot polygon remains the damageable geometry for any weapon
-  slot behaviour E chooses to model.
-- Each internal system the line crosses will receive a portion of the projectile's damage, in the
-  order in which they are encountered.
-- The first non-destroyed system receives damage as a proportion of the projectile impact's damage
-  value based on the system's hardness value compared to the projectile's penetration value
-- The damage dealt to the first system is subtracted from the remaining impact damage, then the next
-  non-destroyed system performs the same check with the damage dealt being based on the remaining
-  impact damage.
-- If the line reaches the exterior of the ship with leftover impact damage over a minimum
-  threshold (threshold based on the terminating armour segment's hardness), the ship suffers an
-  "overpenetration hit" event, causing further complications.
+Phase 3 replaces the old penetrating-line trace (and the `ArcDamageRouter`) with **one shared
+area-burst primitive** (`AreaBurst`), placed by its source: an AP fuse terminus, an HE detonation, or
+a volatile module's cook-off (see `docs/ship.md`). A burst is a circle (`center`, `radius ∝ payload`)
+in the ship's canonical frame that:
+
+- damages every internal-system whose `bounds` polygon overlaps the circle — each takes the burst
+  `payload`, moderated by its density vs the burst's armour-piercing (`density ≥ AP ⇒ full payload`);
+- weakens every external armour segment the circle reaches (defence value fast, hardness slowly).
+
+Module bounds come from the ship-design v4 transformed slot polygons on `InternalSystemSpec.bounds`
+(`POWER`/`PROPULSION`/`COMMAND`/`WEAPON` slots via `SlotAssignment`; the Keel uses its transformed
+exterior polygon), all reconciled into the canonical ship-local frame. A projectile that clears the
+broad-phase class rectangle but misses the faithful hull polygon flies through unaffected (no phantom
+hits). Weapon-mount metadata (`WeaponMountDefinition.mountPoint`, `defaultFacing`) still describes
+turret pivot/facing; the slot polygon is the damageable geometry, and a disabled/destroyed WEAPON
+module silences its turret.
 
 #### Penetrating blasts
 

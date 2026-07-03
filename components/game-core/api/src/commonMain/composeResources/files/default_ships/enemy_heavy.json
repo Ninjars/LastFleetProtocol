@@ -31,7 +31,10 @@
                 "type": "keel",
                 "armour": {
                     "hardness": 8.0,
-                    "density": 4.0
+                    "density": 4.0,
+                    "frontMultiplier": 1.6,
+                    "sideMultiplier": 1.1,
+                    "rearMultiplier": 0.8
                 },
                 "sizeCategory": "medium",
                 "mass": 30000.0,
@@ -41,6 +44,7 @@
                 "maxHp": 200.0,
                 "lift": 80000.0,
                 "shipClass": "cruiser",
+                "evasionModifier": 0.05,
                 "damageControlTeams": 3,
                 "repairRatePerSecond": 5.0,
                 "slots": [
@@ -186,7 +190,11 @@
                 "maxHp": 150.0,
                 "density": 10.0,
                 "mass": 10000.0,
-                "repairPriority": 100
+                "repairPriority": 100,
+                "volatile": {
+                    "radius": 55.0,
+                    "strength": 260.0
+                }
             }
         },
         {

@@ -581,7 +581,7 @@ volatile module still booms at the kill frame.
 
 **Verification:** evasion measurably reduces hits against a fast light ship vs a stationary heavy; deterministic for a fixed seed.
 
-- [ ] **Unit 11: Validation fleet authoring + balance/TTK retune (R14, R16)**
+- [x] **Unit 11: Validation fleet authoring + balance/TTK retune (R14, R16)**
 
 **Goal:** Author the hand-authored AP/HE validation fleet and tune survivability so battles last long enough to read the stories. The final integration + iterative-playtest unit.
 
@@ -609,6 +609,30 @@ volatile module still booms at the kill frame.
 - Integration (smoke): a scripted skirmish resolves (one side all-offline/destroyed) **within a TTK band** — not instantly, not never. This band is the unit's automated exit criterion.
 
 **Verification:** battles run on JVM + Android, last long enough to read the stories, produce different outcomes across seeds, and resolve within the TTK band; no AP-only-vs-thick stalemate in the authored scenarios.
+
+**Implementation notes (landed 2026-07-03).** Two authoring paths the runtime needed but JSON lacked
+were wired first: **per-ship evasion** (`KeelAttributes.evasionModifier` → converter → `CombatStats`;
+the fleet was uniformly at the `1.0` fallback, i.e. ~90–95% miss) and **volatile cook-off**
+(`ModuleAttributes.volatile` via a `SerializableVolatile` DTO → `InternalSystemSpec.volatile`; the
+cascade runtime existed but no design could trigger it). The fleet now authors directional armour
+(front > rear), per-class evasion (light 0.40 > frigate 0.15 > cruiser 0.05), DC teams + repair
+rates, repair priorities, volatile reactors, and combined-arms loadouts (player + frigate carry
+AP + HE; the light fighter is HE PDC; the cruiser is deep-critical AP). Four turret archetypes in
+`turret_guns.json`: `turret_light` (HE PDC), `turret_he_medium` (HE opener), `turret_standard`
+(AP main), `turret_heavy` (deep AP, over-penetrates light craft). **Two balance levers set during
+execution (both flagged tunable):** (1) `ArmourSegments` weaken rates dropped 1.0→0.04 / 0.25→0.01 so
+payload-scaled `weakenAmount` (tens–hundreds) doesn't strip single-digit armour in one hit — combined
+arms now takes a sustained few hits; (2) AP guns gained an explicit `burstDamage` (55 / 90) decoupled
+from `damage` (which drives depth/weakening/overpen), because AP payload had defaulted to full
+`damage` (200) and one-shot 50-HP modules. Tests: `ValidationFleetTest` (game-core api jvmTest) guards
+the shipped-JSON authoring invariants (both ammo archetypes fielded, HE-coverage invariant, per-class
+evasion ordering, directional armour, volatile reactors); `SkirmishBalanceTest` (impl) is the
+resolve-within-band smoke test — a headless engagement driving the real resolver/area-burst/DC/loss to
+a kill within a coarse `[4, 300]`-shot band (not instant, not never) and deterministically for a fixed
+seed. **Numeric feel still needs manual JVM/Android playtest** (the R16 iterate-and-revisit criterion);
+the guard tests only catch the two failure modes tuning must never ship — instant-kill and unkillable
+stalemate. Docs: `weapons.md` (AP/HE + area-burst supersede the single-line trace) and `ship.md`
+(directional armour, state machine, DC, `Withdrawing`, volatile, evasion) updated.
 
 ## System-Wide Impact
 

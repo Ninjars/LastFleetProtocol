@@ -31,7 +31,10 @@
                 "type": "keel",
                 "armour": {
                     "hardness": 5.0,
-                    "density": 2.0
+                    "density": 2.0,
+                    "frontMultiplier": 1.3,
+                    "sideMultiplier": 1.0,
+                    "rearMultiplier": 0.8
                 },
                 "sizeCategory": "medium",
                 "mass": 50.0,
@@ -41,6 +44,7 @@
                 "maxHp": 150.0,
                 "lift": 200.0,
                 "shipClass": "fighter",
+                "evasionModifier": 0.30,
                 "damageControlTeams": 2,
                 "repairRatePerSecond": 5.0,
                 "slots": [
@@ -186,7 +190,11 @@
                 "maxHp": 100.0,
                 "density": 8.0,
                 "mass": 20.0,
-                "repairPriority": 100
+                "repairPriority": 100,
+                "volatile": {
+                    "radius": 45.0,
+                    "strength": 180.0
+                }
             }
         },
         {
@@ -316,7 +324,7 @@
             "slotId": "keel_weapon_1",
             "mountedItemDefinitionId": "turret_player_ship_1",
             "mountedKind": "WEAPON",
-            "turretConfigId": "turret_standard"
+            "turretConfigId": "turret_he_medium"
         }
     ]
 }

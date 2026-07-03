@@ -52,12 +52,19 @@ class ArmourSegment(
 
     companion object {
         /**
-         * Weakening rates per unit of incident punishment — **placeholders, tunable** against
-         * playtest (R16). Density (the absorption defence value) erodes faster than hardness so a
-         * facing first becomes easier to pierce, then degrades structurally.
+         * Weakening rates per unit of incident punishment — tuned in U11 (R16). Density (the
+         * absorption defence value) erodes faster than hardness so a facing first becomes easier to
+         * pierce, then degrades structurally.
+         *
+         * The rates are small because incident punishment (`weakenAmount`) is payload-scaled — an HE
+         * strip feeds tens, an AP no-fuse hit feeds ~half its damage (hundreds) — while armour
+         * hardness/density sit in single digits. At `0.04`, an HE medium strip (`weakenAmount ≈ 50`)
+         * knocks ~2 density off a facing per hit, so opening a thick facing takes a **sustained few
+         * hits** (the combined-arms currency, R5) rather than one shot. Kept named constants so U11
+         * can retune the strip cadence without touching the resolver's payload fractions.
          */
-        const val DENSITY_WEAKEN_RATE = 1.0f
-        const val HARDNESS_WEAKEN_RATE = 0.25f
+        const val DENSITY_WEAKEN_RATE = 0.04f
+        const val HARDNESS_WEAKEN_RATE = 0.01f
     }
 }
 

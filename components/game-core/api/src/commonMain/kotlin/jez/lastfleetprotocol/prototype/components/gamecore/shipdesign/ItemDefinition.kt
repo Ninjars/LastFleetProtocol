@@ -25,6 +25,18 @@ data class ItemDefinition(
 enum class ItemType { HULL, MODULE, TURRET, KEEL }
 
 /**
+ * Serialized mirror of the runtime
+ * [jez.lastfleetprotocol.prototype.components.gamecore.data.VolatileDestruction] (Phase 3 / U11, R8):
+ * the JSON authoring surface for a module's cook-off. Kept as its own serializable DTO (the runtime
+ * type is plain data, not `@Serializable`) so the converter maps it explicitly at load time.
+ */
+@Serializable
+data class SerializableVolatile(
+    val radius: Float,
+    val strength: Float,
+)
+
+/**
  * Shared contract for item attributes whose pieces form part of the ship's outer
  * silhouette — i.e., contribute to hull polygon geometry, collision, and per-axis
  * drag aggregation. Implemented by [ItemAttributes.HullAttributes] and
@@ -74,6 +86,14 @@ sealed interface ItemAttributes {
          * higher on loss-critical modules (reactor/bridge/engine) so DC restores capability first.
          */
         val repairPriority: Int = 0,
+        /**
+         * Optional volatile cook-off payload (Phase 3 / U9 + U11, R8) — copied onto the emitted
+         * [jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemSpec.volatile]. When
+         * the module is destroyed it detonates after a short fuse, an intra-ship area burst that can
+         * cascade into neighbours (the "reactor cascade" / magazine cook-off story). Absent → inert.
+         * Authored on reactors and magazine-class weapon modules in the validation fleet (U11).
+         */
+        val volatile: SerializableVolatile? = null,
     ) : ItemAttributes
 
     @Serializable
@@ -124,6 +144,14 @@ sealed interface ItemAttributes {
         val maxHp: Float = 100f,
         val lift: Float = 0f,
         val shipClass: String = "",
+        /**
+         * Per-ship evasion (Phase 3 / U10 + U11, R15) — the focus-fire disperser fed to the resolver's
+         * to-hit check via [jez.lastfleetprotocol.prototype.components.gamecore.data.CombatStats]. Sits
+         * on the keel because it scopes the whole hull. Higher = harder to hit (a fast light fighter),
+         * lower = an easy target (a slow cruiser). `null` → the converter's `defaultEvasionModifier`
+         * fallback, so un-authored keels are unchanged. Authored per class in the validation fleet (U11).
+         */
+        val evasionModifier: Float? = null,
         /**
          * Ship-level damage-control dial (Phase 3 / U8, R10), carried by the keel because it scopes
          * the whole hull. [damageControlTeams] = systems serviceable concurrently each tick;

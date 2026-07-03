@@ -1,60 +1,84 @@
 {
-  "turret_standard" : {
-    "projectileStats" : {
-      "damage" : 240.0,
-      "armourPiercing" : 6.0,
-      "toHitModifier" : 0.1,
-      "speed" : 600.0,
-      "lifetimeMs" : 30000,
-      "dragK" : 0.15,
-      "expirationVelocityFraction" : 0.3,
-      "ammoType" : "AP",
-      "burstRadius" : 6.0,
-      "apDepthCoefficient" : 0.02,
-      "apOverpenCutoff" : 30.0
-    },
-    "aimTolerance" : 0.004363537,
-    "magazineCapacity" : 2147483647,
-    "reloadMilliseconds" : 2000,
-    "shotsPerBurst" : 3,
-    "burstCycleMilliseconds" : 100,
-    "cycleMilliseconds" : 3000
-  },
   "turret_light" : {
     "projectileStats" : {
-      "damage" : 16.0,
+      "damage" : 12.0,
       "armourPiercing" : 3.0,
-      "toHitModifier" : 0.3,
+      "toHitModifier" : 0.30,
       "speed" : 500.0,
       "lifetimeMs" : 30000,
       "dragK" : 0.2,
       "expirationVelocityFraction" : 0.3,
       "ammoType" : "HE",
-      "burstRadius" : 10.0,
-      "burstDamage" : 24.0,
-      "hePierceCompromiseThreshold" : 1.0,
-      "heMaxPierceDepth" : 8.0
+      "burstRadius" : 8.0,
+      "burstDamage" : 18.0,
+      "hePierceCompromiseThreshold" : 1.5,
+      "heMaxPierceDepth" : 6.0
     },
     "aimTolerance" : 0.004363537,
     "magazineCapacity" : 2147483647,
-    "reloadMilliseconds" : 1500,
-    "shotsPerBurst" : 5,
-    "burstCycleMilliseconds" : 80,
-    "cycleMilliseconds" : 1000
+    "reloadMilliseconds" : 1200,
+    "shotsPerBurst" : 4,
+    "burstCycleMilliseconds" : 90,
+    "cycleMilliseconds" : 1400
+  },
+  "turret_he_medium" : {
+    "projectileStats" : {
+      "damage" : 40.0,
+      "armourPiercing" : 4.0,
+      "toHitModifier" : 0.15,
+      "speed" : 520.0,
+      "lifetimeMs" : 30000,
+      "dragK" : 0.15,
+      "expirationVelocityFraction" : 0.3,
+      "ammoType" : "HE",
+      "burstRadius" : 10.0,
+      "burstDamage" : 50.0,
+      "hePierceCompromiseThreshold" : 2.0,
+      "heMaxPierceDepth" : 10.0
+    },
+    "aimTolerance" : 0.004363537,
+    "magazineCapacity" : 2147483647,
+    "reloadMilliseconds" : 2200,
+    "shotsPerBurst" : 2,
+    "burstCycleMilliseconds" : 150,
+    "cycleMilliseconds" : 2800
+  },
+  "turret_standard" : {
+    "projectileStats" : {
+      "damage" : 200.0,
+      "armourPiercing" : 8.0,
+      "toHitModifier" : 0.12,
+      "speed" : 600.0,
+      "lifetimeMs" : 30000,
+      "dragK" : 0.15,
+      "expirationVelocityFraction" : 0.3,
+      "ammoType" : "AP",
+      "burstRadius" : 8.0,
+      "burstDamage" : 55.0,
+      "apDepthCoefficient" : 0.04,
+      "apOverpenCutoff" : 20.0
+    },
+    "aimTolerance" : 0.004363537,
+    "magazineCapacity" : 2147483647,
+    "reloadMilliseconds" : 1800,
+    "shotsPerBurst" : 2,
+    "burstCycleMilliseconds" : 120,
+    "cycleMilliseconds" : 2600
   },
   "turret_heavy" : {
     "projectileStats" : {
-      "damage" : 100.0,
-      "armourPiercing" : 20.0,
-      "toHitModifier" : 0.05,
+      "damage" : 120.0,
+      "armourPiercing" : 22.0,
+      "toHitModifier" : 0.06,
       "speed" : 800.0,
       "lifetimeMs" : 30000,
       "dragK" : 0.12,
       "expirationVelocityFraction" : 0.3,
       "ammoType" : "AP",
-      "burstRadius" : 8.0,
+      "burstRadius" : 10.0,
+      "burstDamage" : 90.0,
       "apDepthCoefficient" : 0.05,
-      "apOverpenCutoff" : 40.0
+      "apOverpenCutoff" : 18.0
     },
     "aimTolerance" : 0.004363537,
     "magazineCapacity" : 2147483647,
