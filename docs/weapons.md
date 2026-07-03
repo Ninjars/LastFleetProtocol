@@ -1,5 +1,11 @@
 # Weapon Systems
 
+> **Precedence & scope (read first).** `docs/game_design.md` is authoritative over this file.
+> The current implemented scope is **kinetic-only** (Phase 3, AP vs HE — see below). **Concussive,
+> Beam, and Thermal families are parked** (`game_design.md` §7); the sections describing them are
+> forward-reference, not current spec. Where an older description conflicts with a "Phase 3"
+> section, the Phase 3 section wins.
+
 Weapons come in a number of base types, corresponding to the type of attack they can perform.
 
 - Kinetic: machine guns, autocannons, railguns, penetrator missiles. These weapons track

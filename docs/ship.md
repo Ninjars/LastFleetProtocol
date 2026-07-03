@@ -1,4 +1,16 @@
+> **Precedence & staleness (read first).** `docs/game_design.md` is authoritative over this file
+> (§7 lists what is kept / cut / parked). This document mixes **current** mechanics with **v1-era**
+> material that is parked or superseded; sections that no longer describe the live design carry an
+> inline banner. When in doubt, `game_design.md` wins. The **`## Phase 3 impact model`** section
+> below is the current damage/armour model; where older sections (Armour, Heat Management,
+> crew/captain/morale) conflict with it, they are superseded/parked, not authoritative.
+
 # Ships
+
+> ⚠️ **Partially superseded.** *Crew / experience points / captain / morale* are **parked
+> indefinitely** (`game_design.md` §3). The *"perimeter of armour with multiple segments"* wording
+> is refined by the **directional hybrid armour** model in `## Phase 3 impact model` below — armour
+> is still per-perimeter-segment, but each segment now derives per-facing values from ship axes.
 
 - A Ship consists of collection of internal systems, weapon slots with mounted weapons, a perimeter
   of armour with multiple segments, a crew with experience points distributed across the different
@@ -209,6 +221,11 @@ armour value of the hull where their bounds contact the hull, modelling weak poi
 
 # Heat Management
 
+> ⏸️ **Parked (v1-era).** Heat as a disabling mechanic is explicitly deferred (`game_design.md`
+> §4 "Deliberately deferred") until the core shooting loop validates. The data model should not
+> preclude it, but no heat behaviour is implemented or in scope for the current phases. This
+> section is retained as reference for the eventual heat phase, not as a current spec.
+
 Ships have a "heat vent" attribute and a "heat capacity" attribute. A ship may have heat up to its
 heat capacity with no issue, and heat is removed from the heat capacity continuously at the "heat
 vent" rate.
@@ -235,6 +252,15 @@ vent" rate.
   systems come back online quickly, engines more slowly, the reactor taking the longest to restart.
 
 # Armour
+
+> ⚠️ **Superseded by `## Phase 3 impact model` (directional hybrid armour).** The per-segment
+> override model below is the v1 baseline. Phase 3 (implemented) replaced it: `ArmourStats` carries
+> base `hardness` + `density` with per-facing `front/side/rear` multipliers, and each perimeter
+> segment derives its armour from its outward-normal alignment to the ship axes (smooth blend, no
+> facing cliff), with sustained fire persistently weakening the struck segment. Implement against the
+> Phase 3 model; this section describes the intent (per-segment stats) that the Phase 3 model
+> realises directionally. Open question I5 in `game_design.md` §8 (per-section-facing vs
+> per-perimeter-segment) is resolved in favour of the Phase 3 directional model.
 
 - Ship armour is modelled as a perimeter of armour sections
 - A ship will have a "default armour" stat, that is applied to each external armour section as the

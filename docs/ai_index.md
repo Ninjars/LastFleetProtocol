@@ -24,6 +24,13 @@ Start here for AI-assisted development in this repository.
   - Rendering/simulation/loading/audio cautions
   - Plugin usage expectations
 
+- `docs/game_engine_principles.md`
+  - System/presenter pattern for modular game systems
+  - Data-driven values rule (no hardcoded game-affecting numbers; record baked-in
+    assumptions in `docs/tech-debt.md`)
+  - Coordinate system and orientation convention (+X forward, atan2)
+  - **Required reading before any game-logic/simulation change** (see Workflow 3).
+
 ## Domain Design Docs
 
 - `docs/game_design.md` — the core design document (skirmish reframe, v2): vision, pillars,
@@ -38,11 +45,13 @@ Start here for AI-assisted development in this repository.
 2. `docs/ai_architecture.md`
 3. `docs/ai_workflows.md`
 4. `docs/ai_kubriko_constraints.md`
-5. Domain docs relevant to task (`game_design`, `ship`, `weapons`)
+5. `docs/game_engine_principles.md` (before any game-logic/simulation change)
+6. Domain docs relevant to task (`game_design`, `ship`, `weapons`)
 
 ## Quick Routing by Task Type
 
 - Module/dependency question → `docs/ai_architecture.md`
 - “How should I implement this task?” → `docs/ai_workflows.md`
 - Game runtime/render/audio/loading change → `docs/ai_kubriko_constraints.md`
+- Game system design / coordinates / data-driven values → `docs/game_engine_principles.md`
 - Balance/mechanics behavior question → `docs/ship.md` and `docs/weapons.md`
