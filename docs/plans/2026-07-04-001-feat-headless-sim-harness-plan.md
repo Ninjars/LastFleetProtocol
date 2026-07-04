@@ -1,7 +1,7 @@
 ---
 title: "feat: Headless AI-vs-AI Simulation Harness"
 type: feat
-status: U3 DONE — scenario JSON input via shared ScenarioJson codec + committed preset corpus (R3 met); U4+ may proceed
+status: U4 DONE — battle recorder (tick-stamped JSONL + summary row); explicit OrderIssued/EngagementChanged/PositionSample BattleEvents emitted from sim (additive, R7 impact stream byte-identical); schema v1 documented; U5+ may proceed
 date: 2026-07-04
 origin: conversation 2026-07-04 (highest-impact priorities); companion to
   docs/brainstorms/2026-07-04-battleplans-doctrine-requirements.md
@@ -201,7 +201,7 @@ harness corpus starts from exactly the battles the player sees (R3).
 > seed (JSON-fed battles inherit U2's determinism). Full `:features:game:impl:jvmTest`,
 > `:components:game-core:api:jvmTest`, `:features:scenario-builder:impl:jvmTest` green.
 
-### U4 — Battle recorder: JSONL events + summary row
+### U4 — Battle recorder: JSONL events + summary row — ✅ DONE (2026-07-04)
 
 A recorder subscribes to `BattleEvents` and writes tick-stamped JSONL. Add the missing
 emissions the analysis needs: `OrderIssued` (admiral → squadron, incl. which admiral),
@@ -212,6 +212,35 @@ a batch-level `summary.jsonl`.
 - **Exit criteria:** schema documented in the plan's companion note (versioned); log of a
   known battle passes a sanity read (events reconstruct the battle's story).
 - Keep additions to `BattleEvents` minimal — coordinate with Phase B (see Context).
+
+> **Outcome (2026-07-04): DONE.** `BattleRecorder`
+> (`features/game/impl/src/jvmTest/.../harness/BattleRecorder.kt`) turns one headless battle into a
+> tick-stamped JSONL event stream + one summary row. **Design — explicit events, not inferred state**
+> (per Jez, reversing a first "observe, don't emit" draft that diffed squadron state): the three
+> tactical signals are real `BattleEvent`s the sim emits at the transition. `OrderIssued`/
+> `EngagementChanged` fire from `Squadron.issue`/`engage`/`disengage` — the single funnel all orders
+> and lock-ons flow through — and `PositionSample` fires from `GameStateManager.tickSquadrons` on the
+> loop's own ~1 s sim-time cadence. `BattleEvents` gained a `BattleEvent` supertype over the existing
+> `ImpactEvent` family plus the three tactical types, and `subscribeAll((BattleEvent) -> Unit)`
+> alongside the unchanged impact-only `subscribe`. The recorder subscribes once via `subscribeAll`,
+> holds **no** squadron/ship references, does no diffing (only two one-shot framing reads — opening
+> roster, closing survivors — handed in by the harness). This keeps the recorder decoupled and makes
+> the same events available for the **UI** to react to later (the reason `BattleEvents` exists).
+> **R7 holds:** emission is additive — the shipped game has no `subscribeAll` subscriber, so tactical
+> events broadcast to nothing and `emit(ImpactEvent)` reaches impact subscribers exactly as before;
+> verified by a **byte-identical impact stream** for a fixed seed (impacts/damage/losses unchanged,
+> tactical events layered on top). Cost: a `Squadron.teamId` field + emit calls + idempotent-transition
+> guards (behaviour-preserving). **Determinism one level up:** the whole JSONL replays byte-identically
+> for a fixed seed (locale-free compact writer, floats 2 dp), enforced by `BattleRecorderTest`.
+> **Schema v1** documented in `docs/playtest-notes/2026-07-04-headless-sim-harness-u4-recorder.md`
+> (`battleStart` / `position` / `order` / `engagement` / `impact` / `shipLost` / `systemChange` /
+> `volatile` / `summary`). **Open-Q [U4] answered:** a single `SCHEMA_VERSION` const on
+> `battleStart`/`summary`, bumped on breaking shape changes; Phase B's damage events extend the same
+> stream. **Deferred:** damage-by-weapon-class (needs a `weaponClass` field on `ImpactEvent.Penetrate`
+> — Phase B-coordinated; U4 buckets damage by side only). Tests: `BattleRecorderTest` +
+> `BattleEventsTest` (dual-list bus) + the ~18 `Squadron`/AI unit tests (exercise the emit path) —
+> full `:features:game:impl:jvmTest` green. **First signal visible:** demo-9v9 seed `0x5EED` logs
+> `ordersByPlayer:0` vs `ordersByEnemy:63` — the raw passive-vs-active number U6 formalizes.
 
 ### U5 — Batch runner CLI (`:tools:sim-runner`)
 
@@ -250,7 +279,9 @@ are the API).
   `BattleSeeds.derive` (SplitMix64 finalizer, per-`Consumer` tag); the seed enters via a
   `startScene(slots, masterSeed)` parameter, not DI — the harness is a direct caller and the shipped
   game never supplies one (R7). A DI-level default is unnecessary and would risk the additive-only rule.
-- [U4] Event schema versioning discipline once Phase B's damage events merge.
+- [U4] ~~Event schema versioning discipline once Phase B's damage events merge.~~ **Resolved:**
+  a single `BattleRecorder.SCHEMA_VERSION` const stamped on `battleStart`/`summary`, bumped on any
+  breaking shape change; Phase B's damage events extend the same JSONL stream under that discipline.
 - [U5] Parallel battles in-process (multi-Kubriko isolation) vs sequential — only revisit
   if sequential misses the R1 budget.
 - [U6] Scripted "active" admiral: minimal heuristic that exercises geometry (e.g. always

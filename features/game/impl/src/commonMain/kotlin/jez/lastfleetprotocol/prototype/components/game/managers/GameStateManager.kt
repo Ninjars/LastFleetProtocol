@@ -23,6 +23,7 @@ import jez.lastfleetprotocol.prototype.components.game.combat.CombatEventLogger
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleSeeds
 import jez.lastfleetprotocol.prototype.components.game.combat.CombatRandom
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
+import jez.lastfleetprotocol.prototype.components.game.combat.PositionSample
 import jez.lastfleetprotocol.prototype.components.game.debug.DebugVisualiser
 import jez.lastfleetprotocol.prototype.components.game.input.InputController
 import jez.lastfleetprotocol.prototype.components.game.render.radar.RadarOverlay
@@ -582,6 +583,7 @@ internal fun groupIntoSquadrons(members: List<SpawnedMember>): Pair<List<Squadro
             squadronId = build.squadronId,
             role = build.role,
             members = build.members.mapIndexed { index, m -> m.reKeyed("${build.squadronId}#$index") },
+            teamId = build.teamId,
         )
         val binding = SquadronBinding(squadron, build.ships.toList())
         when (build.teamId) {
@@ -984,6 +986,13 @@ class GameStateManager(
      */
     private var elapsedBattleMs: Long = 0L
 
+    /**
+     * Sim time since the last [PositionSample] batch was emitted. The squadron-position telemetry
+     * cadence is owned here (the loop), not by any observer, so a recorder/UI never has to poll live
+     * actor state. Reset per battle alongside [elapsedBattleMs].
+     */
+    private var msSincePositionSample: Long = 0L
+
     var onGameResult: ((GameResult) -> Unit)? = null
 
     /**
@@ -1060,6 +1069,8 @@ class GameStateManager(
         _gameResult.value = null
         _displayedResult.value = null
         elapsedBattleMs = 0L
+        // Pre-arm so the first squadron tick emits the opening formation sample immediately.
+        msSincePositionSample = POSITION_SAMPLE_INTERVAL_MS
 
         // Load designs and turret guns (cached after first load). Do NOT cache
         // [slots] in [lastLaunched] until the loader work succeeds — a throw
@@ -1367,6 +1378,32 @@ class GameStateManager(
         for (binding in enemyBindings) {
             applySquadronTick(binding, opposingBindings = playerBindings, geometry = enemyGeometry)
         }
+
+        // Periodic squadron-position telemetry (BattleEvents.PositionSample). Cadence owned here so
+        // observers never poll live actor state; carry the remainder so the average interval holds.
+        msSincePositionSample += deltaTimeInMilliseconds
+        if (msSincePositionSample >= POSITION_SAMPLE_INTERVAL_MS) {
+            msSincePositionSample -= POSITION_SAMPLE_INTERVAL_MS
+            emitPositionSamples()
+        }
+    }
+
+    /** Emit one [PositionSample] per surviving squadron on both sides (skips eliminated clusters). */
+    private fun emitPositionSamples() {
+        for (binding in playerBindings) emitPositionSample(binding.squadron)
+        for (binding in enemyBindings) emitPositionSample(binding.squadron)
+    }
+
+    private fun emitPositionSample(squadron: Squadron) {
+        val anchor = squadron.anchor() ?: return // no Active members → nothing to plot
+        BattleEvents.emit(
+            PositionSample(
+                teamId = squadron.teamId,
+                squadronId = squadron.squadronId,
+                position = anchor,
+                memberCount = squadron.survivingMemberCount(),
+            ),
+        )
     }
 
     /**
@@ -1608,6 +1645,12 @@ class GameStateManager(
          * / last-ship drift; short enough not to feel like a hang.
          */
         const val RESULT_SETTLE_MS = 2500L
+
+        /**
+         * Sim-time cadence between [PositionSample] telemetry batches (~1 s). Fixed here in the loop;
+         * observers consume the events rather than choosing when to sample.
+         */
+        const val POSITION_SAMPLE_INTERVAL_MS = 1000L
 
         /**
          * Sim-time cutoff after which an undecided battle is declared a stalemate

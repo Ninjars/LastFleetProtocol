@@ -8,6 +8,7 @@ import com.pandulapeter.kubriko.helpers.TickSource
 import com.pandulapeter.kubriko.manager.ActorManager
 import com.pandulapeter.kubriko.manager.StateManager
 import com.pandulapeter.kubriko.manager.ViewportManager
+import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvent
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.managers.AudioManager
@@ -68,8 +69,8 @@ object HeadlessBattleHarness {
      * defensively (the decode boundary already enforced it) before its slots are simulated — a
      * harness battle is the *same* composition the game launches from that scenario (R3).
      */
-    fun run(scenario: Scenario, maxTicks: Int, masterSeed: Long? = null): Outcome =
-        run(scenario.requireSupportedVersion(scenario.name).slots, maxTicks, masterSeed)
+    fun run(scenario: Scenario, maxTicks: Int, masterSeed: Long? = null, recorder: BattleRecorder? = null): Outcome =
+        run(scenario.requireSupportedVersion(scenario.name).slots, maxTicks, masterSeed, recorder)
 
     /**
      * Load a [Scenario] from its serialized JSON [content] via the shared [ScenarioJson] codec —
@@ -78,14 +79,14 @@ object HeadlessBattleHarness {
      *
      * @param source human-readable origin (file name) for version-reject error messages.
      */
-    fun runFromJson(source: String, content: String, maxTicks: Int, masterSeed: Long? = null): Outcome =
-        run(ScenarioJson.decode(source, content), maxTicks, masterSeed)
+    fun runFromJson(source: String, content: String, maxTicks: Int, masterSeed: Long? = null, recorder: BattleRecorder? = null): Outcome =
+        run(ScenarioJson.decode(source, content), maxTicks, masterSeed, recorder)
 
     /**
      * Run [slots] to a decision or [maxTicks]. When [masterSeed] is supplied the battle is fully
      * reproducible: `(slots, masterSeed)` determines every impact and the enemy order stream.
      */
-    fun run(slots: List<SpawnSlotConfig>, maxTicks: Int, masterSeed: Long? = null): Outcome =
+    fun run(slots: List<SpawnSlotConfig>, maxTicks: Int, masterSeed: Long? = null, recorder: BattleRecorder? = null): Outcome =
         // The tick loop must run ON the (single) Default worker so engine coroutines interleave with
         // it only at suspension points, in queue order.
         runBlocking(Dispatchers.Default) {
@@ -133,6 +134,10 @@ object HeadlessBattleHarness {
                 digest = fold(digest, "$ticks|$e")
             }
             BattleEvents.subscribe(sub)
+            // U4 recorder consumes the WHOLE event stream (impacts + the sim's explicit order/
+            // engagement/position events) — it never reads squadron state directly.
+            val recorderSub: ((BattleEvent) -> Unit)? = recorder?.let { rec -> { e -> rec.onBattleEvent(e) } }
+            recorderSub?.let { BattleEvents.subscribeAll(it) }
 
             // Flush the engine's async pipeline before the next tick reads collision state — see the
             // spike's KDoc. Pure yields (no wall-clock delay): dispatch order alone decides, which is
@@ -145,14 +150,25 @@ object HeadlessBattleHarness {
                 tick.start()
                 gameStateManager.startScene(slots, masterSeed = masterSeed)
                 drain()
+                recorder?.onBattleStart(gameStateManager.activePlayerSquadrons, gameStateManager.activeEnemySquadrons)
                 val startNanos = System.nanoTime()
                 while (gameStateManager.gameResult.value == null && ticks < maxTicks) {
-                    tick.tick(TICK_MS)
                     ticks++
+                    // Stamp before the tick runs so every event it produces (squadron order/engagement
+                    // during tickSquadrons, impacts during the drain) carries this tick number.
+                    recorder?.currentTick = ticks
+                    tick.tick(TICK_MS)
                     drain()
                 }
                 val wallMs = (System.nanoTime() - startNanos) / 1_000_000.0
                 val simMs = ticks.toLong() * TICK_MS
+                recorder?.onBattleEnd(
+                    result = gameStateManager.gameResult.value,
+                    durationTicks = ticks,
+                    durationMs = simMs,
+                    playerShips = gameStateManager.activePlayerShips,
+                    enemyShips = gameStateManager.activeEnemyShips,
+                )
                 Outcome(
                     result = gameStateManager.gameResult.value,
                     ticks = ticks,
@@ -166,6 +182,7 @@ object HeadlessBattleHarness {
                 )
             } finally {
                 BattleEvents.unsubscribe(sub)
+                recorderSub?.let { BattleEvents.unsubscribeAll(it) }
                 kubriko.dispose()
             }
         }

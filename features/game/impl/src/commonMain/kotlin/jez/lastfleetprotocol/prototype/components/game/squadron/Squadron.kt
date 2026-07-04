@@ -6,6 +6,9 @@ import com.pandulapeter.kubriko.types.AngleRadians
 import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.actors.ShipLifecycle
+import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
+import jez.lastfleetprotocol.prototype.components.game.combat.EngagementChanged
+import jez.lastfleetprotocol.prototype.components.game.combat.OrderIssued
 
 /**
  * The minimum a [Squadron] reads off a member to derive anchor/heading/survivor-count.
@@ -69,11 +72,15 @@ data class SquadronStateRecord(
  * @param squadronId stable scoped id (membership keyed by id, never list index/name).
  * @param role role/class label (cluster is class-coherent, R2); carried for the command bar.
  * @param members the member ships; live state is read each call, never cached.
+ * @param teamId owning admiral side (`Ship.TEAM_PLAYER` / `TEAM_ENEMY`), stamped onto the
+ *   [OrderIssued] / [EngagementChanged] events this squadron emits. Defaults blank for the pure
+ *   unit fixtures that construct a squadron without a side (they never inspect the emitted team).
  */
 class Squadron(
     val squadronId: String,
     val role: String,
     val members: List<SquadronMember>,
+    val teamId: String = "",
     initialPosture: EngagementPosture = EngagementPosture.Default,
     initialOrder: StandingOrder = StandingOrder.Ready,
 ) {
@@ -194,9 +201,16 @@ class Squadron(
      */
     fun issue(newOrder: StandingOrder) {
         if (isEliminated()) return
+        val previousOrder = order
+        val previousState = combatState
         order = newOrder
         combatState = CombatState.Unengaged
         flankReached = false
+        BattleEvents.emit(OrderIssued(teamId, squadronId, order, previousOrder, anchor()))
+        // A new order breaks any lock — surface that as an explicit engagement change too.
+        if (previousState != combatState) {
+            BattleEvents.emit(EngagementChanged(teamId, squadronId, combatState, previousState, anchor()))
+        }
     }
 
     /** Mark that an Attack-Flank squadron has reached its flank point (latches advance-to-contact). */
@@ -213,7 +227,11 @@ class Squadron(
     fun engage(targetSquadronId: String, orbitDirection: OrbitDirection) {
         if (isEliminated()) return
         if (!order.autoEngages) return
-        combatState = CombatState.Engaged(targetSquadronId, orbitDirection)
+        val previousState = combatState
+        val next = CombatState.Engaged(targetSquadronId, orbitDirection)
+        if (next == previousState) return // idempotent re-lock — no state change, no event
+        combatState = next
+        BattleEvents.emit(EngagementChanged(teamId, squadronId, combatState, previousState, anchor()))
     }
 
     /**
@@ -221,7 +239,10 @@ class Squadron(
      * resumes). Used when the locked target squadron is destroyed. No-op if already unengaged.
      */
     fun disengage() {
+        val previousState = combatState
+        if (previousState is CombatState.Unengaged) return // already unengaged — no-op, no event
         combatState = CombatState.Unengaged
+        BattleEvents.emit(EngagementChanged(teamId, squadronId, combatState, previousState, anchor()))
     }
 
     /** Posture toggle (R6): changes posture only; order/combat-state/focus untouched. No-op if eliminated. */
