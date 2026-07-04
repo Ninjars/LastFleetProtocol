@@ -1,0 +1,164 @@
+package jez.lastfleetprotocol.prototype.components.game.harness
+
+import com.pandulapeter.kubriko.Kubriko
+import com.pandulapeter.kubriko.audioPlayback.MusicManager
+import com.pandulapeter.kubriko.audioPlayback.SoundManager
+import com.pandulapeter.kubriko.collision.CollisionManager
+import com.pandulapeter.kubriko.helpers.TickSource
+import com.pandulapeter.kubriko.manager.ActorManager
+import com.pandulapeter.kubriko.manager.StateManager
+import com.pandulapeter.kubriko.manager.ViewportManager
+import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
+import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
+import jez.lastfleetprotocol.prototype.components.game.managers.AudioManager
+import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager
+import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.GameResult
+import jez.lastfleetprotocol.prototype.components.game.render.radar.DefaultBattleTheme
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.SpawnSlotConfig
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.DefaultShipDesignLoader
+import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.TurretGunLoader
+import jez.lastfleetprotocol.prototype.components.preferences.UserPreferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.yield
+
+/**
+ * The headless-battle recipe extracted from [HeadlessBattleSpikeTest] (U1's GO artifact), shared so
+ * the determinism suite (U2) and the spike drive combat through exactly the same wiring. The recipe
+ * and its four non-obvious pieces are documented on the spike; the load-bearing summary:
+ *
+ *  1. register [AudioManager] (+ Music/Sound) so `Bullet.onAdded` doesn't throw and get swallowed;
+ *  2. `ActorManager.newInstance(shouldPutFarAwayActorsToSleep = false)` — no viewport to cull by;
+ *  3. route the engine's Main-thread collectors onto [Dispatchers.Unconfined] + drain each tick;
+ *  4. run the whole pipeline on ONE Default worker (see `build.gradle.kts`) so engine coroutines
+ *     interleave with ticks only at suspension points, in queue order — the property that makes a
+ *     fixed seed replay byte-identically.
+ *
+ * Callers own their `Dispatchers.resetMain()` / [BattleEvents.reset] teardown (`@AfterTest`).
+ */
+object HeadlessBattleHarness {
+
+    const val TICK_MS = 16
+
+    /**
+     * Combat counters plus an [eventDigest] — a 64-bit FNV-1a hex fold over the *ordered,
+     * tick-stamped* [ImpactEvent] stream. Two runs with the same `(scenario, masterSeed)` must
+     * produce the same digest (R2); the counters are a weaker, human-readable cross-check.
+     */
+    data class Outcome(
+        val result: GameResult?,
+        val ticks: Int,
+        val impacts: Int,
+        val penetrations: Int,
+        val shipsLost: Int,
+        val playerSurvivors: Int,
+        val enemySurvivors: Int,
+        val speedup: Double,
+        val eventDigest: String,
+    )
+
+    /**
+     * Run [slots] to a decision or [maxTicks]. When [masterSeed] is supplied the battle is fully
+     * reproducible: `(slots, masterSeed)` determines every impact and the enemy order stream.
+     */
+    fun run(slots: List<SpawnSlotConfig>, maxTicks: Int, masterSeed: Long? = null): Outcome =
+        // The tick loop must run ON the (single) Default worker so engine coroutines interleave with
+        // it only at suspension points, in queue order.
+        runBlocking(Dispatchers.Default) {
+            Dispatchers.setMain(Dispatchers.Unconfined)
+
+            val stateManager = StateManager.newInstance(shouldAutoStart = true)
+            val actorManager = ActorManager.newInstance(shouldPutFarAwayActorsToSleep = false)
+            val collisionManager = CollisionManager.newInstance()
+            val viewportManager = ViewportManager.newInstance(minimumScaleFactor = 0.05f, maximumScaleFactor = 20.0f)
+            val musicManager = MusicManager.newInstance()
+            val soundManager = SoundManager.newInstance()
+            val prefs = object : UserPreferences {
+                override val areSoundEffectsEnabled: StateFlow<Boolean> = MutableStateFlow(false)
+                override val isMusicEnabled: StateFlow<Boolean> = MutableStateFlow(false)
+            }
+            val audioManager = AudioManager(stateManager, prefs, musicManager, soundManager)
+            val gameStateManager = GameStateManager(
+                stateManager, actorManager, viewportManager,
+                DefaultShipDesignLoader(), TurretGunLoader(), DefaultBattleTheme,
+            )
+            val tick = TickSource.manual()
+            val kubriko = Kubriko.newInstance(
+                stateManager,
+                // gameStateManager MUST precede actorManager (intra-frame ordering — see AppComponent).
+                gameStateManager, actorManager, collisionManager, viewportManager,
+                musicManager, soundManager, audioManager,
+                tickSource = tick, isLoggingEnabled = false, instanceNameForLogging = "sim-harness",
+            )
+
+            var impacts = 0
+            var penetrations = 0
+            var shipsLost = 0
+            var ticks = 0
+            // FNV-1a 64-bit fold over the ordered event stream — order + full field content, so any
+            // divergence (a reordered impact, a different damage magnitude) changes the digest.
+            var digest = FNV_OFFSET_BASIS
+            val sub: (ImpactEvent) -> Unit = { e ->
+                impacts++
+                when (e) {
+                    is ImpactEvent.Penetrate -> penetrations++
+                    is ImpactEvent.ShipLost -> shipsLost++
+                    else -> {}
+                }
+                // Tick-stamp so the digest also pins WHEN each event lands, not just its content.
+                digest = fold(digest, "$ticks|$e")
+            }
+            BattleEvents.subscribe(sub)
+
+            // Flush the engine's async pipeline before the next tick reads collision state — see the
+            // spike's KDoc. Pure yields (no wall-clock delay): dispatch order alone decides, which is
+            // what makes same-seed runs deterministic.
+            suspend fun drain() {
+                repeat(8) { yield() }
+            }
+
+            try {
+                tick.start()
+                gameStateManager.startScene(slots, masterSeed = masterSeed)
+                drain()
+                val startNanos = System.nanoTime()
+                while (gameStateManager.gameResult.value == null && ticks < maxTicks) {
+                    tick.tick(TICK_MS)
+                    ticks++
+                    drain()
+                }
+                val wallMs = (System.nanoTime() - startNanos) / 1_000_000.0
+                val simMs = ticks.toLong() * TICK_MS
+                Outcome(
+                    result = gameStateManager.gameResult.value,
+                    ticks = ticks,
+                    impacts = impacts,
+                    penetrations = penetrations,
+                    shipsLost = shipsLost,
+                    playerSurvivors = gameStateManager.activePlayerShips.size,
+                    enemySurvivors = gameStateManager.activeEnemyShips.size,
+                    speedup = if (wallMs > 0) simMs / wallMs else Double.POSITIVE_INFINITY,
+                    eventDigest = digest.toULong().toString(16).padStart(16, '0'),
+                )
+            } finally {
+                BattleEvents.unsubscribe(sub)
+                kubriko.dispose()
+            }
+        }
+
+    private const val FNV_OFFSET_BASIS: Long = -3750763034362895579L // 0xCBF29CE484222325
+    private const val FNV_PRIME: Long = 0x100000001B3L
+
+    /** FNV-1a fold of [chunk]'s UTF-16 code units into the running [hash]. Deterministic and pure. */
+    private fun fold(hash: Long, chunk: String): Long {
+        var h = hash
+        for (c in chunk) {
+            h = (h xor c.code.toLong()) * FNV_PRIME
+        }
+        // Record separator so concatenation is unambiguous (a|b differs from ab).
+        return (h xor 0x1FL) * FNV_PRIME
+    }
+}

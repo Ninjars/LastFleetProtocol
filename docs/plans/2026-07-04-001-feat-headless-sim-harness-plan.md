@@ -1,7 +1,7 @@
 ---
 title: "feat: Headless AI-vs-AI Simulation Harness"
 type: feat
-status: U1 PASSED (GO) — headless combat runs & is deterministic; U2+ may proceed
+status: U2 DONE — master seed + byte-identical event-stream digest (R2 met); U3+ may proceed
 date: 2026-07-04
 origin: conversation 2026-07-04 (highest-impact priorities); companion to
   docs/brainstorms/2026-07-04-battleplans-doctrine-requirements.md
@@ -142,7 +142,7 @@ side wins or a tick budget expires. Print outcome + ticks/sec.
 - **Exit criteria:** battle completes headless; ticks/sec measured against R1; obstacles
   documented. **A failed U1 stops the plan** (v1 lesson: don't build on unvalidated ground).
 
-### U2 — Determinism: master seed + replay-identity test
+### U2 — Determinism: master seed + replay-identity test — ✅ DONE (2026-07-04)
 
 Thread a single master seed from the entry point through DI/factories to every RNG consumer
 (derive per-consumer sub-seeds, e.g. `masterSeed xor consumerTag`, so consumers stay
@@ -152,6 +152,23 @@ float accumulation, subscriber ordering).
 
 - **Exit criteria:** digest test green in CI; default game behaviour unchanged (R7).
 - Resolves design-doc **I3** (RNG model → per-consumer seeded) — fold back on completion.
+
+> **Outcome (2026-07-04): DONE.** `GameStateManager.startScene(slots, masterSeed: Long? = null)`
+> is the seam. When a master seed is supplied, `BattleSeeds.derive(seed, Consumer)` splits it (via
+> the existing `CombatRandom.mixSeed` SplitMix64 finalizer) into decorrelated sub-seeds for the two
+> stochastic subsystems: `CombatRandom` (per-projectile impact resolution) and the enemy
+> `RandomAdmiral` (order stream — previously pinned to a constant `DEFAULT_SEED`, so the seed now
+> reaches it too). **R7 held:** with no master seed the shipped game keeps its exact per-battle
+> `nextBattleSeed` lifecycle and the admiral's own default seed — the override is purely additive,
+> no headless/mode fork, full `:features:game:impl:jvmTest` suite green.
+> **R2 met** by `MasterSeedDeterminismTest` over a 64-bit FNV-1a fold of the ordered, tick-stamped
+> `ImpactEvent` stream (in the shared `HeadlessBattleHarness`, extracted from the U1 spike):
+> same seed `0x5EED` → identical digest `74002f80409d` (137 impacts, 10 lost) twice; seed `0xBEEF`
+> → `635b5e722b41` (88 impacts) — the seed genuinely reaches every consumer, no variance collapse.
+> Residual-nondeterminism audit: the single-worker recipe (U1 piece 4) already fixes async
+> interleave order; `BattleEvents` subscriber list is insertion-ordered; no `Random.Default` /
+> wall-clock in sim; sub-seed derivation is integer-only (cross-platform). The full JSONL recorder
+> (order/engagement/position events) is U4 — U2's digest rides the existing impact stream.
 
 ### U3 — Scenario input: serialized initial conditions
 
@@ -207,7 +224,10 @@ are the API).
 ## Open Questions
 
 - [U1] Which manager subset is the minimal headless set? (Spike answers.)
-- [U2] Sub-seed derivation scheme + where the master seed lives in DI.
+- [U2] ~~Sub-seed derivation scheme + where the master seed lives in DI.~~ **Resolved:**
+  `BattleSeeds.derive` (SplitMix64 finalizer, per-`Consumer` tag); the seed enters via a
+  `startScene(slots, masterSeed)` parameter, not DI — the harness is a direct caller and the shipped
+  game never supplies one (R7). A DI-level default is unnecessary and would risk the additive-only rule.
 - [U4] Event schema versioning discipline once Phase B's damage events merge.
 - [U5] Parallel battles in-process (multi-Kubriko isolation) vs sequential — only revisit
   if sequential misses the R1 budget.

@@ -20,6 +20,7 @@ import jez.lastfleetprotocol.prototype.components.game.utils.centroidOrNull
 import jez.lastfleetprotocol.prototype.components.game.audio.BattleSoundPlayer
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.CombatEventLogger
+import jez.lastfleetprotocol.prototype.components.game.combat.BattleSeeds
 import jez.lastfleetprotocol.prototype.components.game.combat.CombatRandom
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.debug.DebugVisualiser
@@ -49,6 +50,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import jez.lastfleetprotocol.prototype.di.Singleton
+import kotlin.random.Random
 import me.tatarka.inject.annotations.Inject
 
 /**
@@ -847,6 +849,17 @@ class GameStateManager(
     private var nextBattleSeed: Long = 1L
     private var combatRandom: CombatRandom = CombatRandom(nextBattleSeed)
 
+    /**
+     * Master-seed override for reproducible harness battles (harness plan U2, R2). When a
+     * [startScene] call supplies one, both stochastic subsystems — [combatRandom] and
+     * [enemyAdmiral] — are re-seeded from decorrelated [BattleSeeds] sub-seeds, so
+     * `(scenario, masterSeed)` fully determines the battle and different master seeds diverge across
+     * every consumer at once. **Null in the shipped game** (`startScene` defaults to it), which then
+     * keeps its existing per-battle RNG lifecycle byte-for-byte (R7). Retained across [clearScene] so
+     * a [restartScene] replays the same seeded battle.
+     */
+    private var masterSeed: Long? = null
+
     val activePlayerShips: List<Ship> get() = playerShips
     val activeEnemyShips: List<Ship> get() = enemyShips
 
@@ -1027,8 +1040,18 @@ class GameStateManager(
      * fallback to an immediate DEFEAT, matching the previous all-gates-failed
      * behaviour.
      */
-    suspend fun startScene(slots: List<SpawnSlotConfig>) {
+    suspend fun startScene(slots: List<SpawnSlotConfig>, masterSeed: Long? = null) {
         stateManager.updateIsRunning(true)
+
+        // Master-seed override (harness plan U2, R2): when supplied, re-seed combat from a
+        // decorrelated sub-seed so (scenario, masterSeed) fully determines this battle. The enemy
+        // admiral is re-seeded from the same master seed at its construction below. When null the
+        // shipped game keeps its per-battle nextBattleSeed lifecycle untouched (R7). Stored so a
+        // restartScene replays the same seeded battle.
+        this.masterSeed = masterSeed
+        masterSeed?.let { seed ->
+            combatRandom = CombatRandom(BattleSeeds.derive(seed, BattleSeeds.Consumer.COMBAT))
+        }
 
         // Fresh result / stalemate-timeout state for the new scene (U6). Also
         // clears any stale result left on this singleton manager from a previous
@@ -1192,7 +1215,15 @@ class GameStateManager(
         // restart replays an identical, reproducible enemy order stream. Ticked from tickSquadrons.
         // U10 ablation lever (b): mode comes from Phase2AblationConfig (baseline AGGRESSION_WEIGHTED;
         // flip to PURE_RANDOM to isolate opponent legibility).
-        enemyAdmiral = RandomAdmiral(mode = Phase2AblationConfig.ADMIRAL_MODE)
+        // Harness master seed (U2, R2): when supplied, the admiral draws from a sub-seed decorrelated
+        // from the combat stream, so different master seeds vary the enemy order stream too. With no
+        // master seed it keeps RandomAdmiral's own default seed unchanged (R7).
+        enemyAdmiral = RandomAdmiral(
+            random = masterSeed
+                ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.ENEMY_ADMIRAL)) }
+                ?: Random(RandomAdmiral.DEFAULT_SEED),
+            mode = Phase2AblationConfig.ADMIRAL_MODE,
+        )
 
         // Cache lastLaunched as soon as the spawn loop is done (item B unit 2a
         // pattern). Doing this BEFORE the camera setup means a hypothetical
@@ -1514,7 +1545,9 @@ class GameStateManager(
     suspend fun restartScene() {
         _gameResult.value = null
         clearScene()
-        startScene(lastLaunched ?: DemoScenarioPreset.SLOTS)
+        // Replay with the same master seed if one was set (U2): a seeded restart reproduces the
+        // battle exactly. Null (shipped game) keeps clearScene's fresh per-battle seed.
+        startScene(lastLaunched ?: DemoScenarioPreset.SLOTS, masterSeed = masterSeed)
     }
 
     /**
