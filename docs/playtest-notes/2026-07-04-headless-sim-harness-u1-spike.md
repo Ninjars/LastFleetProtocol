@@ -77,3 +77,27 @@ Also required (already known): `tickSource.start()` before ticking (runs
 
 `game_design.md` I3 (seeded per-consumer), `docs/ai_architecture.md` (`:tools:sim-runner` as a
 second composition root), `docs/ai_workflows.md` ("run a sweep"). U2–U6 may now proceed.
+
+## Addendum (2026-07-04, later): Kubriko 0.1.2 → 0.5.0 upgrade
+
+The engine was upgraded to Kubriko 0.5.0 (with its forced toolchain train: Kotlin 2.4.0,
+Compose MP 1.11.1, coroutines 1.11.0, KSP 2.3.9, hot-reload 1.1.1). Zero simulation-code
+changes were needed; the headless recipe above survives unchanged (`operationChannel`
+swallow, `asStateFlowOnMainThread`, `shouldPutFarAwayActorsToSleep`, `ManualTickSource`
+are all identical in 0.5.0).
+
+**Determinism correction to the claim above:** the "identical combat tally" result was
+*scheduling luck*, not a guarantee. On 0.1.2, six same-seed runs produced `impacts=145`
+every time; on 0.5.0 the same test jitters `impacts=150–154` (`shipsLost` stable at 13).
+Draining to snapshot quiescence (allActors/collidables/collisionDetectors unchanged across
+two consecutive windows) does **not** fix it and costs ~3x throughput — the race is inside
+the engine's `Dispatchers.Default` batch processing, within the tick, not in cross-tick
+visibility (`CollisionManagerImpl.onUpdate` reads the same Main-settled snapshots at both
+tags). This **hardens the case for the U2 synchronous-add Kubriko patch**: it is now the
+fix for R2 determinism as well as R1 throughput, and the pump becomes removable entirely.
+
+0.5.0 also brings direct harness-relevant goods: per-module `CLAUDE.md` docs (0.3.0),
+consumer-facing zero-allocation collision extensions (`collidesWithAny`,
+`firstCollisionWith`, 0.4.3), and allocation-free raycasts (`raycast`, `segmentCast`,
+`raycastDistance`, 0.4.3–0.5.0) — see the upgrade commit message for the adoption
+assessment.

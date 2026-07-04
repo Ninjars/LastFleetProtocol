@@ -136,6 +136,12 @@ class HeadlessBattleSpikeTest {
 
         // Let the Default operationChannel + flowOn(Default) maps run and the Unconfined Main
         // collectors settle before the next tick reads collision state.
+        // Known limit (Kubriko 0.5.0): tallies jitter by ~±2 impacts across same-seed runs
+        // (they were stable on 0.1.2 by scheduling luck). Draining to snapshot quiescence
+        // (allActors/collidables/collisionDetectors unchanged across two windows) does NOT fix
+        // it and costs ~3x throughput — the race is inside the engine's Default-pool
+        // processing, not in cross-tick visibility. The U2 synchronous-add Kubriko patch is
+        // the real fix for both this and R1 throughput.
         suspend fun drain() {
             repeat(4) { yield() }
             delay(1)
