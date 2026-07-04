@@ -1,11 +1,22 @@
 ---
 title: "feat: Headless AI-vs-AI Simulation Harness"
 type: feat
-status: draft
+status: BLOCKED — U1 spike hit fallback-ladder rung (c); reassess before U2+
 date: 2026-07-04
 origin: conversation 2026-07-04 (highest-impact priorities); companion to
   docs/brainstorms/2026-07-04-battleplans-doctrine-requirements.md
 ---
+
+> **U1 outcome (2026-07-04): BLOCKED.** The engine boots/ticks/resolves headless and fast
+> (~200–1000×), but the collision/damage core does not function headless — Kubriko mediates
+> actor/collidable/detector visibility through `Dispatchers.Main`-dispatched, debounced flows
+> (`asStateFlowOnMainThread`), which run only partially/racily without the Compose/EDT frame
+> pump. Bullet detectors never enter the collision snapshot ⇒ `impacts=0`; pacing to real time
+> doesn't fix it. Full write-up + reassessment options in
+> `docs/playtest-notes/2026-07-04-headless-sim-harness-u1-spike.md`; reproduction in
+> `features/game/impl/src/jvmTest/.../harness/HeadlessBattleSpikeTest.kt`. **Do not start U2–U6
+> until the reassessment (headless dispatcher pump, or a Kubriko patch to the scope-based
+> `asStateFlow`) lands.**
 
 # Headless AI-vs-AI Simulation Harness
 
