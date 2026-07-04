@@ -102,9 +102,12 @@ Architecture facts (verified 2026-07-04):
   `:components:game-core:api` + `:features:game:impl`. Note this *is* a deliberate exception
   to "only :composeApp wires impl modules": the runner is a second composition root, not a
   feature; record it in `docs/ai_architecture.md`.
-- **Coordination risk:** Phase 3 Phase B (branch `phase-3-impact-model`) is actively
-  extending the damage path and likely `BattleEvents`. Build the harness off `main`; keep
-  U4's event additions minimal and rebase-friendly; reconcile schemas when Phase B merges.
+- **Coordination (updated 2026-07-04):** Phase 3 merged to `main` 2026-07-03 (through U11 —
+  AP/HE split, directional armour, two-texture loss), so the damage path and any Phase 3
+  additions to `BattleEvents` are stable to build against. Re-survey the event surface at U4
+  before designing the log schema. Phase 3's numeric-feel playtest passed pre-merge, but its
+  balance surface (TTK bands, damage pacing, stalemate tendency) has only been smoke-tested —
+  sweeping it is the harness's first customer, alongside the queued spinal-weapons plan.
 
 ## Implementation Units
 

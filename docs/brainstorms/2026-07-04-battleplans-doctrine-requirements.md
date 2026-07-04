@@ -26,8 +26,9 @@ intervenes to exploit what the plan cannot see. This *reframes the agency thesis
 
 One design, three Phase 2 blockers addressed:
 
-1. **Agency re-test** — passivity becomes a measurable baseline, and *Refuse Engagement* (R7)
-   turns "not engaging" into a designed doctrine with counters rather than a degenerate default.
+1. **Agency re-test** — passivity becomes a measurable baseline, and *Skirmish* (R7) turns
+   damage-minimising standoff play into a designed doctrine with counters — adjudicable under
+   the battle clock (R20) — rather than a degenerate default.
 2. **Enemy admiral competence** — the RandomAdmiral placeholder becomes a plan-executing
    admiral for free: pick a plan, execute its triggers. Legible pressure without full
    adaptive intelligence (which remains the future "AI admiral" phase).
@@ -35,11 +36,21 @@ One design, three Phase 2 blockers addressed:
    becomes structurally impossible: engagement release is an element-level policy, not a
    global contact reaction. Squadrons move *with intent* derived from their role in the plan.
 
-**Dependency:** battleplans mechanically depend on Phase 3's impact model. Encircle and Flank
-pay off through **rear/flank arcs against directional armour** — which does not exist until
-Phase 3 lands — and "punishing static play" requires damage that makes geometry consequential.
-This phase therefore sequences **after Phase 3, before the current Phase 4** (sectional
-design), which is bumped to Phase 5 on adoption (see fold-back).
+**Premise (new, explicit):** battles are consensual. A fleet that flat-out refuses engagement
+resolves that refusal at a wider game layer (strategic/pre-battle — out of skirmish scope);
+by the time the simulation starts, both fleets have accepted battle. Doctrines may *delay,
+stretch, and frustrate* an engagement (R7), but never decline it.
+
+**Dependency status (updated 2026-07-04):** battleplans mechanically depend on Phase 3's
+impact model — Encircle and Flank pay off through **rear/flank arcs against directional
+armour**, and "punishing static play" requires damage that makes geometry consequential.
+Phase 3's implementation is **merged to `main`** (all 11 units; numeric-feel playtest passed
+pre-merge), so the mechanical dependency is satisfied. The formal §9 checkpoint note ("do
+deaths tell stories?") is not yet recorded — write it before this phase opens, since its
+verdict is this phase's foundation. This phase sequences **after that, before the current
+Phase 4** (sectional design), which is bumped to Phase 5 on adoption (see fold-back). The
+spinal-weapons/combat-AI plan (`docs/plans/2026-07-03-001`) is queued ahead of it and
+changes weapon arcs + combat AI — land it first.
 
 **Instrumentation:** the phase checkpoint gains a quantitative gate via the headless
 simulation harness (`docs/plans/2026-07-04-001-feat-headless-sim-harness-plan.md`): the
@@ -106,10 +117,19 @@ the plan flows around the gap) / **release** it back. Detached state is explicit
 - R6. **Assault** — concentrated, tempo: fast van engages first to disrupt and soften; heavy
   hammer element follows to punch through the centre; intended end-state sandwiches the enemy
   between surviving van and arriving hammer.
-- R7. **Refuse Engagement** — defensive: screen trades space for time, main body withdraws in
-  good order, reserve positioned for the counterattack trigger (enemy formation stretched /
-  overextended). *This plan is why passivity stops being degenerate: not engaging becomes a
-  doctrine with explicit counters.*
+- R7. **Skirmish** — defensive, dispersed, on the clock: the fleet fights at **maximum
+  range** and draws the enemy in, whittling charging formations as they close; elements
+  **disperse into small mutually-supporting groups** that deny the enemy a solid battle while
+  keeping local fire support; the doctrine's goal is to **stretch the fight and minimise
+  received damage**, winning the adjudication when the battle clock (R20) expires. Its
+  designed weakness: dispersal has no mass to repel **fast flanking formations**, which run
+  the small groups down piecemeal. Mechanically this is the plan that promotes the **Far**
+  engagement-range band (noted as a future axis value in the Phase 2 posture model) from
+  future to real — a sanctioned axis extension, not a new behaviour; dispersal itself is
+  expressed at L2 (more elements, wider lanes), not as new squadron behaviour. *This plan is
+  why passivity stops being degenerate: damage-minimising standoff play becomes a doctrine
+  with explicit counters — while flat refusal stays out of scope per the consensual-battle
+  premise.*
 - R8. **Encircle** — distributed geometry: light horn elements loop to the enemy rear arc
   while the compact centre pins, counter-rotating to keep its face toward the enemy.
 - R9. **Flank (Pincer)** — two even, self-sufficient elements advance on both enemy flanks,
@@ -123,16 +143,19 @@ the plan flows around the gap) / **release** it back. Detached state is explicit
 
   | | beats | because |
   |---|---|---|
-  | **Line** | Assault, Refuse | formed mutual-support fire blunts the punch; patience + formed mass beats a refuser who cedes the field |
+  | **Line** | Assault, Flank | formed mutual-support fire blunts the punch; concentrated mass defeats pincer arms in detail as they arrive separated |
   | **Assault** | Encircle, Flank | the thinned centre / a lone flank element is defeated in detail by the concentrated punch |
-  | **Encircle** | Line, Flank | slow compact formations can't refuse their rear; the compact centre outmasses either half-fleet while horns envelop |
-  | **Flank** | Line, Refuse | a line can't face both ways; split elements cut a withdrawing fleet's retreat axis |
-  | **Refuse** | Assault, Encircle | the punch lands on empty space and stretches; horns loop around a fleet that has left, and get counterattacked piecemeal |
+  | **Encircle** | Line, Skirmish | slow compact formations can't refuse their rear; fast horns run down dispersed small groups piecemeal |
+  | **Flank** | Skirmish, Encircle | two self-sufficient sweeps herd and corner dispersed groups; each even element outmasses a horn and the thinned pinning centre |
+  | **Skirmish** | Assault, Line | the charge is kited and whittled, the punch lands on dispersing groups; the slow wall can never force engagement and loses on the clock |
 
 - R11. **Asymmetry exploitation:** plan effectiveness must interact with fleet composition
-  (fast fleet → Encircle/Flank affinity; heavy fleet → Line/Assault; outnumbered → Refuse).
-  The harness composition × plan sweep quantifies this; if composition never overturns an
-  edge, the asymmetry pillar of the design has failed.
+  (fast fleet → Encircle/Flank affinity; heavy fleet → Line/Assault; long-ranged or
+  outgunned-but-faster → Skirmish). The harness composition × plan sweep quantifies this; if
+  composition never overturns an edge, the asymmetry pillar of the design has failed. These
+  affinities are also the seam where `docs/factions.md` §3's doctrine axes attach (line of
+  battle → Line; combined arms → Assault/Flank; the raid → Encircle/Skirmish) — reconcile at
+  planning.
 
 **Legibility (the tells — this is a first-class requirement, not polish)**
 
@@ -140,7 +163,8 @@ the plan flows around the gap) / **release** it back. Detached state is explicit
   distinguishable formation silhouette + motion signature. Working tells — Line: single broad
   front, uniform slow closure; Assault: deep column, van closing at ~2× fleet speed;
   Encircle: widening horns + counter-rotating centre (crescent); Flank: two separating
-  groups, empty centre; Refuse: negative closure, screen posture. Timescale anchor: tells
+  groups, empty centre; Skirmish: many small dispersed clusters holding maximum range,
+  neutral-to-negative closure. Timescale anchor: tells
   readable within **~30–45 s of formation resolving**, leaving ≥1 repositioning window
   (30–60 s) to respond.
 - R13. **Intel assessment as a UI element and as code symmetry.** A geometry classifier
@@ -184,6 +208,18 @@ the plan flows around the gap) / **release** it back. Detached state is explicit
   execution by a measurable margin; (c) tell-legibility probe — a human shown the first 60 s
   identifies the enemy plan with high accuracy (target ≈ 80 %).
 
+**Battle resolution (new structural requirement)**
+
+- R20. **The battle clock.** Battles gain a **hard time cap** (working figure: ~1.5× the
+  5-minute experiential target, i.e. ~7–8 min; tune with the harness). At the cap, the battle
+  is **adjudicated on points** — a damage/tonnage differential (exact formula at planning) —
+  rather than declared a draw. This does three jobs: it kills endless stalemates (the Phase 1
+  heavy-vs-heavy finding) structurally; it makes Skirmish's "minimise received damage"
+  strategy a *real victory path* rather than a non-result; and it puts every doctrine on a
+  clock — a Line that cannot force engagement before the cap *loses* to the fleet that
+  out-whittled it. The harness measures cap-hit frequency per matchup; a matchup that
+  routinely times out is a tuning signal, not a rules problem.
+
 ## Success Criteria
 
 - The battle reads as **two doctrines colliding**, not two clumps converging: an observer can
@@ -192,7 +228,7 @@ the plan flows around the gap) / **release** it back. Detached state is explicit
   split") and the *intervention* ("I detached the reserve / advanced the commit") that won the
   battle — and the harness shows intervention beats non-intervention (R19b).
 - Passive play is no longer degenerate: an unattended plan loses to an attended one, and
-  Refuse-as-doctrine has real counters.
+  Skirmish-as-doctrine has real counters and a real (clock-adjudicated) win condition.
 - Phase 2's command surface is untouched underneath — detaching a squadron drops the player
   into exactly the game that shipped in Phase 2.
 
@@ -206,7 +242,7 @@ the plan flows around the gap) / **release** it back. Detached state is explicit
 - **Named formation shapes within squadrons remain deferred** (Phase 2 decision stands);
   elements arrange *squadrons*, not ships.
 - **Faction doctrine flavour is out** — but R4's data-authored plans are the seam where
-  `docs/factions.md` doctrines later attach (see reconciliation note).
+  `docs/factions.md` §3's doctrine axes later attach (affinity mapping sketched in R11).
 - **Terrain stays parked** — lanes are geometry relative to the inter-fleet axis, not map
   features.
 
@@ -222,34 +258,43 @@ the plan flows around the gap) / **release** it back. Detached state is explicit
 - **Five plans, soft edges, pentagram structure (R10)** — small enough to author and balance,
   rich enough that reading matters; hard counters rejected (blind pick at t=0 must not decide
   the battle).
-- **Refuse Engagement is in the v1 roster** — the passivity fix is a designed doctrine, not a
-  penalty mechanic.
+- **Battles are consensual; Skirmish replaces Refuse** — flat refusal of engagement is a
+  strategic-layer decision, out of skirmish scope. The defensive doctrine in the roster is
+  Skirmish (kite, disperse, whittle, win the clock), and the **battle clock + points
+  adjudication (R20)** is what makes it — and the passivity fix generally — resolvable inside
+  a battle simulation.
 - **Static-plan enemy first (R18)** — legibility before intelligence.
 - **Physical re-form as the only re-plan cost (R16)** — no abstract meters.
 
 ## Dependencies / Assumptions
 
-- **Phase 3 impact model landed**: directional armour (rear-arc payoff), damage that punishes
-  bad geometry, TTK inside the 30–90 s band. Without these, Encircle/Flank/Assault have no
-  mechanical teeth.
+- **Phase 3 impact model**: **merged to `main`** (directional armour, AP/HE split,
+  two-texture loss; numeric-feel playtest passed pre-merge). Outstanding: the formal §9
+  checkpoint note and plan-status closure. Without directional armour and geometry-punishing
+  damage, Encircle/Flank/Assault have no mechanical teeth — that dependency is now met.
 - **Headless harness available** (companion plan doc) for R19 gates.
 - Phase 2 squadron/order/posture surface as shipped on `main` (verified: standing orders ×
-  combat state × two-axis posture, fleet-geometry-derived targets).
+  combat state × two-axis posture, fleet-geometry-derived targets). R7 additionally promotes
+  the posture model's reserved **Far** range-band value.
 - Assumes the inter-fleet axis/geometry computation from the fleet-relative command model can
   serve as the lane coordinate system (verify at planning).
-- **Reconciliation required:** `docs/fleet_design.md` and `docs/factions.md` (authored
-  2026-07-03) are **not yet on `main`** — they live on another workspace's branch. Plan
-  affinities (R11) and the faction-doctrine seam (R4) must be reconciled with the keel/ship/
-  weapon catalog and faction identities when those docs merge.
+- `docs/fleet_design.md` and `docs/factions.md` are now on `main` (2026-07-03): plan
+  affinities (R11) and the faction-doctrine seam (R4) reconcile against the keel/ship/weapon
+  catalog and §3 doctrine axes at planning. The queued spinal-weapons/combat-AI plan
+  (`docs/plans/2026-07-03-001`) changes weapon arcs/AI and should land first.
+- **R20 (battle clock) is a battle-resolution change with reach beyond this phase** — it
+  alters the win condition for every mode and interacts with the ~5-min anchor; it may be
+  worth pulling forward into Phase 3's tuning if stalemates block that checkpoint.
 
 ## Outstanding Questions
 
 ### Resolve Before Planning
 
-- **D1. Double-refuse stalemate.** Refuse vs Refuse (or vs a patient Line) can produce a
-  no-battle. Options: accept-and-detect (draws are a legitimate skirmish outcome; harness
-  measures frequency), field-control scoring, shrinking battlespace. *Leans accept-and-detect
-  for v1* — but decide consciously.
+- **D1. Battle-clock parameters (R20).** Cap length (working: ~1.5× the 5-min target) and
+  the points-adjudication formula (damage differential? surviving tonnage? weight recent
+  damage?). Also whether a narrow differential band still counts as a draw. The former
+  "double-refuse stalemate" question is resolved by construction: Skirmish vs Skirmish goes
+  to points at the cap.
 - **D2. Posture ownership.** Does engagement posture (orbit/chase × range) become plan/element-
   owned under P1, or stay a player-adjustable per-squadron knob alongside plan control? (Leans:
   element sets defaults, player adjustment = a lightweight override that doesn't detach.)
@@ -275,7 +320,8 @@ the plan flows around the gap) / **release** it back. Detached state is explicit
 
 1. Discuss/adopt this direction; resolve D1–D3.
 2. On adoption, apply the design-doc fold-back below.
-3. `/ce:plan` once Phase 3 Phase B is merged and the harness plan is underway.
+3. `/ce:plan` once the Phase 3 checkpoint closes (implementation already merged) and the
+   harness plan is underway; sequence relative to the queued spinal-weapons/combat-AI plan.
 
 **Design-doc fold-back (on adoption, per `game_design.md` §10 — NOT yet applied):**
 - §9: insert **Phase 4 — The clash of doctrines (battleplans)** after Phase 3; renumber
@@ -285,3 +331,6 @@ the plan flows around the gap) / **release** it back. Detached state is explicit
 - §5: note that the fleet-level orchestrator promised there ("the player *is* the fleet-level
   layer") acquires a concrete default implementation — the battleplan — for *both* admirals.
 - §9 Phase 2 outcome note: point the agency re-test at the new phase explicitly.
+- Record the **consensual-battle premise** and the **battle clock + points adjudication
+  (R20)** as battle-structure decisions (§1 scope note / §6 timescale anchors — the cap is a
+  new anchor row).
