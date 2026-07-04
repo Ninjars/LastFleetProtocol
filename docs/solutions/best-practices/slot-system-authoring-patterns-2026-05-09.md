@@ -25,7 +25,7 @@ through `SlotAssignment` records. The runtime converter emits transformed slot g
 `InternalSystemSpec.bounds`, giving item E a deterministic line-trace surface without joining UI-only
 authoring state back into combat.
 
-Plan: `docs/plans/2026-05-09-001-feat-slot-system-dev-ship-builder-refactor-plan.md`.
+Plan: the slot-system dev-ship-builder refactor plan (2026-05-09; removed 2026-07-04 — git history).
 
 ## Guidance
 

@@ -10,7 +10,7 @@
   and scaffolding are committed; the feel-capture below is the hard exit
   criterion and is intentionally blank until played.
 
-> The previous battle-feel pass (`docs/plans/2026-05-01-001-feat-battle-feel-pass-plan.md`)
+> The previous battle-feel pass (plan of 2026-05-01, removed 2026-07-04 — git history)
 > left its feel-capture TODO unfilled. Per the U8 execution note, **this unit is
 > not done until the verdict and cause attribution below are written from actual
 > play.** Do not mark Unit 8 complete on the strength of the retune alone.

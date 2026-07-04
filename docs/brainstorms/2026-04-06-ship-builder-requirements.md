@@ -1,7 +1,13 @@
 ---
 date: 2026-04-06
 topic: ship-builder
+status: phases 0-3 shipped; phase 4 (undo/redo) deferred indefinitely
 ---
+
+> **Banner (2026-07-04):** Phases 0–3 shipped; Phase 4 (undo/redo, R29) never started —
+> acceptable dev-tool polish debt, recorded here only. The *player-facing* designer
+> direction is now governed by `game_design.md` §3 (sectional grammar); this doc remains
+> the record of the dev tool's requirements.
 
 # Ship Builder
 

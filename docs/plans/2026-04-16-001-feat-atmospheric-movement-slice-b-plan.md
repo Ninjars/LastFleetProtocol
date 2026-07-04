@@ -1,11 +1,17 @@
 ---
 title: "feat: Atmospheric Movement Slice B — Keels, lift gate, and lift-failure death"
 type: feat
-status: active
+status: superseded (lift-failure death replaced by Phase 3's loss model; keel spec still feeds S2)
 date: 2026-04-16
 deepened: 2026-04-17
 origin: docs/brainstorms/2026-04-10-atmospheric-movement-requirements.md
 ---
+
+> **v1-era plan — do not resume as written (banner added 2026-07-04).** The lift-failure
+> death mechanic here is superseded by Phase 3's two-texture loss model (`LiftFailed` folded
+> into the recoverable `Withdrawing` lifecycle, Phase 3 U9). The **Keel/lift data-model
+> spec** remains the standing input to `game_design.md` §8 **S2** (keel disposition) —
+> consult it when Phase 5 (sectional design) opens.
 
 # feat: Atmospheric Movement Slice B — Keels, Lift Gate, and Lift-Failure Death
 

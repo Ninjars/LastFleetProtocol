@@ -1,8 +1,9 @@
 # Last Fleet Protocol — Core Design Document
 
 **Status:** Active — v2 ("skirmish reframe"), 2026-06-12.
-**Supersedes:** the v1 prototype framing previously in this file, and the sequencing in
-`docs/brainstorms/2026-04-24-core-gameplay-roadmap-requirements.md` (now marked superseded).
+**Supersedes:** the v1 prototype framing previously in this file, and the sequencing in the
+old core-gameplay roadmap brainstorm (2026-04-24; removed in the 2026-07-04 docs cleanup —
+git history preserves it).
 **Companions:** `docs/ship.md` and `docs/weapons.md` remain the detailed mechanics references;
 where this document conflicts with them, this document wins and they get updated (same rule as
 the old CCD-4: docs never silently rot).
@@ -413,7 +414,9 @@ for its own brainstorm when its phase (§9) comes up. **Bold** = highest leverag
   proposal: 3 — gunship, destroyer/cruiser, battleship) and variants per socket (2–3) for the
   validation fleet. Combinatorics stay small deliberately.
 - S2. Keel disposition: distinct part type vs. "the engineering section". Affects data
-  migration of v4 designs.
+  migration of v4 designs. The v1 keel/lift spec
+  (`docs/brainstorms/2026-04-10-atmospheric-movement-requirements.md`, Slice B) is the
+  standing input — consult before resolving.
 - S3. Does validating the direction need the player-facing designer at all, or do hand-authored
   loadout variants suffice until the loop is proven? (Leans: data model + dev authoring first,
   player UI later — but the *trade-off structure* must be exercised by the validation fleet's
@@ -530,5 +533,5 @@ not now.
 - Each phase opens with its own brainstorm (`docs/brainstorms/`) and plan (`docs/plans/`),
   inheriting this document's decisions. Divergences discovered during a phase are folded back
   into this file in the same change.
-- The old roadmap (`docs/brainstorms/2026-04-24-core-gameplay-roadmap-requirements.md`) is
-  historical context only.
+- The old roadmap brainstorm (2026-04-24) and the other superseded v1-era plan/brainstorm
+  docs were removed in the 2026-07-04 docs cleanup; git history preserves them.
