@@ -155,12 +155,14 @@ design language never becomes its own blocking phase.
 
 ## 8. Open questions
 
-- **U1. Plot texture.** Keep the modern-CIC plot exactly as shipped, or add *period grade*
-  (subtle scanline/phosphor bloom) as a toggleable layer? Leans: ship chrome first, judge
-  whether the plot feels out of place inside it. Never at the cost of legibility.
-- **U2. The player's navy.** Whose insignia is on the chrome? Options: an unnamed player
-  admiralty (neutral), one canonical faction as "you," or setup-selected. Interacts with
-  `factions.md` §4 identity work — decide there, consume here.
+- **U1. Plot texture.** *Resolved (2026-07-04):* the plot's style is revisited **after** the
+  rest of the UI — ship chrome first, judge the plot inside it. Never at the cost of
+  legibility.
+- **U2. The player's navy.** *Resolved (2026-07-04):* chrome ships **generic** (unnamed
+  player admiralty) — but the token layer is designed for **runtime theme-detail swapping**
+  from day one (insignia, accent hue, decal set as theme tokens, not baked into components),
+  so faction-chosen chrome details can arrive later without a rework. This is a slice-0
+  architecture requirement, not deferred polish.
 - **U3. Blueprint substrate** (designer): cyanotype blue vs vellum/ink. Cheap to prototype
   both in slice 4.
 - **U4. Accessibility.** Cyan/red friend/foe + red/amber alarms needs a colourblind audit;
