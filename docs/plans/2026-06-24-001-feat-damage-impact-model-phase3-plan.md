@@ -113,7 +113,7 @@ None — internal simulation logic on an established engine with strong local pa
 
 - **KTD1 — Phase behind the R17 legibility gate.** Phase A lands the narratable model (state machine + icon strip + event seam) over the *existing* `ArcDamageRouter` hit path and is checkpointed for legibility before Phase B builds the full AP/HE/armour/DC/loss simulation. Honours "fix legibility before adding simulation" structurally.
 - **KTD2 — Instance-keyed `ShipSystems`.** Replace `Map<InternalSystemType, InternalSystem>` with an instance-keyed collection (stable id + type), so weapons-as-modules and multi-instance auxiliaries (R6/R12/R14) are representable and individually iconned. *Alternative rejected:* a parallel turret damage model — fragments the state machine, icon strip, and event seam across two code paths.
-- **KTD3 — One coordinate frame.** Reconcile slot/keel `bounds` into the class-rectangle space (`hullBoundsForClass`) at conversion time, so collision contact, AP/HE ray placement, area-burst placement, and overlap tests all share one frame. Resolves the verified mismatch (bounds authored for the old ~100×100 close-in view).
+- **KTD3 — One coordinate frame (amended 2026-06-25: faithful per-piece polygons).** Reconcile slot/keel/hull geometry into one canonical frame at conversion time so collision contact, AP/HE ray placement, area-burst placement, and overlap tests all share it. Resolves the verified mismatch (geometry authored for the old ~100×100 close-in view). **The canonical frame is the real, faithfully-scaled hull — a *uniform* metric scale that fits the authored length onto the class nominal length and preserves true proportions** (NOT an anisotropic squash into the thin class rectangle). The class rectangle (`hullBoundsForClass`) is retained only as the **degenerate single-piece fallback collider + debug outline**. This keeps the **composite concave-collider** path open: `HullCollider` is already per-piece `PolygonCollisionMask`, ships are a `List<HullDefinition>`, and modules carry parent-piece linkage — so a concave hull composes from convex sub-pieces. Two pieces of that path are net-new design targets for the units that consume geometry: **(a) external-perimeter vs internal-edge tagging** on hull geometry, and **(b) penetrating-ray traversal across convex sub-parts until an external edge is re-crossed** — built as abstractions in U5 (armour segments per *perimeter* edge) and U7 (ray primitive), with the rectangle/single-piece as the trivial case. **Staging:** U4 makes the *damage geometry* (`bounds`) faithful-uniform now (dormant until U7, so no live-gameplay change); switching the live collider to faithful per-piece polygons and reconciling turret mounts into the frame lands in U6/U7 (turret rework + ray consumption), each behind a legibility checkpoint.
 - **KTD4 — One area-burst primitive.** A circle (radius ∝ payload) overlapping module bounds + armour segments, *placed by source* (AP fuse terminus / HE detonation / volatile-module destruction). Replaces `ArcDamageRouter`; `Bullet` calls the new path.
 - **KTD5 — Directional armour on the existing interface.** Extend `ExternalPartAttributes`/`SerializableArmourStats` with a front/side/rear profile; each perimeter segment derives armour by its normal's alignment to the ship axes. Weakening reduces defence value and, more slowly, hardness — no permanent safe-zone.
 - **KTD6 — `Withdrawing` on the single lifecycle hook.** Add `Withdrawing` to `ShipLifecycle`; branch in the existing `onLifecycleTransition` `when`. Decouple `isValidTarget` from `Active` (Withdrawing is targetable but uncommandable). Update the inline victory tally in `GameStateManager.onShipLifecycleTransition` so a `Withdrawing` ship is treated as **still contesting** (not yet defeated) until removed — only removal/destruction drops it from the tally — and recovery can flip it back to `Active`. (Today's `none { is Active }` predicate would instant-defeat a side the moment its last ship left `Active`; Withdrawing must dodge that.) Retire/fold the existing single-system instakill (`LiftFailed`/reactor→`Destroyed(HULL)`) into this model — see Unit 9.
@@ -208,7 +208,7 @@ Phase A narrates damage over the **existing** `ArcDamageRouter` hit path (the 4 
 
 > **What the Phase A checkpoint can and cannot certify (read before relying on it).** Phase A runs on the 4 core systems (REACTOR/MAIN_ENGINE/BRIDGE/KEEL) over arc-direction routing. It therefore certifies **only** that *core-system state* (disabled/destroyed) reads at radar zoom. It does **not** certify (a) **weapon/turret legibility** — turrets aren't damageable modules until Unit 6, so "turrets silenced" (the marquee story) is unreachable here; nor (b) **spatial damage attribution** — arc routing isn't the spatial area-burst placement that ships (Units 4/7). Because Unit 6 re-keys systems to instances, the icon-strip data contract (per-type → per-instance snapshot, mapping, overflow) **changes after the gate**. So a Phase A pass is a *cheap early signal*, not terminal: **re-run the legibility check after Units 6–7** on the instance roster + spatial bursts. Determinism guarantees (KTD8) likewise apply from Unit 7 onward — Phase A's `shuffled(random)` arc overflow is not certified reproducible cross-platform.
 
-- [ ] **Unit 1: Per-module damage state machine (R7)**
+- [x] **Unit 1: Per-module damage state machine (R7)**
 
 **Goal:** Give each internal system an explicit `healthy → damaged → disabled (≥⅔ HP lost) → destroyed` state, exposed for narration and loss logic.
 
@@ -235,7 +235,7 @@ Phase A narrates damage over the **existing** `ArcDamageRouter` hit path (the 4 
 
 **Verification:** `ShipSystems` reports a correct per-system `DamageState` snapshot for a ship taking incremental damage; existing combat tests still pass.
 
-- [ ] **Unit 2: Combat-event seam extension + console-logger sink (R13)**
+- [x] **Unit 2: Combat-event seam extension + console-logger sink (R13)**
 
 **Goal:** Emit module-level narration events through the existing `BattleEvents`/`ImpactEvent` seam, with a console-logger sink as a debug instrument and the foundation for later audio/FX.
 
@@ -263,7 +263,7 @@ Phase A narrates damage over the **existing** `ArcDamageRouter` hit path (the 4 
 
 **Verification:** driving a ship to disable/destroy a system prints structured lines via the sink and delivers typed events to subscribers.
 
-- [ ] **Unit 3: Module-status icon strip on ship blips (R12)**
+- [x] **Unit 3: Module-status icon strip on ship blips (R12)**
 
 **Goal:** Render the always-on, glanceable per-ship capability state — one symbol per impaired module, colour-coded yellow → red → dark-red, hidden when healthy.
 
@@ -300,7 +300,7 @@ Phase A narrates damage over the **existing** `ArcDamageRouter` hit path (the 4 
 
 > **Unit 4 is the Phase B anchor.** It is load-bearing infrastructure, not a simulation feature — Units 5, 6, and 7 all depend on its single coordinate frame, so it must land first. It does not affect the Phase A legibility gate (it could even be prepped before the gate); it is placed in Phase B because its value is only realised once the full sim builds on it.
 
-- [ ] **Unit 4: Coordinate-space reconciliation (KTD3, R3 prerequisite)**
+- [x] **Unit 4: Coordinate-space reconciliation (KTD3, R3 prerequisite)**
 
 **Goal:** Put collision contact, ray placement, burst placement, and slot/segment overlap into one coordinate frame (the class rectangle).
 
@@ -326,7 +326,7 @@ Phase A narrates damage over the **existing** `ArcDamageRouter` hit path (the 4 
 
 **Verification:** converter tests show module bounds and class-rectangle hull share one frame; a hit point and a bounds-overlap test agree on which module is where.
 
-- [ ] **Unit 5: Directional hybrid armour + weakening (R4, R5)**
+- [x] **Unit 5: Directional hybrid armour + weakening (R4, R5)**
 
 **Goal:** Front/side/rear armour profile, derived per perimeter segment by normal alignment; persistent weakening of defence value and (slowly) hardness.
 
@@ -356,7 +356,7 @@ Phase A narrates damage over the **existing** `ArcDamageRouter` hit path (the 4 
 
 **Verification:** the resolver reads correct directional armour per hit; sustained fire on a facing measurably opens it (defence value then hardness) and the change persists.
 
-- [ ] **Unit 6: Instance-keyed systems + weapons-as-modules (R6)**
+- [x] **Unit 6: Instance-keyed systems + weapons-as-modules (R6)**
 
 **Goal:** Replace the one-per-type system map with an instance-keyed model so weapons and multi-instance auxiliaries are damageable, individually iconned modules.
 
@@ -388,13 +388,62 @@ Phase A narrates damage over the **existing** `ArcDamageRouter` hit path (the 4 
 
 **Verification:** the full meaningful-module roster is damageable and individually narratable; turret destruction silences fire; legacy predicates behave unchanged.
 
-- [ ] **Unit 7: AP/HE resolution + area-burst primitive (R1, R2, R2b, R3, R8)**
+> **U7 collision decision (confirmed 2026-06-28):** keep the **class-rectangle collider as the
+> broad phase** (cheap Kubriko trigger) and add a **precise inner-hull gate**: on a broad-phase hit,
+> map the contact into the canonical ship-local frame and test it against the faithful hull polygon.
+> A projectile that clears the rectangle but misses the real hull **flies through unaffected**
+> (treated like `Miss` — not consumed, continues to other targets), so the rectangle's slop never
+> manufactures phantom hits. The precise gate also yields the real struck-segment outward normal
+> (feeds directional armour + burst placement), replacing the bullet-to-centre normal approximation.
+> We deliberately do **not** switch the live Kubriko collider to faithful polygons in U7 (lower
+> regression risk); the broad/precise split is the long-term system.
+
+- [x] **Unit 7: AP/HE resolution + area-burst primitive (R1, R2, R2b, R3, R8)**
 
 **Goal:** Replace `ArcDamageRouter` with the AP/HE-branched resolution and the shared area-burst primitive; add the projectile stat fields and the seeded RNG seam.
 
 **Requirements:** R1, R2, R2b, R3, R5 (weakening applied here), R8
 
 **Dependencies:** Unit 4 (frame), Unit 5 (armour), Unit 6 (module targets)
+
+**Sub-unit staging (added 2026-06-28).** U7 is the deepest unit, so it is delivered in five
+sub-units across separate commits. The first three are **additive and compile/test independently**;
+the last two (`c` + `e`) are one **coupled** change — enriching `ImpactOutcome` forces the resolver,
+`impactEventFor`, `Bullet`, and the resolver tests to move in lockstep, so they cannot land as
+separately-compiling commits.
+
+- [x] **U7a — projectile data.** `ProjectileStats` gains `ammoType` (AP/HE) + burst radius/payload +
+  AP depth/overpen + HE pierce-compromise/depth fields (defaults preserve pre-U7 JSON). `turret_guns.json`
+  tagged (heavy/standard = AP, light = HE; placeholders, U11 tunes). Serialization round-trip test.
+  *(commit `9579df5`)*
+- [x] **U7b — seeded RNG seam.** `CombatRandom`: battle seed → deterministic per-projectile sub-seed
+  (SplitMix64), one `Random`/projectile at spawn (no per-frame alloc), cross-platform pinned (KTD8).
+  *(commit `9579df5`)*
+- [x] **U7d — area-burst infra + faithful-hull gate** *(reordered before c/e as load-bearing infra)*.
+  Converter emits `HullDefinition.canonicalVertices`; `AreaBurst` circle-overlap primitive
+  (`Geometry2D` helpers); `Ship` builds `ArmourSegments`, the **precise inner-hull gate**
+  (`isWorldPointInFaithfulHull` — broad-phase rectangle slop no longer fabricates hits; near-misses
+  fly through), world→canonical mapping, and `struckSegmentFor` (true struck-facing normal);
+  `ShipSystems.applyDamageTo(instance,…)`. `AreaBurstTest` + `ShipFaithfulHullTest`. *(commit `7f66406`)*
+- [x] **U7c — resolver AP/HE branch** *(coupled with U7e)*. `ImpactOutcome` reshaped to
+  `Miss`/`Ricochet`/`NoFuse`(AP chip+weaken)/`Overpenetrate`(AP clean-through)/`Burst`(AP pierce-to-depth
+  + HE surface-strip `depth=0` / HE pierce-once-compromised); `resolve` branches on `ammoType` and reads
+  the **pre-resolved struck-facing current armour** the caller supplies (resolver no longer calls
+  `forNormal` — fixes the latent rotated-ship bug; directional resolution stays in `ArmourSegments`).
+  AP/HE shaping fractions are named placeholder constants (R16/U11 tunes). `KineticImpactResolverTest`
+  rewritten (low-AP→`NoFuse`+weaken).
+- [x] **U7e — Bullet re-point + retire `ArcDamageRouter`** *(coupled with U7c)*. `Bullet`: precise-hull
+  gate (`isWorldPointInFaithfulHull` — near-miss flies through, not consumed) → `struckSegmentFor` →
+  resolve → branch → place `AreaBurst` at the contact advanced `depth` along the canonical travel
+  direction + weaken the struck segment; seeded per-projectile `Random` threaded
+  Ship→Turret→Gun→Bullet from a battle-scoped `CombatRandom` in `GameStateManager` (reset per scene).
+  `impactEventFor` maps the new outcomes onto the existing Ricochet/Deflect/Penetrate markers; tests
+  updated. **`ArcDamageRouter` + its test removed.** Built + tested JVM (green) and Android compile (green).
+  **To-hit is rolled once per ship** (`rolledAgainstShips` latch): Kubriko re-tests collisions every
+  overlapping frame (not enter-only), so a lingering shell would otherwise re-roll each frame —
+  inflating hit chance and making the seeded RNG draw-count framerate-dependent. A missed ship is
+  latched out; *other* ships remain hittable; a precise-hull fly-through does **not** latch (no roll
+  happened), so a ship that later moves onto a still-flying shell still resolves. `BulletToHitLatchTest`.
 
 **Files:**
 - Modify: `components/game-core/api/.../gamecore/data/ProjectileStats.kt` (add ammo type, secondary/burst payload + radius, AP depth params, HE pierce params — fields only; tuning deferred)
@@ -427,7 +476,7 @@ Phase A narrates damage over the **existing** `ArcDamageRouter` hit path (the 4 
 
 **Verification:** AP and HE produce visibly different damage stories; bursts damage modules + weaken armour in one frame; a fixed seed is reproducible cross-platform; no `ArcDamageRouter` references remain.
 
-- [ ] **Unit 8: Damage control (R10)**
+- [x] **Unit 8: Damage control (R10)**
 
 **Goal:** A saturable repair dial — `damageControlTeams` servicing damaged/disabled systems by repair priority; destroyed is permanent.
 
@@ -458,7 +507,7 @@ Phase A narrates damage over the **existing** `ArcDamageRouter` hit path (the 4 
 
 **Verification:** DC visibly saves ships and lets cripples fight on without immortality; destroyed systems stay destroyed; concentration beats DC, dispersion doesn't.
 
-- [ ] **Unit 9: Two-texture loss + `Withdrawing` lifecycle (R9, R8 cascade)**
+- [x] **Unit 9: Two-texture loss + `Withdrawing` lifecycle (R9, R8 cascade)**
 
 **Goal:** Capability-driven loss — offline criticals beyond DC capacity → a recoverable `Withdrawing` state; destroyed criticals / volatile cascades → permanent kill.
 
@@ -494,7 +543,21 @@ Phase A narrates damage over the **existing** `ArcDamageRouter` hit path (the 4 
 
 **Verification:** both loss textures occur and read distinctly; withdrawal is recoverable and finishable; victory/targeting behave correctly with the new state.
 
-- [ ] **Unit 10: Light-ship evasion stat (R15)**
+**Implementation notes (landed 2026-07-02).** `LiftFailed` was folded into `Withdrawing`
+(`DestructionCause.LIFT_FAILURE` → `WITHDRAWN`). Two decisions taken during execution (both tunable
+in U11): **(1)** the hard-critical (permanent-kill) set is **REACTOR / MAIN_ENGINE / KEEL** only —
+destroying any one is `Destroyed(HULL)` (`Ship.PERMANENT_KILL_DESTROYED_CRITICALS = 1`). The
+**BRIDGE is *not* hard-critical**: a bridge going offline (disabled *or* destroyed) forces
+`Withdrawing` (uncommandable); a destroyed bridge is DC-proof so that ship is stuck withdrawing and
+exits on the timer unless finished off, while a disabled bridge is recoverable. Withdrawal also
+trips when disabled hard-criticals exceed `damageControlTeams`. **(2)** Volatile cook-off has a short
+**presentation fuse** (`Ship.VOLATILE_FUSE_MS = 333`) before detonation and emits a distinct
+`ImpactEvent.VolatileDetonation` explosion VFX (radar marker + `theme.eventVolatile` + sound event);
+fuses are serviced per-frame in `Ship.update` (between DC and loss eval), a per-module
+`hasFiredVolatileBurst` latch prevents double-fire, and a ship hard-killed with an un-cooked-off
+volatile module still booms at the kill frame.
+
+- [x] **Unit 10: Light-ship evasion stat (R15)**
 
 **Goal:** Wire light-ship evasion into the to-hit check — the real focus-fire disperser. A discrete, testable code change, delivered independently of the iterative balance pass.
 
@@ -518,7 +581,7 @@ Phase A narrates damage over the **existing** `ArcDamageRouter` hit path (the 4 
 
 **Verification:** evasion measurably reduces hits against a fast light ship vs a stationary heavy; deterministic for a fixed seed.
 
-- [ ] **Unit 11: Validation fleet authoring + balance/TTK retune (R14, R16)**
+- [x] **Unit 11: Validation fleet authoring + balance/TTK retune (R14, R16)**
 
 **Goal:** Author the hand-authored AP/HE validation fleet and tune survivability so battles last long enough to read the stories. The final integration + iterative-playtest unit.
 
@@ -546,6 +609,30 @@ Phase A narrates damage over the **existing** `ArcDamageRouter` hit path (the 4 
 - Integration (smoke): a scripted skirmish resolves (one side all-offline/destroyed) **within a TTK band** — not instantly, not never. This band is the unit's automated exit criterion.
 
 **Verification:** battles run on JVM + Android, last long enough to read the stories, produce different outcomes across seeds, and resolve within the TTK band; no AP-only-vs-thick stalemate in the authored scenarios.
+
+**Implementation notes (landed 2026-07-03).** Two authoring paths the runtime needed but JSON lacked
+were wired first: **per-ship evasion** (`KeelAttributes.evasionModifier` → converter → `CombatStats`;
+the fleet was uniformly at the `1.0` fallback, i.e. ~90–95% miss) and **volatile cook-off**
+(`ModuleAttributes.volatile` via a `SerializableVolatile` DTO → `InternalSystemSpec.volatile`; the
+cascade runtime existed but no design could trigger it). The fleet now authors directional armour
+(front > rear), per-class evasion (light 0.40 > frigate 0.15 > cruiser 0.05), DC teams + repair
+rates, repair priorities, volatile reactors, and combined-arms loadouts (player + frigate carry
+AP + HE; the light fighter is HE PDC; the cruiser is deep-critical AP). Four turret archetypes in
+`turret_guns.json`: `turret_light` (HE PDC), `turret_he_medium` (HE opener), `turret_standard`
+(AP main), `turret_heavy` (deep AP, over-penetrates light craft). **Two balance levers set during
+execution (both flagged tunable):** (1) `ArmourSegments` weaken rates dropped 1.0→0.04 / 0.25→0.01 so
+payload-scaled `weakenAmount` (tens–hundreds) doesn't strip single-digit armour in one hit — combined
+arms now takes a sustained few hits; (2) AP guns gained an explicit `burstDamage` (55 / 90) decoupled
+from `damage` (which drives depth/weakening/overpen), because AP payload had defaulted to full
+`damage` (200) and one-shot 50-HP modules. Tests: `ValidationFleetTest` (game-core api jvmTest) guards
+the shipped-JSON authoring invariants (both ammo archetypes fielded, HE-coverage invariant, per-class
+evasion ordering, directional armour, volatile reactors); `SkirmishBalanceTest` (impl) is the
+resolve-within-band smoke test — a headless engagement driving the real resolver/area-burst/DC/loss to
+a kill within a coarse `[4, 300]`-shot band (not instant, not never) and deterministically for a fixed
+seed. **Numeric feel still needs manual JVM/Android playtest** (the R16 iterate-and-revisit criterion);
+the guard tests only catch the two failure modes tuning must never ship — instant-kill and unkillable
+stalemate. Docs: `weapons.md` (AP/HE + area-burst supersede the single-line trace) and `ship.md`
+(directional armour, state machine, DC, `Withdrawing`, volatile, evasion) updated.
 
 ## System-Wide Impact
 

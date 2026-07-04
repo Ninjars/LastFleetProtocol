@@ -13,14 +13,39 @@ import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemTy
 class ShipSystems(
     specs: List<InternalSystemSpec>,
 ) {
-    private val systems: Map<InternalSystemType, InternalSystem> =
-        specs.associate { it.type to InternalSystem(it) }
+    /**
+     * The ship's systems, instance-keyed (Phase 3 / U6, R6). Stored as an ordered list — [type] is
+     * now a non-unique *classifier*, not a key, so weapons and multi-instance auxiliaries are each
+     * a distinct damageable module. Insertion order (= spec order) is preserved so [stateSnapshot]
+     * and any iteration are deterministic.
+     */
+    private val systems: List<InternalSystem> = specs.map { InternalSystem(it) }
 
-    fun getSystem(type: InternalSystemType): InternalSystem =
-        systems.getValue(type)
+    /** Fast lookup by stable instance id (e.g. a turret → its weapon module). */
+    private val systemsById: Map<String, InternalSystem> = systems.associateBy { it.id }
+
+    /** Every system, in spec order. Read by the icon strip, the event diff, and (U7) area-burst. */
+    val allSystems: List<InternalSystem> get() = systems
+
+    /** The system with this stable [InternalSystem.id], or `null` if none (e.g. an unlinked turret). */
+    fun systemById(id: String): InternalSystem? = systemsById[id]
+
+    /** Every system of [type] (possibly several, possibly none). */
+    fun systemsOfType(type: InternalSystemType): List<InternalSystem> =
+        systems.filter { it.type == type }
 
     /**
-     * Apply damage to a specific system type.
+     * The first system of [type]. Preserves the legacy throw-on-miss contract (was `Map.getValue`)
+     * for the single-instance core systems and the tests that read them; multi-instance callers
+     * should use [systemsOfType] / [systemById].
+     */
+    fun getSystem(type: InternalSystemType): InternalSystem =
+        systemsOfType(type).firstOrNull()
+            ?: throw NoSuchElementException("No internal system of type $type")
+
+    /**
+     * Apply damage to the first system of [systemType] (the legacy arc-routing entry point; U7's
+     * area-burst targets instances spatially instead).
      *
      * Damage absorption: if the system's density >= [armourPiercing], the system
      * absorbs all the damage. Otherwise the system absorbs
@@ -33,67 +58,129 @@ class ShipSystems(
         damage: Float,
         armourPiercing: Float,
     ): Float {
-        val system = systems[systemType] ?: return 0f
-        if (damage <= 0f || armourPiercing <= 0f) return 0f
+        val system = systemsOfType(systemType).firstOrNull() ?: return 0f
+        return applyDamageTo(system, damage, armourPiercing)
+    }
 
+    /**
+     * Apply [damage] to a specific [system] instance with the same density-vs-[armourPiercing]
+     * absorption as [applyDamage] (U7 area-burst entry point — the burst overlaps module bounds and
+     * damages each struck instance directly). [system] must belong to this `ShipSystems`.
+     */
+    fun applyDamageTo(system: InternalSystem, damage: Float, armourPiercing: Float): Float {
+        if (damage <= 0f || armourPiercing <= 0f) return 0f
         val effectiveDamage = if (system.spec.density >= armourPiercing) {
             damage
         } else {
             damage * (system.spec.density / armourPiercing)
         }
-
         return system.takeDamage(effectiveDamage)
     }
 
-    fun isReactorDestroyed(): Boolean =
-        getSystem(InternalSystemType.REACTOR).isDestroyed
+    /**
+     * Service the damage-control queue for one tick (Phase 3 / U8, R10) — the saturable repair dial.
+     *
+     * At most [teams] systems are repaired concurrently, each by [repairPerTeam] HP. Candidates are
+     * the systems that still [needsRepair][InternalSystem.needsRepair] (damaged or disabled, never
+     * destroyed — destruction is the DC-proof kill ratchet, KTD7), ordered loss-critical-first by
+     * [InternalSystem.repairPriority] (descending), then most-hurt-first (lowest HP), then by stable
+     * [InternalSystem.id] so the choice is deterministic. The caller runs this **before** loss
+     * evaluation so a same-tick claw-back of a disabled critical isn't pre-empted.
+     *
+     * Closed-form, zero allocation beyond the transient candidate list; a no-op (returns 0) when
+     * there is no capacity, no repair rate, or nothing to repair.
+     *
+     * @return the number of systems serviced this tick.
+     */
+    fun serviceDamageControl(teams: Int, repairPerTeam: Float): Int {
+        if (teams <= 0 || repairPerTeam <= 0f) return 0
+        val queue = systems
+            .filter { it.needsRepair }
+            .sortedWith(
+                compareByDescending<InternalSystem> { it.repairPriority }
+                    .thenBy { it.currentHp }
+                    .thenBy { it.id }
+            )
+        if (queue.isEmpty()) return 0
+        val serviced = if (queue.size > teams) queue.subList(0, teams) else queue
+        for (system in serviced) system.repair(repairPerTeam)
+        return serviced.size
+    }
 
     /**
-     * True once the Keel's HP reaches zero. Slice B: triggers the transition into
-     * [ShipLifecycle.LiftFailed] on the owning [Ship].
+     * A stable, value-typed snapshot of every system's [DamageState] for narration — the icon
+     * strip (Unit 3) and the combat-event seam (Unit 2) read from this rather than from live
+     * [InternalSystem] references (R7, Unit 1). Carries each system's stable [InternalSystem.id]
+     * (U6) so multiple modules of the same type stay individually addressable.
+     */
+    fun stateSnapshot(): List<SystemStateSnapshot> =
+        systems.map { SystemStateSnapshot(it.type, it.damageState, it.id, it.hpFraction) }
+
+    /** True if any reactor-type instance is destroyed (single reactor today; faithful under U6). */
+    fun isReactorDestroyed(): Boolean =
+        systemsOfType(InternalSystemType.REACTOR).any { it.isDestroyed }
+
+    /**
+     * Count of **hard-critical** instances (reactor / main-engine / keel — [HARD_CRITICAL_TYPES])
+     * that are destroyed (Phase 3 / U9, R9). Destroying any one is a permanent kill: these are the
+     * systems whose loss is unrecoverable and catastrophic (power, propulsion, structure). The
+     * bridge is deliberately NOT here — losing it strands a ship in `Withdrawing` (uncommandable),
+     * it does not blow the hull up. Drives the two-texture loss evaluation in `Ship.updateLifecycle`.
+     */
+    fun destroyedHardCriticalCount(): Int =
+        systems.count { it.type in HARD_CRITICAL_TYPES && it.isDestroyed }
+
+    /**
+     * Count of hard-critical instances ([HARD_CRITICAL_TYPES]) that are **disabled but not
+     * destroyed** — i.e. still recoverable by damage control (Phase 3 / U9, R9). When this exceeds
+     * the ship's DC hold capacity the ship can no longer sustain itself and withdraws; DC clawing one
+     * back can bring it back within capacity (recovery). Destroyed criticals are excluded (they are
+     * the permanent-kill texture, counted by [destroyedHardCriticalCount]).
+     */
+    fun disabledHardCriticalCount(): Int =
+        systems.count { it.type in HARD_CRITICAL_TYPES && it.isDisabled && !it.isDestroyed }
+
+    /**
+     * True when the ship has a bridge and **no** bridge is functional (Phase 3 / U9, R9) — every
+     * bridge instance is disabled or destroyed. An uncommandable ship withdraws from the battle. A
+     * *disabled* bridge is recoverable (DC can claw it back → the ship returns to `Active`); a
+     * *destroyed* bridge is DC-proof, so the ship stays in `Withdrawing` and exits on the timer unless
+     * it is finished off first. A bridge-less fixture reports `false` (it can't lose what it lacks).
+     */
+    fun isBridgeOffline(): Boolean {
+        val bridges = systemsOfType(InternalSystemType.BRIDGE)
+        return bridges.isNotEmpty() && bridges.none { it.isFunctional }
+    }
+
+    /**
+     * True once the Keel's HP reaches zero. Slice B: fed into the two-texture loss evaluation on the
+     * owning [Ship] — keel destruction is a permanent kill ([HARD_CRITICAL_TYPES]).
      *
-     * Uses null-safe lookup rather than [getSystem] — a ShipSystems constructed
-     * without a KEEL spec (test fixtures predating Slice B, any helper that
-     * bypasses the converter gate) returns `false` here rather than crashing
+     * Null-safe by construction — a ShipSystems built without a KEEL spec (test fixtures predating
+     * Slice B, any helper bypassing the converter gate) reports `false` rather than crashing
      * [Ship.updateLifecycle] on its first frame.
      */
     fun isKeelDestroyed(): Boolean =
-        systems[InternalSystemType.KEEL]?.isDestroyed ?: false
+        systemsOfType(InternalSystemType.KEEL).any { it.isDestroyed }
 
     /**
-     * Power is available only if the reactor is neither disabled nor destroyed.
+     * Power is available only while a reactor is neither disabled nor destroyed. Null-safe: a
+     * reactor-less fixture reads unpowered rather than throwing (was `getValue`).
      */
-    fun isPowered(): Boolean {
-        val reactor = getSystem(InternalSystemType.REACTOR)
-        return !reactor.isDisabled && !reactor.isDestroyed
-    }
+    fun isPowered(): Boolean =
+        systemsOfType(InternalSystemType.REACTOR).any { it.isFunctional }
 
-    /**
-     * Movement requires power and the main engine to be functional.
-     */
-    fun canMove(): Boolean {
-        if (!isPowered()) return false
-        val engine = getSystem(InternalSystemType.MAIN_ENGINE)
-        return !engine.isDisabled && !engine.isDestroyed
-    }
+    /** Movement requires power and a functional main engine. */
+    fun canMove(): Boolean =
+        isPowered() && systemsOfType(InternalSystemType.MAIN_ENGINE).any { it.isFunctional }
 
-    /**
-     * Fire control requires power and the bridge to be functional.
-     */
-    fun hasFireControl(): Boolean {
-        if (!isPowered()) return false
-        val bridge = getSystem(InternalSystemType.BRIDGE)
-        return !bridge.isDisabled && !bridge.isDestroyed
-    }
+    /** Fire control requires power and a functional bridge. */
+    fun hasFireControl(): Boolean =
+        isPowered() && systemsOfType(InternalSystemType.BRIDGE).any { it.isFunctional }
 
-    /**
-     * Receiving orders requires power and the bridge to be functional.
-     */
-    fun canReceiveOrders(): Boolean {
-        if (!isPowered()) return false
-        val bridge = getSystem(InternalSystemType.BRIDGE)
-        return !bridge.isDisabled && !bridge.isDestroyed
-    }
+    /** Receiving orders requires power and a functional bridge. */
+    fun canReceiveOrders(): Boolean =
+        isPowered() && systemsOfType(InternalSystemType.BRIDGE).any { it.isFunctional }
 
     /**
      * True once any internal system has lost HP. Radar View Phase 1 / U5 (R11):
@@ -101,7 +188,7 @@ class ShipSystems(
      * token; an undamaged ship draws clean.
      */
     fun hasTakenDamage(): Boolean =
-        systems.values.any { it.currentHp < it.spec.maxHp }
+        systems.any { it.currentHp < it.spec.maxHp }
 
     /**
      * Aggregate health as a fraction in `[0, 1]`: total current HP across all systems over total
@@ -111,7 +198,7 @@ class ShipSystems(
     fun healthFraction(): Float {
         var current = 0f
         var max = 0f
-        for (s in systems.values) {
+        for (s in systems) {
             current += s.currentHp
             max += s.spec.maxHp
         }
@@ -132,5 +219,18 @@ class ShipSystems(
          * **Placeholder — tunable** against playtest feel during execution.
          */
         const val DAMAGED_HEALTH_FRACTION = 0.6f
+
+        /**
+         * The hard-critical system types (Phase 3 / U9, R9): destroying any one is a permanent kill,
+         * and enough of them disabled beyond DC capacity trips a withdrawal. Reactor (power),
+         * main-engine (propulsion), keel (structure) — the systems a ship cannot fight or survive
+         * without. The bridge is excluded on purpose (its loss withdraws, not kills — see
+         * [isBridgeOffline]).
+         */
+        val HARD_CRITICAL_TYPES = setOf(
+            InternalSystemType.REACTOR,
+            InternalSystemType.MAIN_ENGINE,
+            InternalSystemType.KEEL,
+        )
     }
 }

@@ -23,6 +23,7 @@ import jez.lastfleetprotocol.prototype.components.game.data.DrawOrder
 import jez.lastfleetprotocol.prototype.components.game.data.Gun
 import jez.lastfleetprotocol.prototype.components.gamecore.data.GunData
 import jez.lastfleetprotocol.prototype.components.gamecore.data.effectiveRangeM
+import kotlin.random.Random
 
 /**
  * Turret size in scene units (isoceles triangle half-dimensions).
@@ -37,6 +38,22 @@ class Turret(
     private val gunData: GunData,
     val teamId: String,
     private val rotationSpeed: AngleRadians = 10f.deg.rad,
+    /**
+     * Whether this turret's backing [jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType.WEAPON]
+     * module is online (Phase 3 / U6, R6). The owning [Ship] supplies a closure over the linked
+     * weapon system's state; while it returns `false` (module disabled or destroyed) the turret
+     * ceases fire and tracking. Unlike [firingEnabled] — a one-way latch flipped at the lifecycle
+     * exit from `Active` — this is re-evaluated every frame, so a weapon that damage control brings
+     * back online (U8) resumes firing on its own. Defaults to always-operational for unarmed mounts
+     * and test fixtures with no linked module.
+     */
+    private val weaponModuleOperational: () -> Boolean = { true },
+    /**
+     * Draws the deterministic per-projectile RNG for each shot (Phase 3 / U7, KTD8) — passed straight
+     * through to the [Gun]. Supplied by the owning [Ship] from the battle's `CombatRandom`; defaults
+     * to `{ Random.Default }` for test fixtures and unarmed mounts.
+     */
+    private val nextProjectileRandom: () -> Random = { Random.Default },
 ) : Child(
     parent = parent,
     offsetFromParentPivot = offsetFromParentPivot,
@@ -111,6 +128,7 @@ class Turret(
             gunData = gunData,
             teamId = teamId,
             shooterVelocity = { shooter.velocity },
+            nextProjectileRandom = nextProjectileRandom,
         )
     }
 
@@ -153,6 +171,15 @@ class Turret(
         if (!firingEnabled) {
             // Parent ship is drifting or destroyed — do not track, rotate, or fire.
             // We still call super.update above so child-actor position-follow logic runs.
+            return
+        }
+
+        if (!weaponModuleOperational()) {
+            // Weapon module disabled/destroyed (U6) — silence the gun and freeze the aim, but keep
+            // the current `target` so a damage-control claw-back (U8) resumes tracking next frame.
+            // (Contrast setFiringEnabled, which nulls the target on the one-way lifecycle exit.)
+            currentAimPoint = null
+            gun.angleToTarget = null
             return
         }
 

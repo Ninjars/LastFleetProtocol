@@ -25,6 +25,18 @@ data class ItemDefinition(
 enum class ItemType { HULL, MODULE, TURRET, KEEL }
 
 /**
+ * Serialized mirror of the runtime
+ * [jez.lastfleetprotocol.prototype.components.gamecore.data.VolatileDestruction] (Phase 3 / U11, R8):
+ * the JSON authoring surface for a module's cook-off. Kept as its own serializable DTO (the runtime
+ * type is plain data, not `@Serializable`) so the converter maps it explicitly at load time.
+ */
+@Serializable
+data class SerializableVolatile(
+    val radius: Float,
+    val strength: Float,
+)
+
+/**
  * Shared contract for item attributes whose pieces form part of the ship's outer
  * silhouette — i.e., contribute to hull polygon geometry, collision, and per-axis
  * drag aggregation. Implemented by [ItemAttributes.HullAttributes] and
@@ -68,6 +80,20 @@ sealed interface ItemAttributes {
         val lateralThrust: Float = 0f,
         val reverseThrust: Float = 0f,
         val angularThrust: Float = 0f,
+        /**
+         * Damage-control servicing order (Phase 3 / U8, R10) — copied onto the emitted
+         * [InternalSystemSpec.repairPriority]. Higher = repaired sooner; default `0`. Authored
+         * higher on loss-critical modules (reactor/bridge/engine) so DC restores capability first.
+         */
+        val repairPriority: Int = 0,
+        /**
+         * Optional volatile cook-off payload (Phase 3 / U9 + U11, R8) — copied onto the emitted
+         * [jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemSpec.volatile]. When
+         * the module is destroyed it detonates after a short fuse, an intra-ship area burst that can
+         * cascade into neighbours (the "reactor cascade" / magazine cook-off story). Absent → inert.
+         * Authored on reactors and magazine-class weapon modules in the validation fleet (U11).
+         */
+        val volatile: SerializableVolatile? = null,
     ) : ItemAttributes
 
     @Serializable
@@ -80,6 +106,22 @@ sealed interface ItemAttributes {
         val isLimitedRotation: Boolean = false,
         val minAngle: Float = 0f,
         val maxAngle: Float = 0f,
+        /**
+         * HP and density of the turret as a damageable [InternalSystemType.WEAPON] module
+         * (Phase 3 / U6, R6): the converter emits an `InternalSystemSpec` from these so a turret
+         * can be disabled/destroyed (silencing its fire) like any other module. Defaulted so the
+         * existing fleet JSON loads unchanged; real per-archetype values are authored in U11.
+         * Density (vs the round's armour-piercing) governs absorption, like other modules — kept
+         * low because turrets ride exposed on the hull.
+         */
+        val maxHp: Float = 40f,
+        val density: Float = 4f,
+        /**
+         * Damage-control servicing order for the turret-as-[InternalSystemType.WEAPON] module
+         * (Phase 3 / U8, R10). Defaults `0` — weapons sit behind the loss-critical core systems in
+         * the repair queue, so DC restores power/helm/guidance before re-arming a silenced turret.
+         */
+        val repairPriority: Int = 0,
     ) : ItemAttributes
 
     /**
@@ -102,6 +144,23 @@ sealed interface ItemAttributes {
         val maxHp: Float = 100f,
         val lift: Float = 0f,
         val shipClass: String = "",
+        /**
+         * Per-ship evasion (Phase 3 / U10 + U11, R15) — the focus-fire disperser fed to the resolver's
+         * to-hit check via [jez.lastfleetprotocol.prototype.components.gamecore.data.CombatStats]. Sits
+         * on the keel because it scopes the whole hull. Higher = harder to hit (a fast light fighter),
+         * lower = an easy target (a slow cruiser). `null` → the converter's `defaultEvasionModifier`
+         * fallback, so un-authored keels are unchanged. Authored per class in the validation fleet (U11).
+         */
+        val evasionModifier: Float? = null,
+        /**
+         * Ship-level damage-control dial (Phase 3 / U8, R10), carried by the keel because it scopes
+         * the whole hull. [damageControlTeams] = systems serviceable concurrently each tick;
+         * [repairRatePerSecond] = HP restored per team per second. The converter copies these onto
+         * [jez.lastfleetprotocol.prototype.components.gamecore.data.CombatStats]. Defaults (`1` team,
+         * `0` rate) keep an un-authored keel repair-free; U11 tunes per class.
+         */
+        val damageControlTeams: Int = 1,
+        val repairRatePerSecond: Float = 0f,
         override val slots: List<SlotDefinition> = emptyList(),
     ) : ItemAttributes, ExternalPartAttributes
 }

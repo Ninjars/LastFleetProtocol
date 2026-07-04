@@ -14,6 +14,7 @@ import jez.lastfleetprotocol.prototype.components.game.utils.getRelativePoint
 import jez.lastfleetprotocol.prototype.components.game.utils.rotate
 import jez.lastfleetprotocol.prototype.components.gamecore.data.GunData
 import kotlin.math.abs
+import kotlin.random.Random
 
 class Gun(
     private val turretBody: BoxBody,
@@ -27,6 +28,13 @@ class Gun(
      * trajectory. Stationary platforms can pass `{ SceneOffset.Zero }`.
      */
     private val shooterVelocity: () -> SceneOffset,
+    /**
+     * Draws the deterministic per-projectile RNG for each spawned [Bullet] (Phase 3 / U7, KTD8) —
+     * the battle's `CombatRandom.nextProjectileRandom`, threaded down from the owning ship. Called
+     * exactly once per shot, in spawn order, so a fixed battle seed replays identically. Defaults to
+     * `{ Random.Default }` for unseeded fixtures / ambient fire.
+     */
+    private val nextProjectileRandom: () -> Random = { Random.Default },
 ) {
 
     enum class Condition {
@@ -66,6 +74,7 @@ class Gun(
             projectileStats = gunData.projectileStats,
             teamId = teamId,
             collidableTypes = listOf(HullCollider::class),
+            random = nextProjectileRandom(),
         )
         actorManager.add(bullet)
     }

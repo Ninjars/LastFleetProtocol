@@ -71,13 +71,29 @@ interface BattleTheme {
     /** Ship-loss marker. */
     val eventShipLoss: Color
 
+    /** Volatile cook-off / cascade detonation marker — a loud internal blast, distinct from a hit. */
+    val eventVolatile: Color
+
     // --- Ship status decoration ---
 
     /** Damaged-ship decoration. */
     val statusDamaged: Color
 
-    /** Disabled / drifting (LiftFailed) decoration. */
+    /** Disabled / drifting (Withdrawing) decoration. */
     val statusDisabled: Color
+
+    // --- Module-status icon strip (Phase 3, Unit 8 / R12) ---
+    // The per-module capability ramp drawn under a blip: yellow -> red -> dark-red as a module
+    // goes damaged -> disabled -> destroyed. A healthy module draws nothing (impaired-only strip).
+
+    /** A module is hurt but still functional (DamageState.DAMAGED). */
+    val moduleStatusDamaged: Color
+
+    /** A module is offline but not gone (DamageState.DISABLED). */
+    val moduleStatusDisabled: Color
+
+    /** A module is destroyed for good (DamageState.DESTROYED). */
+    val moduleStatusDestroyed: Color
 
     // --- Command layer: squadron order / state symbology (Phase 2, Unit 8) ---
 

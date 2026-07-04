@@ -7,6 +7,13 @@
 where this document conflicts with them, this document wins and they get updated (same rule as
 the old CCD-4: docs never silently rot).
 
+> **Where we are (2026-07-03).** Phases 1 (radar) and 2 (command) shipped and merged to `main`
+> (Phase 2 verdict INCONCLUSIVE on agency — see §9). **Phase 3 (impact model) is the active
+> phase**, branch `phase-3-impact-model`, plan
+> `docs/plans/2026-06-24-001-feat-damage-impact-model-phase3-plan.md`. All 11 implementation units
+> are complete; **pending: the §9 Phase 3 checkpoint verdict and the §10 fold-back of the I1–I5
+> answers into this document.** Keep this line current as phases advance.
+
 ---
 
 ## 1. Vision

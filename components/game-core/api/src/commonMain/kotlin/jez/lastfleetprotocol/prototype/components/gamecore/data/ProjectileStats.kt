@@ -30,6 +30,14 @@ import kotlin.math.ln
  * The brainstorm refers to the base penetration value as `basePenetration`; in this
  * codebase that quantity is [armourPiercing] — the names refer to the same field.
  */
+/**
+ * Ammunition archetype (Phase 3 / U7, R1). Branches the kinetic resolution: [AP] pierces toward a
+ * deep internal burst (fail-prone vs light craft), [HE] strips armour facings and detonates on the
+ * surface until a facing is compromised, then pierces shallow with a large payload.
+ */
+@Serializable
+enum class AmmoType { AP, HE }
+
 @Serializable
 data class ProjectileStats(
     val damage: Float,
@@ -39,7 +47,46 @@ data class ProjectileStats(
     val lifetimeMs: Int,
     val dragK: Float = 0f,
     val expirationVelocityFraction: Float = 0f,
+    /** Ammunition archetype (R1). Default [AmmoType.AP] preserves the legacy kinetic round. */
+    val ammoType: AmmoType = AmmoType.AP,
+    /**
+     * Radius in metres of the terminal area-burst (R3). 0 ⇒ a point burst that touches only the
+     * module at the burst centre. All burst geometry is in the canonical ship-local frame (U4).
+     */
+    val burstRadius: Float = 0f,
+    /**
+     * Payload damage the terminal burst deposits (R3/R8). 0 falls back to [damage] (see
+     * [effectiveBurstDamage]) so a round with no distinct payload simply deposits its damage.
+     */
+    val burstDamage: Float = 0f,
+    /**
+     * AP pierce-depth coefficient (R2): trace depth ≈ [damage] × overpen-margin × this, where the
+     * overpen-margin is `armourPiercing − struck hardness`. 0 ⇒ no depth trace (burst at the surface).
+     * **Placeholder — tuned in U11.**
+     */
+    val apDepthCoefficient: Float = 0f,
+    /**
+     * AP true-overpen cutoff (R2): when the overpen-margin exceeds this, the round passes clean
+     * through light armour and deposits little damage (AP is poor vs light craft). 0 ⇒ no tail.
+     * **Placeholder — tuned in U11.**
+     */
+    val apOverpenCutoff: Float = 0f,
+    /**
+     * HE pierce-compromise threshold (R2b): HE pierces only once the struck segment's density has
+     * been weakened to/below this. Above it, HE detonates on the surface (strip, no pierce).
+     * **Placeholder — tuned in U11.**
+     */
+    val hePierceCompromiseThreshold: Float = 0f,
+    /** HE maximum random pierce depth in metres once the segment is compromised (R2b). */
+    val heMaxPierceDepth: Float = 0f,
 )
+
+/**
+ * The damage the terminal area-burst deposits: the explicit [ProjectileStats.burstDamage] when
+ * authored (> 0), otherwise the round's [ProjectileStats.damage] (R3).
+ */
+val ProjectileStats.effectiveBurstDamage: Float
+    get() = if (burstDamage > 0f) burstDamage else damage
 
 /**
  * Effective range in metres, computed from drag tuning when both [ProjectileStats.dragK]

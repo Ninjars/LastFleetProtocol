@@ -31,7 +31,10 @@
                 "type": "keel",
                 "armour": {
                     "hardness": 5.0,
-                    "density": 2.0
+                    "density": 2.0,
+                    "frontMultiplier": 1.3,
+                    "sideMultiplier": 1.0,
+                    "rearMultiplier": 0.8
                 },
                 "sizeCategory": "medium",
                 "mass": 50.0,
@@ -41,6 +44,9 @@
                 "maxHp": 130.0,
                 "lift": 180.0,
                 "shipClass": "frigate",
+                "evasionModifier": 0.15,
+                "damageControlTeams": 2,
+                "repairRatePerSecond": 4.0,
                 "slots": [
                     {
                         "id": "keel_power",
@@ -183,7 +189,12 @@
                 "systemType": "REACTOR",
                 "maxHp": 80.0,
                 "density": 6.0,
-                "mass": 15.0
+                "mass": 15.0,
+                "repairPriority": 100,
+                "volatile": {
+                    "radius": 45.0,
+                    "strength": 180.0
+                }
             }
         },
         {
@@ -199,7 +210,8 @@
                 "forwardThrust": 700.0,
                 "lateralThrust": 180.0,
                 "reverseThrust": 250.0,
-                "angularThrust": 120.0
+                "angularThrust": 120.0,
+                "repairPriority": 60
             }
         },
         {
@@ -211,7 +223,8 @@
                 "systemType": "BRIDGE",
                 "maxHp": 50.0,
                 "density": 3.0,
-                "mass": 8.0
+                "mass": 8.0,
+                "repairPriority": 80
             }
         },
         {
@@ -311,7 +324,7 @@
             "slotId": "keel_weapon_1",
             "mountedItemDefinitionId": "turret_enemy_medium_1",
             "mountedKind": "WEAPON",
-            "turretConfigId": "turret_standard"
+            "turretConfigId": "turret_he_medium"
         }
     ]
 }

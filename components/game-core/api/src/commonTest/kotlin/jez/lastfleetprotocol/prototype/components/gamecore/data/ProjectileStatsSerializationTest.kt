@@ -30,6 +30,13 @@ class ProjectileStatsSerializationTest {
         assertEquals(4000, stats.lifetimeMs)
         assertEquals(0f, stats.dragK, "dragK must default to 0 when absent in JSON")
         assertEquals(0f, stats.expirationVelocityFraction, "expirationVelocityFraction must default to 0 when absent")
+        // Phase 3 / U7 ammo fields default so pre-U7 gun JSON keeps loading.
+        assertEquals(AmmoType.AP, stats.ammoType, "ammoType defaults to AP (legacy kinetic)")
+        assertEquals(0f, stats.burstRadius)
+        assertEquals(0f, stats.apDepthCoefficient)
+        assertEquals(0f, stats.hePierceCompromiseThreshold)
+        // burstDamage 0 → effective payload falls back to damage.
+        assertEquals(10f, stats.effectiveBurstDamage)
     }
 
     @Test
@@ -42,10 +49,18 @@ class ProjectileStatsSerializationTest {
             lifetimeMs = 30_000,
             dragK = 0.12f,
             expirationVelocityFraction = 0.3f,
+            ammoType = AmmoType.HE,
+            burstRadius = 9f,
+            burstDamage = 30f,
+            apDepthCoefficient = 0.03f,
+            apOverpenCutoff = 25f,
+            hePierceCompromiseThreshold = 1.5f,
+            heMaxPierceDepth = 7f,
         )
         val encoded = json.encodeToString(ProjectileStats.serializer(), original)
         val decoded = json.decodeFromString(ProjectileStats.serializer(), encoded)
         assertEquals(original, decoded)
+        assertEquals(30f, decoded.effectiveBurstDamage, "explicit burstDamage is used when > 0")
     }
 
     @Test

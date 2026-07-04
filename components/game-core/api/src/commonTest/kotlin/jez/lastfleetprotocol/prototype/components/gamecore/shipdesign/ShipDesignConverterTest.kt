@@ -209,8 +209,9 @@ class ShipDesignConverterTest {
 
         // Hulls list now includes the Keel + 1 regular hull piece
         assertEquals(2, config.hulls.size)
-        // Internal systems now include KEEL + the 2 modules
-        assertEquals(3, config.internalSystems.size)
+        // Internal systems now include KEEL + the 2 modules + the weapon module (U6: turrets are
+        // damageable WEAPON systems).
+        assertEquals(4, config.internalSystems.size)
         assertEquals(1, config.turretConfigs.size)
         assertTrue(config.movementConfig.forwardThrust > 0f)
         assertTrue(config.totalMass > 0f)
@@ -218,6 +219,46 @@ class ShipDesignConverterTest {
         // a dropped propagation line still compiles and silently falls back to the
         // generic radar icon (R5).
         assertEquals("fighter", config.shipClass)
+    }
+
+    @Test
+    fun damageControl_fieldsFlowFromAttributesToRuntime() {
+        // Keel carries the ship-level DC dial; modules carry repair priority (Phase 3 / U8, R10).
+        val keel = ItemDefinition(
+            id = "keel_def_1",
+            name = "Test Keel",
+            vertices = triangleVertices,
+            attributes = ItemAttributes.KeelAttributes(
+                armour = SerializableArmourStats(hardness = 3f, density = 1.5f),
+                sizeCategory = "medium",
+                mass = 40f,
+                maxHp = 150f,
+                lift = 500f,
+                shipClass = "fighter",
+                damageControlTeams = 3,
+                repairRatePerSecond = 7.5f,
+                slots = listOf(rectSlot("keel_power", SlotCategory.POWER, 0f, 0f)),
+            ),
+        )
+        val reactor = ItemDefinition(
+            id = "reactor_def_1",
+            name = "Reactor",
+            vertices = emptyList(),
+            attributes = ItemAttributes.ModuleAttributes(
+                systemType = "REACTOR", maxHp = 100f, density = 8f, mass = 20f,
+                repairPriority = 100,
+            ),
+        )
+        val design = minimalDesign(
+            itemDefs = listOf(makeHullDef(), keel, reactor, makeEngineDef(), makeTurretDef()),
+        )
+
+        val config = convertShipDesign(design, turretGuns).getOrThrow()
+
+        assertEquals(3, config.combatStats.damageControlTeams, "DC team count reaches CombatStats")
+        assertEquals(7.5f, config.combatStats.repairRatePerSecond, "DC repair rate reaches CombatStats")
+        val reactorSpec = config.internalSystems.first { it.type == InternalSystemType.REACTOR }
+        assertEquals(100, reactorSpec.repairPriority, "module repair priority reaches the spec")
     }
 
     @Test
@@ -365,7 +406,38 @@ class ShipDesignConverterTest {
     }
 
     @Test
-    fun errorPath_duplicateModuleType_fails() {
+    fun multiInstance_duplicateModuleType_succeeds_asDistinctInstances() {
+        // U6 (R6): systems are instance-keyed, so two engines are two independent damageable
+        // modules — the old "one module per type" rejection is gone. Each carries its assignment id.
+        val hull = makeHullDef(
+            slots = listOf(
+                rectSlot("hull_engine", SlotCategory.PROPULSION, 10f, 0f),
+                rectSlot("hull_engine_2", SlotCategory.PROPULSION, -10f, 0f),
+            ),
+        )
+        val design = minimalDesign(
+            itemDefs = listOf(hull, makeKeelDef(), makeReactorDef(), makeEngineDef(), makeTurretDef()),
+            slotAssignments = listOf(
+                SlotAssignment("assign_reactor", "pk1", "keel_power", "reactor_def_1", MountedSlotKind.MODULE, "REACTOR"),
+                SlotAssignment("assign_engine", "ph1", "hull_engine", "engine_def_1", MountedSlotKind.MODULE, "MAIN_ENGINE"),
+                SlotAssignment("assign_engine_2", "ph1", "hull_engine_2", "engine_def_1", MountedSlotKind.MODULE, "MAIN_ENGINE"),
+            ),
+        )
+
+        val config = convertShipDesign(design, turretGuns).getOrThrow()
+
+        val engines = config.internalSystems.filter { it.type == InternalSystemType.MAIN_ENGINE }
+        assertEquals(2, engines.size, "both engines are tracked as distinct instances")
+        assertEquals(
+            setOf("assign_engine", "assign_engine_2"),
+            engines.map { it.id }.toSet(),
+            "each engine instance carries its originating assignment id",
+        )
+    }
+
+    @Test
+    fun errorPath_multipleReactors_fails_onExactlyOneInvariant() {
+        // The one structural invariant kept through U6: exactly one keel-mounted reactor.
         val secondPowerSlot = rectSlot("keel_power_2", SlotCategory.POWER, 10f, 0f)
         val design = minimalDesign(
             itemDefs = listOf(
@@ -382,8 +454,7 @@ class ShipDesignConverterTest {
         )
         val result = convertShipDesign(design, turretGuns)
         assertTrue(result.isFailure)
-        assertTrue(result.exceptionOrNull()?.message?.contains("REACTOR") == true)
-        assertTrue(result.exceptionOrNull()?.message?.contains("duplicate modules") == true)
+        assertTrue(result.exceptionOrNull()?.message?.contains("exactly one") == true)
     }
 
     @Test
@@ -614,17 +685,116 @@ class ShipDesignConverterTest {
 
         val config = convertShipDesign(design, turretGuns).getOrThrow()
 
-        assertEquals(4, config.internalSystems.size)
+        // KEEL + reactor + engine + bridge + the weapon module (U6).
+        assertEquals(5, config.internalSystems.size)
         val reactor = config.internalSystems.first { it.type == InternalSystemType.REACTOR }
         assertEquals("keel_power", reactor.slotId)
         assertEquals("pk1", reactor.parentPlacedItemId)
+        assertEquals("assign_reactor", reactor.id)
         assertEquals(4, reactor.bounds.size)
         val engine = config.internalSystems.first { it.type == InternalSystemType.MAIN_ENGINE }
         assertEquals("hull_engine", engine.slotId)
         assertEquals(1200f, config.movementConfig.forwardThrust)
+        // U6: the weapon is a WEAPON system sharing the assignment id, carrying slot bounds, and the
+        // TurretConfig links back to it via systemId.
+        val weapon = config.internalSystems.first { it.type == InternalSystemType.WEAPON }
+        assertEquals("assign_weapon", weapon.id)
+        assertEquals("hull_weapon", weapon.slotId)
+        assertEquals(4, weapon.bounds.size)
         assertEquals(1, config.turretConfigs.size)
+        assertEquals("assign_weapon", config.turretConfigs.first().systemId)
         assertEquals(25f, config.turretConfigs.first().offsetX, 0.01f)
         assertEquals(0f, config.turretConfigs.first().offsetY, 0.01f)
+    }
+
+    // --- Unit 4: coordinate-space reconciliation into the class-rectangle frame (KTD3) ---
+
+    /**
+     * A keel POWER slot whose polygon is exactly the authored hull bounding box
+     * (`triangleVertices` spans x∈[-5,10], y∈[-5,5]). After reconciliation this must map to the
+     * class rectangle's own corners — proving module `bounds` and the collision frame agree.
+     */
+    private fun hullSpanningKeel() = makeKeelDef(
+        slots = listOf(
+            SlotDefinition(
+                id = "keel_power",
+                name = "keel_power",
+                category = SlotCategory.POWER,
+                vertices = listOf(
+                    SceneOffset(10f.sceneUnit, (-5f).sceneUnit),
+                    SceneOffset(10f.sceneUnit, 5f.sceneUnit),
+                    SceneOffset((-5f).sceneUnit, 5f.sceneUnit),
+                    SceneOffset((-5f).sceneUnit, (-5f).sceneUnit),
+                ),
+            ),
+        ),
+    )
+
+    private fun List<SceneOffset>.extentX() = maxOf { it.x.raw } - minOf { it.x.raw }
+    private fun List<SceneOffset>.extentY() = maxOf { it.y.raw } - minOf { it.y.raw }
+
+    @Test
+    fun u4_reconcile_fitsClassLength_uniformly_preservingAspectRatio() {
+        // The authored hull bbox is x∈[-5,10] (extent 15), y∈[-5,5] (extent 10); aspect 10/15.
+        // A keel slot spanning that bbox must reconcile to the class LENGTH (fighter 25) with the
+        // SAME uniform scale on both axes — real-scaled geometry, not an anisotropic squash into
+        // the thin 25×5 rectangle.
+        val design = minimalDesign(
+            itemDefs = listOf(makeHullDef(), hullSpanningKeel(), makeReactorDef(), makeEngineDef(), makeTurretDef()),
+        )
+        val config = convertShipDesign(design, turretGuns).getOrThrow()
+        val bounds = config.internalSystems.first { it.type == InternalSystemType.REACTOR }.bounds
+
+        assertEquals(25f, bounds.extentX(), 0.01f, "length fits the fighter class length")
+        // Uniform scale ⇒ aspect ratio of the authored bbox (10/15) is preserved, NOT flattened to
+        // the rectangle's 5/25.
+        assertEquals(10f / 15f, bounds.extentY() / bounds.extentX(), 0.001f, "aspect preserved (uniform)")
+    }
+
+    @Test
+    fun u4_reconcile_centresHullOnOrigin() {
+        val design = minimalDesign(
+            itemDefs = listOf(makeHullDef(), hullSpanningKeel(), makeReactorDef(), makeEngineDef(), makeTurretDef()),
+        )
+        val config = convertShipDesign(design, turretGuns).getOrThrow()
+        val bounds = config.internalSystems.first { it.type == InternalSystemType.REACTOR }.bounds
+
+        assertEquals(0f, bounds.map { it.x.raw }.average().toFloat(), 0.01f, "hull-spanning bounds centre on origin X")
+        assertEquals(0f, bounds.map { it.y.raw }.average().toFloat(), 0.01f, "hull-spanning bounds centre on origin Y")
+    }
+
+    @Test
+    fun u4_reconciledBounds_preserveForeAftOrdering() {
+        // The engine slot is authored forward of the keel-mounted reactor; reconciliation must keep
+        // that relative placement (centroid ordering along +X forward).
+        val config = convertShipDesign(minimalDesign(), turretGuns).getOrThrow()
+        val reactorCx = config.internalSystems.first { it.type == InternalSystemType.REACTOR }
+            .bounds.map { it.x.raw }.average()
+        val engineCx = config.internalSystems.first { it.type == InternalSystemType.MAIN_ENGINE }
+            .bounds.map { it.x.raw }.average()
+
+        assertTrue(engineCx > reactorCx, "engine ($engineCx) must stay forward of reactor ($reactorCx)")
+    }
+
+    @Test
+    fun u4_largerShipClass_scalesByLength_uniformly() {
+        // Same authored geometry, a cruiser keel: the length fits the cruiser nominal length (200),
+        // and the uniform scale still preserves the authored aspect — the frame is per-class but
+        // never anisotropic.
+        val design = minimalDesign(
+            itemDefs = listOf(
+                makeHullDef(),
+                hullSpanningKeel().let { keel ->
+                    keel.copy(attributes = (keel.attributes as ItemAttributes.KeelAttributes).copy(shipClass = "cruiser"))
+                },
+                makeReactorDef(), makeEngineDef(), makeTurretDef(),
+            ),
+        )
+        val config = convertShipDesign(design, turretGuns).getOrThrow()
+        val bounds = config.internalSystems.first { it.type == InternalSystemType.REACTOR }.bounds
+
+        assertEquals(200f, bounds.extentX(), 0.01f, "length fits the cruiser class length")
+        assertEquals(10f / 15f, bounds.extentY() / bounds.extentX(), 0.001f, "aspect still preserved (uniform)")
     }
 
     @Test

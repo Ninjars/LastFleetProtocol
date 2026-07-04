@@ -19,6 +19,8 @@ import jez.lastfleetprotocol.prototype.components.game.ai.BasicAI
 import jez.lastfleetprotocol.prototype.components.game.utils.centroidOrNull
 import jez.lastfleetprotocol.prototype.components.game.audio.BattleSoundPlayer
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
+import jez.lastfleetprotocol.prototype.components.game.combat.CombatEventLogger
+import jez.lastfleetprotocol.prototype.components.game.combat.CombatRandom
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.debug.DebugVisualiser
 import jez.lastfleetprotocol.prototype.components.game.input.InputController
@@ -58,6 +60,15 @@ import me.tatarka.inject.annotations.Inject
  */
 internal fun isSelectableSlot(slot: SpawnSlotConfig): Boolean =
     slot.teamId == Ship.TEAM_PLAYER && !slot.withAI
+
+/**
+ * Whether a ship still counts toward its side in the match tally (Phase 3 / U9, R9): `Active` or
+ * `Withdrawing`. A withdrawing cripple is still on the plot — its side is not defeated until it is
+ * removed / destroyed, and it may recover to `Active`. `Destroyed` ships (removed the same hook) do
+ * not contest.
+ */
+private fun Ship.isContesting(): Boolean =
+    lifecycle is ShipLifecycle.Active || lifecycle is ShipLifecycle.Withdrawing
 
 /**
  * One successfully-spawned ship paired with the grouping fields off its slot. The pure
@@ -826,6 +837,16 @@ class GameStateManager(
     private val playerShips = mutableListOf<Ship>()
     private val enemyShips = mutableListOf<Ship>()
 
+    /**
+     * Battle-scoped deterministic RNG seam (Phase 3 / U7, KTD8). One [CombatRandom] per battle hands
+     * every projectile a per-shot sub-seed in spawn order, so a battle is replayable for its seed
+     * (threaded down through each spawned [Ship] → [Turret] → [Gun] → [Bullet]). [nextBattleSeed] is
+     * bumped in [clearScene] so successive battles still diverge (run-to-run variety); deriving the
+     * seed from a recorded/shared value for full replay tooling is the deferred KTD8 follow-up.
+     */
+    private var nextBattleSeed: Long = 1L
+    private var combatRandom: CombatRandom = CombatRandom(nextBattleSeed)
+
     val activePlayerShips: List<Ship> get() = playerShips
     val activeEnemyShips: List<Ship> get() = enemyShips
 
@@ -1219,6 +1240,12 @@ class GameStateManager(
         // sound call sites. Cleared with the scene like RadarOverlay.
         actorManager.add(BattleSoundPlayer())
 
+        // Combat narration log (Phase 3 / U2, R13): scene-scoped debug instrument that
+        // prints module-level story moments (systems disabled/destroyed, ships lost) from
+        // the same BattleEvents seam — the readable "why did it die" stream behind the
+        // §9 legibility checkpoint. Same subscribe-on-add / reset-on-clearScene lifecycle.
+        actorManager.add(CombatEventLogger())
+
         // Post-loop fallback: if either team ended up with zero spawned ships
         // (every slot on that team failed a gate), resolve the match immediately
         // so the game doesn't hang waiting for destruction events that can't fire.
@@ -1360,6 +1387,17 @@ class GameStateManager(
         }
         val systems = ShipSystems(scaledSystems)
 
+        // Human-legible, battle-stable id (Phase 3 / U2, R13): "<team> <class> <n>", where n is a
+        // per-(team, class) ordinal. Counted before the new ship joins its team list below, so the
+        // first frigate is "enemy frigate 1". Lets the combat log collate a ship's module + loss
+        // lines without a UUID.
+        val sameClassCount = when (teamId) {
+            Ship.TEAM_PLAYER -> playerShips
+            Ship.TEAM_ENEMY -> enemyShips
+            else -> emptyList()
+        }.count { it.shipClass == spec.shipClass }
+        val displayName = "$teamId ${spec.shipClass} ${sameClassCount + 1}"
+
         val ship = Ship(
             spec = spec,
             initialPosition = position,
@@ -1371,6 +1409,10 @@ class GameStateManager(
             turretsConfig = config.turretConfigs,
             shipSystems = systems,
             drawingOrder = drawOrder,
+            displayName = displayName,
+            // Battle-scoped deterministic RNG (KTD8): one shared CombatRandom hands each shot a
+            // per-projectile sub-seed in spawn order.
+            nextProjectileRandom = { combatRandom.nextProjectileRandom() },
         )
 
         ship.onLifecycleTransition = ::onShipLifecycleTransition
@@ -1387,14 +1429,15 @@ class GameStateManager(
     /**
      * Single hook for all ship lifecycle transitions. Branches on [newState] to
      * separate observer concerns (match-tally fires on any transition, via the
-     * `none { is Active }` filter) from terminal concerns (cause-tagged logging
+     * still-contesting filter) from terminal concerns (cause-tagged logging
      * and backing-list cleanup fire only on [ShipLifecycle.Destroyed]).
      *
-     * Victory fires the instant a Keel is destroyed (entry into
-     * [ShipLifecycle.LiftFailed]), even though the ship's actor remains in the
-     * scene for the drift window. The ship removes itself from the actor manager
-     * when it transitions to `Destroyed` — [GameStateManager] only mutates its
-     * own backing team lists here.
+     * A `Withdrawing` ship still counts as **contesting** (U9, R9): a side is
+     * defeated only once it has no `Active` *and* no `Withdrawing` ships left — a
+     * cripple limping off the plot must not instant-defeat its own side, and it can
+     * recover to `Active` before its drift timer expires. The ship removes itself
+     * from the actor manager when it transitions to `Destroyed` — [GameStateManager]
+     * only mutates its own backing team lists here.
      *
      * Intentionally does **not** pause the Kubriko loop when the result fires:
      * doing so freezes any in-flight drift animations mid-countdown, breaking the
@@ -1405,11 +1448,11 @@ class GameStateManager(
     internal fun onShipLifecycleTransition(ship: Ship, newState: ShipLifecycle) {
         // Match-tally on every transition. Gate on _gameResult so we don't re-fire
         // after the match has already been resolved (e.g., the terminal
-        // LiftFailed → Destroyed(LIFT_FAILURE) transition on the last enemy ship).
+        // Withdrawing → Destroyed(WITHDRAWN) transition on the last enemy ship).
         if (_gameResult.value == null) {
             val result = when {
-                playerShips.none { it.lifecycle is ShipLifecycle.Active } -> GameResult.DEFEAT
-                enemyShips.none { it.lifecycle is ShipLifecycle.Active } -> GameResult.VICTORY
+                playerShips.none { it.isContesting() } -> GameResult.DEFEAT
+                enemyShips.none { it.isContesting() } -> GameResult.VICTORY
                 else -> null
             }
             if (result != null) {
@@ -1433,7 +1476,7 @@ class GameStateManager(
             // decision), after the victory bookkeeping above so a throwing event
             // consumer (already isolated inside BattleEvents.emit) can never starve
             // the match tally. Fires at terminal Destroyed — the moment the icon
-            // leaves the plot — not at LiftFailed entry, which is a status change
+            // leaves the plot — not at Withdrawing entry, which is a status change
             // the radar shows via statusDisabled decoration (R11).
             BattleEvents.emit(
                 ImpactEvent.ShipLost(
@@ -1441,6 +1484,7 @@ class GameStateManager(
                     teamId = ship.teamId,
                     shipClass = ship.shipClass,
                     cause = newState.cause,
+                    shipName = ship.displayName,
                 ),
             )
         }
@@ -1501,6 +1545,9 @@ class GameStateManager(
         // overlay after the scene is gone (U6). startScene re-zeroes the rest.
         settleJob?.cancel()
         _displayedResult.value = null
+        // Fresh deterministic RNG for the next battle (KTD8): a new seed so successive battles
+        // diverge, while each remains replayable from its own seed.
+        combatRandom = CombatRandom(++nextBattleSeed)
     }
 
     /**

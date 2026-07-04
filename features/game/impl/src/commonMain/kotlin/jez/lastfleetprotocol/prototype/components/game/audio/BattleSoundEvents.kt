@@ -1,6 +1,7 @@
 package jez.lastfleetprotocol.prototype.components.game.audio
 
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
+import jez.lastfleetprotocol.prototype.components.game.systems.DamageState
 
 /**
  * Named battle sound events (Radar View Phase 1 / U7, R18).
@@ -33,6 +34,15 @@ enum class BattleSoundEvent(val asset: SoundEffect?) {
 
     /** A ship was lost ([ImpactEvent.ShipLost]). */
     ShipLoss(asset = null),
+
+    /** A module was knocked offline ([ImpactEvent.SystemStateChanged] → disabled). Phase 3 / U2. */
+    SystemDisabled(asset = null),
+
+    /** A module was destroyed ([ImpactEvent.SystemStateChanged] → destroyed). Phase 3 / U2. */
+    SystemDestroyed(asset = null),
+
+    /** A volatile module cooked off ([ImpactEvent.VolatileDetonation]) — a loud internal blast. Phase 3 / U9. */
+    VolatileDetonation(asset = null),
 }
 
 /** Map a battle [ImpactEvent] to the [BattleSoundEvent] it should request. */
@@ -41,6 +51,12 @@ fun soundEventFor(event: ImpactEvent): BattleSoundEvent = when (event) {
     is ImpactEvent.Deflect -> BattleSoundEvent.Deflect
     is ImpactEvent.Penetrate -> BattleSoundEvent.Penetration
     is ImpactEvent.ShipLost -> BattleSoundEvent.ShipLoss
+    is ImpactEvent.VolatileDetonation -> BattleSoundEvent.VolatileDetonation
+    is ImpactEvent.SystemStateChanged -> when (event.state) {
+        DamageState.DESTROYED -> BattleSoundEvent.SystemDestroyed
+        // Any non-terminal narration moment (Phase A emits disabled) uses the disabled cue.
+        else -> BattleSoundEvent.SystemDisabled
+    }
 }
 
 /**

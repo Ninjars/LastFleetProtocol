@@ -2,6 +2,9 @@ package jez.lastfleetprotocol.prototype.components.game.combat
 
 import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
 import com.pandulapeter.kubriko.types.SceneOffset
+import jez.lastfleetprotocol.prototype.components.game.systems.DamageState
+import jez.lastfleetprotocol.prototype.components.game.systems.SystemStateSnapshot
+import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -43,8 +46,10 @@ class BattleEventsTest {
     }
 
     @Test
-    fun deflectOutcome_mapsToDeflectEventAtContactPosition() {
-        val event = impactEventFor(ImpactOutcome.Deflect, contact, "enemy", "player")
+    fun noFuseOutcome_mapsToDeflectEventAtContactPosition() {
+        // AP no-fuse reads as the "struck square, didn't get through" deflect moment (U7c/e).
+        val outcome = ImpactOutcome.NoFuse(surfaceDamage = 2f, weakenAmount = 10f, armourPiercing = 7f)
+        val event = impactEventFor(outcome, contact, "enemy", "player")
         assertEquals(
             ImpactEvent.Deflect(position = contact, shooterTeamId = "enemy", struckTeamId = "player"),
             event,
@@ -52,8 +57,8 @@ class BattleEventsTest {
     }
 
     @Test
-    fun penetrateOutcome_mapsToPenetrateEventCarryingDamageMagnitude() {
-        val outcome = ImpactOutcome.Penetrate(damage = 42f, armourPiercing = 7f)
+    fun burstOutcome_mapsToPenetrateEventCarryingPayloadMagnitude() {
+        val outcome = ImpactOutcome.Burst(depth = 3f, radius = 5f, payload = 42f, armourPiercing = 7f, weakenAmount = 1f)
         val event = impactEventFor(outcome, contact, "player", "enemy")
         assertEquals(
             ImpactEvent.Penetrate(
@@ -62,6 +67,15 @@ class BattleEventsTest {
                 struckTeamId = "enemy",
                 damage = 42f,
             ),
+            event,
+        )
+    }
+
+    @Test
+    fun overpenetrateOutcome_mapsToPenetrateEventCarryingItsLightDamage() {
+        val event = impactEventFor(ImpactOutcome.Overpenetrate(damage = 4f), contact, "player", "enemy")
+        assertEquals(
+            ImpactEvent.Penetrate(position = contact, shooterTeamId = "player", struckTeamId = "enemy", damage = 4f),
             event,
         )
     }
@@ -140,5 +154,96 @@ class BattleEventsTest {
 
         assertTrue(staleScene.isEmpty(), "pre-restart subscriber must be gone after reset")
         assertEquals(listOf<ImpactEvent>(event), freshScene, "delivered exactly once — no duplicates")
+    }
+
+    // --- System state-change diff (Unit 2, R13): the pure before/after → narration mapping ---
+
+    private fun snapshot(vararg pairs: Pair<InternalSystemType, DamageState>) =
+        pairs.map { (type, state) -> SystemStateSnapshot(type, state) }
+
+    @Test
+    fun stateChange_systemBecomesDisabled_emitsOneDisabledEvent() {
+        val before = snapshot(InternalSystemType.MAIN_ENGINE to DamageState.HEALTHY)
+        val after = snapshot(InternalSystemType.MAIN_ENGINE to DamageState.DISABLED)
+
+        val events = systemStateChangeEvents(before, after, contact, "enemy", "enemy frigate 2")
+
+        assertEquals(
+            listOf(
+                ImpactEvent.SystemStateChanged(
+                    position = contact,
+                    teamId = "enemy",
+                    shipName = "enemy frigate 2",
+                    systemType = InternalSystemType.MAIN_ENGINE,
+                    state = DamageState.DISABLED,
+                ),
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun stateChange_systemBecomesDestroyed_emitsOneDestroyedEvent() {
+        val before = snapshot(InternalSystemType.REACTOR to DamageState.DAMAGED)
+        val after = snapshot(InternalSystemType.REACTOR to DamageState.DESTROYED)
+
+        val events = systemStateChangeEvents(before, after, contact, "player", "cruiser")
+
+        assertEquals(1, events.size)
+        assertEquals(DamageState.DESTROYED, events.single().state)
+        assertEquals(InternalSystemType.REACTOR, events.single().systemType)
+    }
+
+    @Test
+    fun stateChange_directHealthyToDestroyed_emitsExactlyOneDestroyedEvent() {
+        // A single big hit that skips the disabled band emits one terminal event, not two.
+        val before = snapshot(InternalSystemType.BRIDGE to DamageState.HEALTHY)
+        val after = snapshot(InternalSystemType.BRIDGE to DamageState.DESTROYED)
+
+        val events = systemStateChangeEvents(before, after, contact, "player", "cruiser")
+
+        assertEquals(listOf(DamageState.DESTROYED), events.map { it.state })
+    }
+
+    @Test
+    fun stateChange_merelyDamaged_emitsNothing() {
+        // A scratch (HEALTHY -> DAMAGED) is carried by the icon-strip tint, not the event stream.
+        val before = snapshot(InternalSystemType.KEEL to DamageState.HEALTHY)
+        val after = snapshot(InternalSystemType.KEEL to DamageState.DAMAGED)
+
+        assertTrue(systemStateChangeEvents(before, after, contact, "enemy", "frigate").isEmpty())
+    }
+
+    @Test
+    fun stateChange_noStateChange_emitsNothing() {
+        // Repeated damage that keeps a system in the same band produces no duplicate event.
+        val before = snapshot(InternalSystemType.MAIN_ENGINE to DamageState.DISABLED)
+        val after = snapshot(InternalSystemType.MAIN_ENGINE to DamageState.DISABLED)
+
+        assertTrue(systemStateChangeEvents(before, after, contact, "enemy", "frigate").isEmpty())
+    }
+
+    @Test
+    fun stateChange_multipleSystemsWorsen_emitsOnePerWorseningSystem() {
+        val before = snapshot(
+            InternalSystemType.REACTOR to DamageState.HEALTHY,
+            InternalSystemType.MAIN_ENGINE to DamageState.DAMAGED,
+            InternalSystemType.BRIDGE to DamageState.HEALTHY,
+        )
+        val after = snapshot(
+            InternalSystemType.REACTOR to DamageState.DISABLED,
+            InternalSystemType.MAIN_ENGINE to DamageState.DESTROYED,
+            InternalSystemType.BRIDGE to DamageState.DAMAGED, // only a scratch -> no event
+        )
+
+        val events = systemStateChangeEvents(before, after, contact, "enemy", "frigate")
+
+        assertEquals(
+            setOf(
+                InternalSystemType.REACTOR to DamageState.DISABLED,
+                InternalSystemType.MAIN_ENGINE to DamageState.DESTROYED,
+            ),
+            events.map { it.systemType to it.state }.toSet(),
+        )
     }
 }

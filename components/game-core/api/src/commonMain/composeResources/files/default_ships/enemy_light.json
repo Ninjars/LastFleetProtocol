@@ -31,7 +31,10 @@
                 "type": "keel",
                 "armour": {
                     "hardness": 3.0,
-                    "density": 1.0
+                    "density": 1.0,
+                    "frontMultiplier": 1.2,
+                    "sideMultiplier": 1.0,
+                    "rearMultiplier": 0.8
                 },
                 "sizeCategory": "medium",
                 "mass": 30.0,
@@ -41,6 +44,9 @@
                 "maxHp": 100.0,
                 "lift": 120.0,
                 "shipClass": "fighter",
+                "evasionModifier": 0.40,
+                "damageControlTeams": 1,
+                "repairRatePerSecond": 4.0,
                 "slots": [
                     {
                         "id": "keel_power",
@@ -183,7 +189,12 @@
                 "systemType": "REACTOR",
                 "maxHp": 60.0,
                 "density": 5.0,
-                "mass": 10.0
+                "mass": 10.0,
+                "repairPriority": 100,
+                "volatile": {
+                    "radius": 35.0,
+                    "strength": 120.0
+                }
             }
         },
         {
@@ -199,7 +210,8 @@
                 "forwardThrust": 1000.0,
                 "lateralThrust": 300.0,
                 "reverseThrust": 400.0,
-                "angularThrust": 200.0
+                "angularThrust": 200.0,
+                "repairPriority": 60
             }
         },
         {
@@ -211,7 +223,8 @@
                 "systemType": "BRIDGE",
                 "maxHp": 40.0,
                 "density": 2.0,
-                "mass": 5.0
+                "mass": 5.0,
+                "repairPriority": 80
             }
         },
         {

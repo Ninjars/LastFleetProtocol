@@ -19,6 +19,14 @@ abstract class Child(
     private val offsetFromParentPivot: SceneOffset,
 ) : Visible, Dynamic {
 
+    /**
+     * Keep child actors simulated even when their parent ship drifts off-screen
+     * (or the camera zooms in past them). Turrets fire from [update], so without
+     * this the engine's off-viewport culling silently stops offscreen ships from
+     * shooting. Matches [Ship], [HullCollider], and [Bullet], which all opt in.
+     */
+    override val isAlwaysActive: Boolean = true
+
     override fun onAdded(kubriko: Kubriko) {
         body.position = parent.body.getRelativePoint(offsetFromParentPivot)
         body.rotation = parent.body.rotation

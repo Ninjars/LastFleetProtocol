@@ -24,6 +24,13 @@ Start here for AI-assisted development in this repository.
   - Rendering/simulation/loading/audio cautions
   - Plugin usage expectations
 
+- `docs/game_engine_principles.md`
+  - System/presenter pattern for modular game systems
+  - Data-driven values rule (no hardcoded game-affecting numbers; record baked-in
+    assumptions in `docs/tech-debt.md`)
+  - Coordinate system and orientation convention (+X forward, atan2)
+  - **Required reading before any game-logic/simulation change** (see Workflow 3).
+
 ## Domain Design Docs
 
 - `docs/game_design.md` — the core design document (skirmish reframe, v2): vision, pillars,
@@ -31,6 +38,12 @@ Start here for AI-assisted development in this repository.
 - `docs/ship.md` for ship mechanics and behavior details (contains some v1-era material;
   see `docs/game_design.md` §7 for what is kept/parked).
 - `docs/weapons.md` for weapon systems and balancing context.
+- `docs/fleet_design.md` — the keel/hull/ship/weapon catalog: armour and weapon tier
+  progression, hull outlines, ship roster with budgets, TTK targets, and required resolver
+  changes. The reference for any balance retune or roster authoring.
+- `docs/factions.md` — setting bible (the Keelworks), ship-design generational narrative,
+  and faction archetypes. Guidance for future faction/content/narrative work; not current
+  implementation scope.
 
 ## Suggested Agent Read Order
 
@@ -38,11 +51,15 @@ Start here for AI-assisted development in this repository.
 2. `docs/ai_architecture.md`
 3. `docs/ai_workflows.md`
 4. `docs/ai_kubriko_constraints.md`
-5. Domain docs relevant to task (`game_design`, `ship`, `weapons`)
+5. `docs/game_engine_principles.md` (before any game-logic/simulation change)
+6. Domain docs relevant to task (`game_design`, `ship`, `weapons`)
 
 ## Quick Routing by Task Type
 
 - Module/dependency question → `docs/ai_architecture.md`
 - “How should I implement this task?” → `docs/ai_workflows.md`
 - Game runtime/render/audio/loading change → `docs/ai_kubriko_constraints.md`
+- Game system design / coordinates / data-driven values → `docs/game_engine_principles.md`
 - Balance/mechanics behavior question → `docs/ship.md` and `docs/weapons.md`
+- Ship/weapon roster numbers, TTK targets, armour/weapon tiers → `docs/fleet_design.md`
+- Faction, setting, or narrative direction → `docs/factions.md`

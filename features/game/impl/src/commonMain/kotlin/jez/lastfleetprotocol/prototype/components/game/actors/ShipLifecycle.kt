@@ -3,32 +3,41 @@ package jez.lastfleetprotocol.prototype.components.game.actors
 /**
  * Three-state lifecycle for a [Ship]. Replaces the Slice A `isDestroyed: Boolean` flag.
  *
- * Transitions (see [Ship.updateLifecycle]):
- * - `Active` → `Destroyed(HULL)` — reactor HP reaches zero. No drift window.
- * - `Active` → `LiftFailed` — Keel HP reaches zero. Drift begins.
- * - `LiftFailed` → `Destroyed(LIFT_FAILURE)` — drift countdown reaches zero.
+ * Transitions (see [Ship.updateLifecycle]) under the Phase 3 two-texture loss model (U9, R9):
+ * - `Active` → `Destroyed(HULL)` — a hard-critical system (reactor / main-engine / keel) is
+ *   destroyed. A permanent, unrecoverable kill; no drift window.
+ * - `Active` → `Withdrawing` — the ship can no longer fight but is not dead: its bridge is offline
+ *   (uncommandable) or its disabled criticals exceed damage-control capacity. It drifts off the plot.
+ * - `Withdrawing` → `Active` — damage control claws the offending systems back within capacity
+ *   (recovery). Only possible while the loss was recoverable (disabled, not destroyed).
+ * - `Withdrawing` → `Destroyed(HULL)` — a hard-critical is destroyed while withdrawing (finished off,
+ *   or a volatile cascade tips it over).
+ * - `Withdrawing` → `Destroyed(WITHDRAWN)` — the withdrawal timer elapses; the ship has left combat.
  *
- * Reactor destruction takes precedence on same-frame double-kills — a single hit
- * that zeros both KEEL and REACTOR resolves as `Destroyed(HULL)` directly, skipping
- * `LiftFailed`. Rationale: reactor destruction is final combat death; drift is only
- * meaningful when the reactor survives.
+ * A hard-critical destruction takes precedence over withdrawal on the same frame — a hit that both
+ * disables the bridge and destroys the reactor resolves as `Destroyed(HULL)` directly.
  *
- * `LiftFailed` is a singleton: its drift countdown lives in a private field on
- * [Ship] so that the state's identity stays stable across the drift window.
- * Subscribers observing `onLifecycleTransition` only see the transition *into*
- * `LiftFailed`, never per-frame countdown ticks.
+ * `Withdrawing` is a singleton: its drift countdown lives in a private field on [Ship]
+ * ([Ship.driftRemainingMs]) so the state's identity stays stable across the drift window.
+ * Subscribers observing `onLifecycleTransition` only see the transition *into* `Withdrawing` (and
+ * back out on recovery), never per-frame countdown ticks.
  */
 sealed interface ShipLifecycle {
     /** Ship is flying, controllable, and a valid combat target. */
     data object Active : ShipLifecycle
 
     /**
-     * Keel destroyed; ship is drifting under drag with controls disengaged. Still
-     * present in the scene but not a valid combat target. Remaining drift time is
-     * tracked by `Ship.driftRemainingMs`. Transitions to `Destroyed(LIFT_FAILURE)`
-     * when the countdown decrements below zero.
+     * The ship is combat-ineffective but not destroyed (Phase 3 / U9, R9): drifting under drag with
+     * controls disengaged, guns silenced, leaving the battle. Still present in the scene and a valid
+     * *target* (it can be finished off for a permanent kill) but uncommandable and unselectable for
+     * orders. Remaining drift time is tracked by `Ship.driftRemainingMs`. Recovers to [Active] if
+     * damage control restores the offending systems within capacity before the timer; otherwise
+     * transitions to `Destroyed(WITHDRAWN)` when the countdown reaches zero.
+     *
+     * Counts as **still contesting** in the match tally (a side is not defeated while a cripple is
+     * still on the plot) — only removal / destruction drops it from the tally.
      */
-    data object LiftFailed : ShipLifecycle
+    data object Withdrawing : ShipLifecycle
 
     /** Terminal state. Actor is being or has been removed. Cause distinguishes R19 log events. */
     data class Destroyed(val cause: DestructionCause) : ShipLifecycle
@@ -36,9 +45,15 @@ sealed interface ShipLifecycle {
 
 /** Why a ship reached `ShipLifecycle.Destroyed`. Surfaces in the combat `println` log. */
 enum class DestructionCause {
-    /** Reactor HP reached zero. Direct combat kill. */
+    /**
+     * A hard-critical system (reactor / main-engine / keel) was destroyed — a permanent, catastrophic
+     * kill (possibly via a volatile cascade). The unrecoverable loss texture (R9).
+     */
     HULL,
 
-    /** Keel HP reached zero, drift window elapsed. Lift-failure kill. */
-    LIFT_FAILURE,
+    /**
+     * A withdrawing ship's drift timer elapsed — it left combat without being finished off. The
+     * recoverable loss texture that timed out (R9).
+     */
+    WITHDRAWN,
 }

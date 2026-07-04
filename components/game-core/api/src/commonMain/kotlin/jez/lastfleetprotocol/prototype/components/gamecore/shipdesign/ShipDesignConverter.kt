@@ -7,12 +7,15 @@ import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ArmourStats
 import jez.lastfleetprotocol.prototype.components.gamecore.data.CombatStats
 import jez.lastfleetprotocol.prototype.components.gamecore.data.GunData
+import jez.lastfleetprotocol.prototype.components.gamecore.data.HullBounds
 import jez.lastfleetprotocol.prototype.components.gamecore.data.HullDefinition
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemSpec
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType
+import jez.lastfleetprotocol.prototype.components.gamecore.data.hullBoundsForClass
 import jez.lastfleetprotocol.prototype.components.gamecore.data.MovementConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ShipConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.data.TurretConfig
+import jez.lastfleetprotocol.prototype.components.gamecore.data.VolatileDestruction
 import jez.lastfleetprotocol.prototype.components.gamecore.stats.calculateShipStats
 
 /**
@@ -24,9 +27,16 @@ import jez.lastfleetprotocol.prototype.components.gamecore.stats.calculateShipSt
  *
  * Constraints enforced:
  * - A [ShipDesign.placedKeel] is required (Slice B: exactly-one Keel per ship).
- * - At most one module per [InternalSystemType] (multi-module-per-type rejected in v1).
+ * - Exactly one POWER/REACTOR module, mounted on the Keel.
  * - All module `systemType` strings must map to a known [InternalSystemType] enum value.
  * - All turret `turretConfigId` values must resolve in the provided [turretGuns] map.
+ *
+ * Phase 3 / U6 (R6) relaxed the old "at most one module per [InternalSystemType]" rule: systems are
+ * now instance-keyed, so multiple modules of the same type (dual engines, several weapons) are
+ * valid and each becomes an independently damageable system. The rigid slot-category↔type
+ * compatibility check went with it; the one structural invariant kept is the single keel-mounted
+ * reactor (below). Each emitted [InternalSystemSpec] carries a stable [InternalSystemSpec.id]
+ * (the originating slot-assignment / placed-keel id) so weapons and auxiliaries are addressable.
  *
  * Callers that process many designs should destructure the returned `Result` rather
  * than calling `.getOrThrow()` — the combat-load path uses a Result-loop so a single
@@ -90,10 +100,7 @@ fun convertShipDesign(
     hulls.add(
         HullDefinition(
             vertices = transformedKeelVertices,
-            armour = ArmourStats(
-                hardness = keelAttrs.armour.hardness,
-                density = keelAttrs.armour.density,
-            ),
+            armour = keelAttrs.armour.toArmourStats(),
             mass = keelAttrs.mass,
         )
     )
@@ -138,10 +145,7 @@ fun convertShipDesign(
         hulls.add(
             HullDefinition(
                 vertices = transformedVertices,
-                armour = ArmourStats(
-                    hardness = attrs.armour.hardness,
-                    density = attrs.armour.density,
-                ),
+                armour = attrs.armour.toArmourStats(),
                 mass = attrs.mass,
             )
         )
@@ -157,21 +161,40 @@ fun convertShipDesign(
     // --- Module conversion ---
     val internalSystems = mutableListOf<InternalSystemSpec>()
 
+    // Coordinate-space reconciliation (Phase 3 Unit 4, KTD3 — faithful per-piece polygons): the
+    // slot/keel polygons are authored in the old ~100×100 close-in frame. Reconcile every module
+    // `bounds` into the canonical ship-geometry frame here — a uniform (real-scaled) map derived
+    // from the authored hull extent, fitting the nominal class length and preserving true
+    // proportions + fore/aft·port/starboard layout — so a hit point and a bounds-overlap test agree
+    // on which module is where. `bounds` is dormant until U7 consumes it, so this is pure
+    // infrastructure with no runtime effect yet; switching the live collider + turret mounts into
+    // this frame lands in U6/U7 (see KTD3 staging note).
+    val toClassFrame = classFrameReconciler(
+        authoredGeometry = hulls.flatMap { it.vertices },
+        target = hullBoundsForClass(keelAttrs.shipClass),
+    )
+
+    // Reconcile each hull piece's polygon into the canonical frame too (U7): this faithful polygon
+    // is the precise inner-hull hit gate and the source geometry for the ship's armour segments.
+    for (i in hulls.indices) {
+        hulls[i] = hulls[i].copy(canonicalVertices = hulls[i].vertices.map(toClassFrame))
+    }
+
     // Slice B: Keel is tracked as an internal system (KEEL) with its own HP. Damage
     // routing in Unit 3 promotes it to the side-arc primary.
     internalSystems.add(
         InternalSystemSpec(
+            id = placedKeel.id,
             type = InternalSystemType.KEEL,
             maxHp = keelAttrs.maxHp,
             density = keelAttrs.armour.density,
             mass = keelAttrs.mass,
-            bounds = transformedKeelVertices,
+            bounds = transformedKeelVertices.map(toClassFrame),
         )
     )
 
     val turretConfigs = mutableListOf<TurretConfig>()
     val assignedPowerReactors = mutableListOf<SlotAssignment>()
-    val assignedSystemTypes = mutableSetOf<InternalSystemType>()
     val occupiedSlots = mutableSetOf<Pair<String, String>>()
 
     for (assignment in design.slotAssignments) {
@@ -222,43 +245,35 @@ fun convertShipDesign(
                 val enumType = parseSystemType(typeString) ?: return Result.failure(
                     IllegalArgumentException("Unknown module systemType '$typeString' in ship design '${design.name}' assignment '${assignment.id}'")
                 )
-                if (!slot.category.accepts(enumType)) {
-                    return Result.failure(
-                        IllegalArgumentException(
-                            "Ship design '${design.name}' assignment '${assignment.id}' mounts '$enumType' into incompatible '${slot.category}' slot '${slot.id}'"
-                        )
-                    )
-                }
-                if (!assignedSystemTypes.add(enumType)) {
-                    return Result.failure(
-                        IllegalArgumentException(
-                            "Ship design '${design.name}' has duplicate modules of type '$enumType' — only one per type is allowed in v1"
-                        )
-                    )
-                }
+                // U6 (R6): systems are instance-keyed, so duplicate module types are valid (each is
+                // its own damageable instance) and the rigid slot-category↔type compatibility gate
+                // is gone. The single retained structural invariant — exactly one keel-mounted
+                // reactor — is enforced below via [assignedPowerReactors].
                 if (slot.category == SlotCategory.POWER && enumType == InternalSystemType.REACTOR) {
                     assignedPowerReactors += assignment
                 }
                 internalSystems.add(
                     InternalSystemSpec(
+                        id = assignment.id,
                         type = enumType,
                         maxHp = attrs.maxHp,
                         density = attrs.density,
                         mass = attrs.mass,
                         slotId = slot.id,
                         parentPlacedItemId = assignment.parentPlacedItemId,
-                        bounds = slotBounds,
+                        bounds = slotBounds.map(toClassFrame),
+                        repairPriority = attrs.repairPriority,
+                        volatile = attrs.volatile?.let { VolatileDestruction(radius = it.radius, strength = it.strength) },
                     )
                 )
             }
             MountedSlotKind.WEAPON -> {
-                if (mountedItemDef.attributes !is ItemAttributes.TurretAttributes) {
-                    return Result.failure(
+                val turretAttrs = mountedItemDef.attributes as? ItemAttributes.TurretAttributes
+                    ?: return Result.failure(
                         IllegalArgumentException(
                             "Ship design '${design.name}' assignment '${assignment.id}' mounted item '${assignment.mountedItemDefinitionId}' is not a turret"
                         )
                     )
-                }
                 if (slot.category != SlotCategory.WEAPON) {
                     return Result.failure(
                         IllegalArgumentException(
@@ -280,6 +295,24 @@ fun convertShipDesign(
                     )
                 val mountPoint = slot.weaponMount?.mountPoint?.let { transformVertex(it, parent.placed) }
                     ?: centroid(slotBounds)
+                // U6 (R6): the turret is also a damageable WEAPON module. Emit an InternalSystemSpec
+                // sharing the assignment id, with the slot polygon (in the canonical class frame,
+                // like every other module) as its bounds, and link the TurretConfig to it via
+                // [TurretConfig.systemId] so the owning Ship silences the turret when the module
+                // is disabled/destroyed.
+                internalSystems.add(
+                    InternalSystemSpec(
+                        id = assignment.id,
+                        type = InternalSystemType.WEAPON,
+                        maxHp = turretAttrs.maxHp,
+                        density = turretAttrs.density,
+                        mass = turretAttrs.mass,
+                        slotId = slot.id,
+                        parentPlacedItemId = assignment.parentPlacedItemId,
+                        bounds = slotBounds.map(toClassFrame),
+                        repairPriority = turretAttrs.repairPriority,
+                    )
+                )
                 turretConfigs.add(
                     TurretConfig(
                         offsetX = mountPoint.x.raw,
@@ -287,6 +320,7 @@ fun convertShipDesign(
                         pivotX = computeTurretPivotX(mountedItemDef),
                         pivotY = computeTurretPivotY(mountedItemDef),
                         gunData = gunData,
+                        systemId = assignment.id,
                     )
                 )
             }
@@ -331,7 +365,13 @@ fun convertShipDesign(
     return Result.success(
         ShipConfig(
             hulls = hulls,
-            combatStats = CombatStats(evasionModifier = defaultEvasionModifier),
+            combatStats = CombatStats(
+                // Per-ship evasion (R15) wins when the keel authors it; otherwise the caller's
+                // global fallback keeps un-authored designs unchanged.
+                evasionModifier = keelAttrs.evasionModifier ?: defaultEvasionModifier,
+                damageControlTeams = keelAttrs.damageControlTeams,
+                repairRatePerSecond = keelAttrs.repairRatePerSecond,
+            ),
             movementConfig = movementConfig,
             internalSystems = internalSystems,
             turretConfigs = turretConfigs,
@@ -340,11 +380,66 @@ fun convertShipDesign(
     )
 }
 
+/**
+ * Bridge the serialized armour profile to the runtime [ArmourStats], carrying the directional
+ * facing multipliers through (Phase 3 Unit 5, R4) rather than dropping them.
+ */
+private fun SerializableArmourStats.toArmourStats() = ArmourStats(
+    hardness = hardness,
+    density = density,
+    frontMultiplier = frontMultiplier,
+    sideMultiplier = sideMultiplier,
+    rearMultiplier = rearMultiplier,
+)
+
 private data class ResolvedExteriorPart(
     val placed: PlacedItem,
     val slots: Map<String, SlotDefinition>,
     val transformedSlots: Map<String, List<SceneOffset>>,
 )
+
+/**
+ * Build the map from the authored design frame into the canonical ship-geometry frame
+ * (Phase 3 Unit 4, KTD3 — amended to faithful per-piece polygons).
+ *
+ * Both frames share the centre-origin, +X-forward convention, so this is a translation (the
+ * authored bounding-box centre → origin) followed by a **uniform** scale that fits the authored
+ * length onto [target]'s `lengthM`. Scaling both axes by the same factor keeps the geometry
+ * **real-scaled** — true proportions preserved — rather than squashing it into the thin class
+ * rectangle (the rectangle is now only the degenerate fallback collider; faithful polygons are
+ * canonical, so a future composite concave hull can be reconstructed from its convex sub-pieces).
+ * Relative fore/aft and port/starboard placement is preserved either way. A degenerate (zero-)
+ * length maps identically rather than dividing by zero; empty geometry is the identity map.
+ */
+private fun classFrameReconciler(
+    authoredGeometry: List<SceneOffset>,
+    target: HullBounds,
+): (SceneOffset) -> SceneOffset {
+    if (authoredGeometry.isEmpty()) return { it }
+    var minX = Float.MAX_VALUE
+    var maxX = -Float.MAX_VALUE
+    var minY = Float.MAX_VALUE
+    var maxY = -Float.MAX_VALUE
+    for (v in authoredGeometry) {
+        val x = v.x.raw
+        val y = v.y.raw
+        if (x < minX) minX = x
+        if (x > maxX) maxX = x
+        if (y < minY) minY = y
+        if (y > maxY) maxY = y
+    }
+    val centreX = (minX + maxX) / 2f
+    val centreY = (minY + maxY) / 2f
+    val extentX = maxX - minX
+    // Uniform scale from the dominant (length) axis — preserves real proportions (KTD3 amended).
+    val scale = if (extentX > 1e-4f) target.lengthM / extentX else 1f
+    return { v ->
+        SceneOffset(
+            ((v.x.raw - centreX) * scale).sceneUnit,
+            ((v.y.raw - centreY) * scale).sceneUnit,
+        )
+    }
+}
 
 /**
  * Apply a placed item's transform (mirror, rotation, position) to a vertex.
@@ -390,14 +485,6 @@ private fun centroid(vertices: List<SceneOffset>): SceneOffset {
     val y = vertices.sumOf { it.y.raw.toDouble() }.toFloat() / vertices.size
     return SceneOffset(x.sceneUnit, y.sceneUnit)
 }
-
-private fun SlotCategory.accepts(systemType: InternalSystemType): Boolean =
-    when (this) {
-        SlotCategory.POWER -> systemType == InternalSystemType.REACTOR
-        SlotCategory.PROPULSION -> systemType == InternalSystemType.MAIN_ENGINE
-        SlotCategory.COMMAND -> systemType == InternalSystemType.BRIDGE
-        SlotCategory.WEAPON -> false
-    }
 
 private fun parseSystemType(typeString: String): InternalSystemType? =
     try {

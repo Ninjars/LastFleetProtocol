@@ -18,7 +18,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
  * `Ship` binds [NoOpShipRenderer] instead; the radar overlay is the game view.
  * Do not extend or re-style it — radar symbology lives in `render/radar`, not here.
  *
- * Drift presentation: while a ship is drifting under `LiftFailed` the hull is
+ * Drift presentation: while a ship is drifting under `Withdrawing` the hull is
  * desaturated (alpha halved on fill and stroke) — the v1 "visibly drift before
  * despawning" treatment, now owned here rather than computed by `Ship.draw()`.
  */

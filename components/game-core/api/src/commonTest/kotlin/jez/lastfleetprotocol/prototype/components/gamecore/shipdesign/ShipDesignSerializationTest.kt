@@ -531,8 +531,8 @@ class ShipDesignSerializationTest {
 
     @Test
     fun internalSystemTypeHasKeel() {
-        // Slice B: KEEL is now a valid InternalSystemType, giving the enum 4 entries.
-        assertEquals(4, InternalSystemType.entries.size)
+        // Slice B added KEEL; Phase 3 / U6 added WEAPON (turrets as damageable modules) → 5 entries.
+        assertEquals(5, InternalSystemType.entries.size)
         // Resolvable from string — ShipDesignConverter uses valueOf when emitting
         // InternalSystemSpec for the Keel's HP in Unit 2.
         assertEquals(
