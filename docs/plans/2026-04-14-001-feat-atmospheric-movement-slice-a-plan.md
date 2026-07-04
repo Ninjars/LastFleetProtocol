@@ -1,10 +1,15 @@
 ---
 title: "feat: Atmospheric Movement Slice A — directional drag and physics reframe"
 type: feat
-status: active
+status: superseded (physics model shipped; remaining units overtaken by the skirmish reframe)
 date: 2026-04-14
 origin: docs/brainstorms/2026-04-10-atmospheric-movement-requirements.md
 ---
+
+> **v1-era plan — do not resume as written (banner added 2026-07-04).** The directional-drag
+> physics model shipped and is kept (`game_design.md` §7). The unchecked units were overtaken
+> by the 2026-06-12 skirmish reframe and Phase 3's impact model. Kept as the physics-model
+> design record; the keel/lift material feeds `game_design.md` §8 **S2** (Phase 5).
 
 # feat: Atmospheric Movement Slice A — Directional Drag and Physics Reframe
 

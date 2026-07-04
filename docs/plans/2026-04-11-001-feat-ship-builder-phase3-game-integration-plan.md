@@ -7,6 +7,11 @@ updated: 2026-04-14
 origin: docs/brainstorms/2026-04-06-ship-builder-requirements.md
 ---
 
+> **Kept as a load-bearing reference (banner added 2026-07-04).** This plan documents the
+> builder-design → runtime conversion path that is still how designs reach the game.
+> "DEPRECATED" markers inside refer to migrated APIs, not to this document. Sibling
+> ship-builder plans (Phases 0–2) were removed in the 2026-07-04 docs cleanup (git history).
+
 # feat: Ship Builder Phase 3 — Game Integration
 
 ## Overview
@@ -671,7 +676,7 @@ Each sub-phase ends with a working desktop app. No mid-phase broken states.
 
 - **Origin document:** [docs/brainstorms/2026-04-06-ship-builder-requirements.md](../brainstorms/2026-04-06-ship-builder-requirements.md) — Phase 3 requirements R31, R32.
 - **Downstream dependency:** [docs/brainstorms/2026-04-10-atmospheric-movement-requirements.md](../brainstorms/2026-04-10-atmospheric-movement-requirements.md) — atmospheric movement brainstorm, which names this plan as its prerequisite.
-- **Prior phase plans:** [docs/plans/2026-04-06-001-feat-ship-builder-phase0-phase1-plan.md](2026-04-06-001-feat-ship-builder-phase0-phase1-plan.md), [docs/plans/2026-04-06-002-feat-ship-builder-phase2-item-creation-plan.md](2026-04-06-002-feat-ship-builder-phase2-item-creation-plan.md).
+- **Prior phase plans:** ship-builder Phase 0+1 (2026-04-06-001) and Phase 2 item creation (2026-04-06-002) — both removed 2026-07-04 (git history).
 - **Key runtime files:** `features/game/impl/src/commonMain/kotlin/jez/lastfleetprotocol/prototype/components/game/managers/GameStateManager.kt`, `features/game/impl/src/commonMain/kotlin/jez/lastfleetprotocol/prototype/components/game/data/DemoScenarioConfig.kt`, `features/game/impl/src/commonMain/kotlin/jez/lastfleetprotocol/prototype/components/game/actors/ShipSpec.kt`, `features/game/impl/src/commonMain/kotlin/jez/lastfleetprotocol/prototype/components/game/actors/Ship.kt`, `features/game/impl/src/commonMain/kotlin/jez/lastfleetprotocol/prototype/components/game/actors/Bullet.kt`.
 - **Key builder files:** `components/game-core/api/src/commonMain/kotlin/jez/lastfleetprotocol/prototype/components/gamecore/shipdesign/ShipDesign.kt`, `components/game-core/api/src/commonMain/kotlin/jez/lastfleetprotocol/prototype/components/gamecore/shipdesign/ItemDefinition.kt`, `features/ship-builder/impl/src/commonMain/kotlin/jez/lastfleetprotocol/prototype/components/shipbuilder/stats/ShipStatsCalculator.kt`, `features/ship-builder/impl/src/commonMain/kotlin/jez/lastfleetprotocol/prototype/components/shipbuilder/data/FileShipDesignRepository.kt`.
 - **Kubriko collision:** `com.pandulapeter.kubriko.collision.mask.ComplexCollisionMask` — the extension point for multi-mask actors used by Unit 1's `MultiPolygonCollisionMask`.

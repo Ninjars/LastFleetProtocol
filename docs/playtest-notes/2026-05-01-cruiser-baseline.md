@@ -1,7 +1,7 @@
 # Cruiser baseline — pre-rebase vs post-rebase
 
 Created: 2026-05-01
-Plan: `docs/plans/2026-05-01-001-feat-battle-feel-pass-plan.md` (Unit 5)
+Plan: the battle-feel pass plan, Unit 5 (2026-05-01; removed 2026-07-04 — git history)
 
 Stub note created at the rebase commit. **The dev fills in subjective playtest comparison** — pre-rebase + post-rebase paragraphs — as part of the Exit Criteria for item C.
 

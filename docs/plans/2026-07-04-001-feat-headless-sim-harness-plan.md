@@ -1,0 +1,208 @@
+---
+title: "feat: Headless AI-vs-AI Simulation Harness"
+type: feat
+status: draft
+date: 2026-07-04
+origin: conversation 2026-07-04 (highest-impact priorities); companion to
+  docs/brainstorms/2026-07-04-battleplans-doctrine-requirements.md
+---
+
+# Headless AI-vs-AI Simulation Harness
+
+## Overview
+
+A JVM CLI that runs batches of complete battles with no UI, at uncapped speed, from
+serialized initial conditions matching real player battles, emitting machine-readable logs
+for agentic analysis. It turns the project's statistical design questions — damage pacing
+(I4), TTK tuning, snowballing, the Phase 2 passivity confound, and eventually the battleplan
+matchup matrix — into measurable sweeps instead of solo live playtests.
+
+**Why now:** Phase 3's open questions are statistical, not perceptual. A single human
+playtest cannot distinguish "badly tuned" from "wrongly designed." Phase 2's checkpoint
+verdict (INCONCLUSIVE on agency — passive play viable) explicitly waits on an instrument
+that can measure whether intervention beats non-intervention. This is that instrument.
+
+**Why it's cheap:** the architecture scan (see Context & Research) found the hard parts
+already exist: `KUBRIKO_GAME` runs on a `ManualTickSource` (tick control is already
+decoupled from the render loop), simulation consumes integer `deltaMs` with no wall-clock
+usage, all RNG is constructor-injected seeded `Random`, squadron/admiral/AI logic is plain
+Kotlin already tested headlessly in jvmTest, and a `BattleEvents` observer bus already
+carries impact/loss events. The harness is mostly *wiring*, plus one genuine unknown (U1).
+
+## Requirements
+
+- **R1. Headless & fast.** A battle runs to completion with no Compose host, no rendering,
+  no audio, driven by fixed-timestep manual ticks. Target ≥ 50× real time per battle
+  (a 5-minute battle in ≤ 6 s), measured in U1 and treated as a budget thereafter.
+- **R2. Deterministic replay.** `(scenario, seed) → identical event stream`, verified by
+  digest comparison in CI. A master seed propagates to every RNG consumer (admirals, impact
+  resolvers, spread). Divergent seeds must produce divergent battles (no accidental
+  seed-sharing that collapses variance).
+- **R3. Scenario parity.** Initial conditions are the *same* serialized scenario format the
+  game loads (extending `Scenario`/`SpawnSlotConfig` presets, e.g. `DemoScenarioPreset`,
+  `CommandPhase2Preset`). A harness battle is a real battle; no parallel format that can
+  drift.
+- **R4. Two-layer output.** Per battle: a JSONL event log (tick-stamped orders, engagement
+  transitions, impacts, module damage, crits, sinkings, position samples at a fixed cadence).
+  Per batch: one summary row per battle (winner, duration, survivors and tonnage by side,
+  damage dealt by weapon class, event counts) so a 200-battle sweep is analyzable without
+  opening 200 logs.
+- **R5. Batch CLI.** One command: scenario file(s) × seed range × tick budget → output
+  directory. Runs N battles unattended; deterministic given inputs.
+- **R6. Baseline metrics + the agency instrument.** A first sweep establishes sanity
+  baselines (side symmetry on mirrored fleets, TTK distribution vs the 30–90 s anchor,
+  battle duration vs the ~5 min anchor) and implements **agency delta v0**: win rate of an
+  order-issuing admiral vs a passive one (no orders after spawn) on the same scenario/seeds.
+  This is the number the Phase 2 re-test and the battleplan phase (R19 there) build on.
+- **R7. Zero behavioural impact on the shipped game.** Additive only. Seed plumbing must
+  preserve current default behaviour; no simulation code paths fork on "headless mode."
+
+## Scope Boundaries
+
+- **No replay viewer / visualization** — logs only. (A radar-view replay of a logged battle
+  is an attractive future tool; explicitly out.)
+- **No auto-tuner / optimization loop** — the harness measures; it does not search parameter
+  space. Optimization workflows can sit on top later.
+- **No battleplan content** — that is the companion brainstorm; this plan only promises the
+  instrumentation battleplans will consume.
+- **T2 (salvo aggregation) is decided** (individual sim ratified —
+  `docs/brainstorms/2026-07-04-t2-salvo-aggregation-decision.md`); U1/U5 report per-battle
+  projectile cost share to feed that record's perf guardrail (semantics-preserving
+  optimizations only if the budget is missed).
+- **No Android/mobile target** — JVM desktop CLI only.
+- **In-process parallelism is optional** — v1 may run battles sequentially; at ≥50× real
+  time, 100 battles ≈ ≤ 10 min, acceptable. Parallel workers only if isolation is proven
+  trivial (see Open Questions).
+
+## Context & Research
+
+Architecture facts (verified 2026-07-04):
+
+- **Tick control:** `KUBRIKO_GAME` is created with a `ManualTickSource`
+  (`composeApp/.../di/AppComponent.kt` ~L245–312); managers receive
+  `update(deltaTimeInMilliseconds: Int)`. `GameStateManager.tickSquadrons()` advances
+  squadron state machines on integer `deltaMs`. **No wall-clock usage in simulation.**
+- **Pure-Kotlin sim layer:** `Squadron`, `RandomAdmiral`, `BasicAI`
+  (`features/game/impl/.../squadron/`, `.../ai/`) have no Kubriko dependency and are already
+  covered by ~18 jvmTest files instantiating them directly (`RandomAdmiralTests`,
+  `SquadronOrderTransitionTests`, `ClusterAndMoveTests`, …).
+- **Engine-coupled layer:** `Ship` (Kubriko `Dynamic`, registers with `ActorManager` across
+  lifecycle Active → LiftFailed → Destroyed), `Bullet` (`Dynamic`, `Visible`,
+  `CollisionDetector` — the collision path *is* the damage path), `Turret` (Kubriko `Actor`).
+  This is the layer U1 must prove runs without a composition host.
+- **RNG:** all seeded-`Random` constructor params (`RandomAdmiral`,
+  `KineticImpactResolver`, `ArcDamageRouter`); no `Random.Default`, no
+  `currentTimeMillis`. Missing piece: a single master-seed entry point through DI —
+  tests pass `Random(seed)` directly; the app currently wires defaults.
+- **Events:** `BattleEvents` (`features/game/impl/.../combat/BattleEvents.kt`) — sealed
+  `ImpactEvent` (`Ricochet`/`Deflect`/`Penetrate`/`ShipLost`), subscribe/unsubscribe,
+  emission from `Bullet` collision and lifecycle transitions. Orders and engagement-state
+  changes are **not** yet on the bus.
+- **Scenarios:** `Scenario`/`SpawnSlotConfig` are `@Serializable`; `DemoScenarioPreset` is
+  a symmetric AI-vs-AI 9v9; `CommandPhase2Preset` is the player-vs-RandomAdmiral setup.
+- **Module fit:** a new `:tools:sim-runner` JVM module is clean — depends on
+  `:components:game-core:api` + `:features:game:impl`. Note this *is* a deliberate exception
+  to "only :composeApp wires impl modules": the runner is a second composition root, not a
+  feature; record it in `docs/ai_architecture.md`.
+- **Coordination (updated 2026-07-04):** Phase 3 merged to `main` 2026-07-03 (through U11 —
+  AP/HE split, directional armour, two-texture loss), so the damage path and any Phase 3
+  additions to `BattleEvents` are stable to build against. Re-survey the event surface at U4
+  before designing the log schema. Phase 3's numeric-feel playtest passed pre-merge, but its
+  balance surface (TTK bands, damage pacing, stalemate tendency) has only been smoke-tested —
+  sweeping it is the harness's first customer, alongside the queued spinal-weapons plan.
+
+## Implementation Units
+
+### U1 — Spike: one headless battle (go/no-go)
+
+Stand up a JVM `main` that builds the game's manager set without a Compose host, loads
+`DemoScenarioPreset` (AI vs AI), and drives `ManualTickSource` at fixed 16 ms ticks until a
+side wins or a tick budget expires. Print outcome + ticks/sec.
+
+- **The one real unknown:** do `Ship`/`Bullet`/`Turret` actors and the collision/damage path
+  run under `ActorManager` with no viewport/composition? Fallback ladder if not:
+  (a) instantiate only the managers the sim needs (drop Sprite/Music/Sound/PointerInput);
+  (b) stub `ViewportManager`; (c) escalate — if the collision core itself cannot run
+  headless, stop and reassess (that would also block CI-testing Phase 3's impact model,
+  so it is worth knowing immediately).
+- **Exit criteria:** battle completes headless; ticks/sec measured against R1; obstacles
+  documented. **A failed U1 stops the plan** (v1 lesson: don't build on unvalidated ground).
+
+### U2 — Determinism: master seed + replay-identity test
+
+Thread a single master seed from the entry point through DI/factories to every RNG consumer
+(derive per-consumer sub-seeds, e.g. `masterSeed xor consumerTag`, so consumers stay
+decorrelated). Add a jvmTest: same scenario+seed twice → identical event-stream digest;
+different seeds → different digests. Audit residual nondeterminism (map iteration order,
+float accumulation, subscriber ordering).
+
+- **Exit criteria:** digest test green in CI; default game behaviour unchanged (R7).
+- Resolves design-doc **I3** (RNG model → per-consumer seeded) — fold back on completion.
+
+### U3 — Scenario input: serialized initial conditions
+
+CLI accepts a scenario JSON (the game's own `Scenario` format, extended if squadron/admiral
+config needs it), seed or seed-range, and tick budget. Presets exportable to JSON so the
+harness corpus starts from exactly the battles the player sees (R3).
+
+- **Exit criteria:** the same file drives a harness battle and loads in-game; format
+  version bumped per existing convention.
+
+### U4 — Battle recorder: JSONL events + summary row
+
+A recorder subscribes to `BattleEvents` and writes tick-stamped JSONL. Add the missing
+emissions the analysis needs: `OrderIssued` (admiral → squadron, incl. which admiral),
+`EngagementChanged` (Unengaged↔Engaged, target squadron), periodic `PositionSample`
+(configurable cadence, default ~1 s of sim time). Emit a final summary record (R4 fields) +
+a batch-level `summary.jsonl`.
+
+- **Exit criteria:** schema documented in the plan's companion note (versioned); log of a
+  known battle passes a sanity read (events reconstruct the battle's story).
+- Keep additions to `BattleEvents` minimal — coordinate with Phase B (see Context).
+
+### U5 — Batch runner CLI (`:tools:sim-runner`)
+
+Gradle-runnable CLI (`./gradlew :tools:sim-runner:run --args=...`): scenario × seeds × tick
+budget → output directory (`summary.jsonl` + `battles/<seed>.jsonl`). Sequential v1;
+document per-battle wall time and the projectile-count cost share (T2 input).
+
+- **Exit criteria:** 100 battles, one command, unattended, deterministic; R1 budget met or
+  the miss explained.
+
+### U6 — Baseline sweep + agency delta v0
+
+Run and write up (as a `docs/playtest-notes/`-style report): (a) mirrored-fleet sanity sweep
+(side win rates ~50/50, else a systemic bias exists — find it); (b) anchor check (TTK
+30–90 s, duration ~5 min — quantifying the known heavy-vs-heavy stalemate tendency from
+Phase 1); (c) **agency delta v0**: passive admiral vs RandomAdmiral vs a small scripted
+"active" admiral on identical scenario/seeds. Document the agent-analysis workflow (the logs
+are the API).
+
+- **Exit criteria:** report exists with numbers; agency-delta methodology written down —
+  this becomes the reusable gate for the Phase 2 re-test and the battleplan phase.
+
+## Success Criteria
+
+- One command runs N seeded battles at ≥50× real time and produces analyzable logs.
+- Same seed twice → byte-identical event digests (CI-enforced).
+- The baseline report quantifies at least one thing previously only felt in playtests
+  (e.g. the stalemate tendency), and the agency-delta instrument produces a defensible
+  number distinguishing passive from active admirals.
+- Nothing about the shipped game changes (R7).
+
+## Open Questions
+
+- [U1] Which manager subset is the minimal headless set? (Spike answers.)
+- [U2] Sub-seed derivation scheme + where the master seed lives in DI.
+- [U4] Event schema versioning discipline once Phase B's damage events merge.
+- [U5] Parallel battles in-process (multi-Kubriko isolation) vs sequential — only revisit
+  if sequential misses the R1 budget.
+- [U6] Scripted "active" admiral: minimal heuristic that exercises geometry (e.g. always
+  flank the weaker wing) without pretending to be the future AI admiral.
+
+## Fold-backs on completion
+
+- `game_design.md` §8 I3: resolved (seeded, per-consumer).
+- `docs/ai_architecture.md`: record `:tools:sim-runner` as a second composition root.
+- `docs/ai_workflows.md`: add "run a sweep" to the validation toolbox; harness numbers are
+  admissible evidence at phase checkpoints alongside the subjective reads.

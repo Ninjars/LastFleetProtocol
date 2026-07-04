@@ -2,7 +2,13 @@
 date: 2026-04-10
 updated: 2026-04-11
 topic: atmospheric-movement
+status: slice A shipped; slice B superseded in part by Phase 3 loss model; keel spec feeds S2
 ---
+
+> **Banner (2026-07-04):** Slice A (directional drag) shipped and is kept
+> (`game_design.md` §7). Slice B's lift-failure death is superseded by Phase 3's
+> two-texture loss model (`Withdrawing`); its **Keel/lift data-model spec is the standing
+> input to `game_design.md` §8 S2** — consult before resolving keel disposition in Phase 5.
 
 # Atmospheric Movement Model — Directional Drag and Keel-Based Lift
 

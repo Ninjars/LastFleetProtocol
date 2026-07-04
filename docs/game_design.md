@@ -1,8 +1,9 @@
 # Last Fleet Protocol — Core Design Document
 
 **Status:** Active — v2 ("skirmish reframe"), 2026-06-12.
-**Supersedes:** the v1 prototype framing previously in this file, and the sequencing in
-`docs/brainstorms/2026-04-24-core-gameplay-roadmap-requirements.md` (now marked superseded).
+**Supersedes:** the v1 prototype framing previously in this file, and the sequencing in the
+old core-gameplay roadmap brainstorm (2026-04-24; removed in the 2026-07-04 docs cleanup —
+git history preserves it).
 **Companions:** `docs/ship.md` and `docs/weapons.md` remain the detailed mechanics references;
 where this document conflicts with them, this document wins and they get updated (same rule as
 the old CCD-4: docs never silently rot).
@@ -341,11 +342,17 @@ for its own brainstorm when its phase (§9) comes up. **Bold** = highest leverag
 - **T1. Can the radar view carry charm and drama alone?** The central aesthetic risk. What is
   the visual voice (phosphor CIC, paper plot, modern glass cockpit)? What makes an event feel
   loud? Prototype answers this; no amount of doc-work does.
-- **T2. Salvo abstraction.** Are projectiles simulated individually (current model) and only
-  *displayed* as salvo tracks, or simulated as salvo objects that resolve statistically on
-  arrival? Individual simulation keeps the line-trace impact model literal; salvo objects are
-  cheaper and may read better, but turn the impact model semi-statistical. Leans individual-sim
-  + grouped-display, but must be decided before the impact phase builds on it.
+- **T2. Salvo abstraction.** *Resolved (2026-07-04,
+  `docs/brainstorms/2026-07-04-t2-salvo-aggregation-decision.md`):* **individual
+  per-projectile simulation is the model**; statistical salvo objects are rejected — the
+  Phase 3 impact model's currency (incidence-angle ricochet, drag-decayed penetration,
+  burst placement, per-projectile to-hit latch, seeded replay) is per-shell geometry, and
+  aggregation would fake all of it. The "grouped display" half resolved by lighter means:
+  Phase 1's individual blips + velocity-gradient tails carried salvo legibility without
+  clustering. Surviving concern is performance only (~70–210 concurrent bullets in a hot
+  9v9, no pooling/broad-phase): if measurement shows projectile cost dominating, the
+  mitigation ladder is semantics-preserving optimizations only. Revisit aggregation solely
+  as a *new-weapon-type* question (Tier 3 massed missiles/strike craft), not a reopening.
 - T3. Does the battle need a camera at all (pan/zoom over one continuous plot), or
   fixed-frame with the whole engagement always visible? Mobile readability pushes toward
   mostly-fixed; multi-km ranges push toward zoom.
@@ -407,7 +414,9 @@ for its own brainstorm when its phase (§9) comes up. **Bold** = highest leverag
   proposal: 3 — gunship, destroyer/cruiser, battleship) and variants per socket (2–3) for the
   validation fleet. Combinatorics stay small deliberately.
 - S2. Keel disposition: distinct part type vs. "the engineering section". Affects data
-  migration of v4 designs.
+  migration of v4 designs. The v1 keel/lift spec
+  (`docs/brainstorms/2026-04-10-atmospheric-movement-requirements.md`, Slice B) is the
+  standing input — consult before resolving.
 - S3. Does validating the direction need the player-facing designer at all, or do hand-authored
   loadout variants suffice until the loop is proven? (Leans: data model + dev authoring first,
   player UI later — but the *trade-off structure* must be exercised by the validation fleet's
@@ -524,5 +533,5 @@ not now.
 - Each phase opens with its own brainstorm (`docs/brainstorms/`) and plan (`docs/plans/`),
   inheriting this document's decisions. Divergences discovered during a phase are folded back
   into this file in the same change.
-- The old roadmap (`docs/brainstorms/2026-04-24-core-gameplay-roadmap-requirements.md`) is
-  historical context only.
+- The old roadmap brainstorm (2026-04-24) and the other superseded v1-era plan/brainstorm
+  docs were removed in the 2026-07-04 docs cleanup; git history preserves them.

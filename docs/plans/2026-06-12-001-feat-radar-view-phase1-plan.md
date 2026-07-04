@@ -120,7 +120,7 @@ All R-numbers refer to the origin document.
 - `docs/solutions/best-practices/plan-deepening-patterns-2026-04-17.md` — one lifecycle
   hook carrying a sealed state, branched in-handler (shapes U5's event hook); keep the
   Result-loop spawn pattern in `startScene`.
-- `docs/plans/2026-05-01-001-feat-battle-feel-pass-plan.md` + cruiser-baseline playtest
+- the battle-feel pass plan (2026-05-01, removed 2026-07-04 — git history) + cruiser-baseline playtest
   note — use the integrated drag range formula (`effectiveRangeM = (v0/dragK)·(1−expFrac)`),
   not naive `T·v0`; verify spawn gate (`mass <= lift`) after retunes; keep AI orbit radius
   `< effectiveRangeM` or the AI never fires; **the previous feel-capture TODO was never
@@ -600,5 +600,5 @@ a WAV for one event is a data-only change.
   helpers, `plugin-particles`; docs: `documentation/TICK_SOURCE.md`
 - Learnings: `docs/solutions/best-practices/physics-tuning-patterns-kubriko-ship-movement-2026-04-17.md`,
   `docs/solutions/best-practices/plan-deepening-patterns-2026-04-17.md`
-- Prior art: `docs/plans/2026-05-01-001-feat-battle-feel-pass-plan.md`,
+- Prior art: the battle-feel pass plan (2026-05-01, removed 2026-07-04 — git history),
   `docs/playtest-notes/2026-05-01-cruiser-baseline.md`
