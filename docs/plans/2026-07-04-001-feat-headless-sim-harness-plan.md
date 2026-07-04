@@ -65,8 +65,10 @@ carries impact/loss events. The harness is mostly *wiring*, plus one genuine unk
   space. Optimization workflows can sit on top later.
 - **No battleplan content** — that is the companion brainstorm; this plan only promises the
   instrumentation battleplans will consume.
-- **T2 (salvo aggregation) is not decided here** — but U1/U5 must report per-battle
-  simulation cost so the projectile-count share of the budget is known when T2 is decided.
+- **T2 (salvo aggregation) is decided** (individual sim ratified —
+  `docs/brainstorms/2026-07-04-t2-salvo-aggregation-decision.md`); U1/U5 report per-battle
+  projectile cost share to feed that record's perf guardrail (semantics-preserving
+  optimizations only if the budget is missed).
 - **No Android/mobile target** — JVM desktop CLI only.
 - **In-process parallelism is optional** — v1 may run battles sequentially; at ≥50× real
   time, 100 battles ≈ ≤ 10 min, acceptable. Parallel workers only if isolation is proven

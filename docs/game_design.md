@@ -341,11 +341,17 @@ for its own brainstorm when its phase (§9) comes up. **Bold** = highest leverag
 - **T1. Can the radar view carry charm and drama alone?** The central aesthetic risk. What is
   the visual voice (phosphor CIC, paper plot, modern glass cockpit)? What makes an event feel
   loud? Prototype answers this; no amount of doc-work does.
-- **T2. Salvo abstraction.** Are projectiles simulated individually (current model) and only
-  *displayed* as salvo tracks, or simulated as salvo objects that resolve statistically on
-  arrival? Individual simulation keeps the line-trace impact model literal; salvo objects are
-  cheaper and may read better, but turn the impact model semi-statistical. Leans individual-sim
-  + grouped-display, but must be decided before the impact phase builds on it.
+- **T2. Salvo abstraction.** *Resolved (2026-07-04,
+  `docs/brainstorms/2026-07-04-t2-salvo-aggregation-decision.md`):* **individual
+  per-projectile simulation is the model**; statistical salvo objects are rejected — the
+  Phase 3 impact model's currency (incidence-angle ricochet, drag-decayed penetration,
+  burst placement, per-projectile to-hit latch, seeded replay) is per-shell geometry, and
+  aggregation would fake all of it. The "grouped display" half resolved by lighter means:
+  Phase 1's individual blips + velocity-gradient tails carried salvo legibility without
+  clustering. Surviving concern is performance only (~70–210 concurrent bullets in a hot
+  9v9, no pooling/broad-phase): if measurement shows projectile cost dominating, the
+  mitigation ladder is semantics-preserving optimizations only. Revisit aggregation solely
+  as a *new-weapon-type* question (Tier 3 massed missiles/strike craft), not a reopening.
 - T3. Does the battle need a camera at all (pan/zoom over one continuous plot), or
   fixed-frame with the whole engagement always visible? Mobile readability pushes toward
   mostly-fixed; multi-km ranges push toward zoom.
