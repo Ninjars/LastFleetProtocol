@@ -1,7 +1,7 @@
 ---
 title: "feat: Headless AI-vs-AI Simulation Harness"
 type: feat
-status: U2 DONE — master seed + byte-identical event-stream digest (R2 met); U3+ may proceed
+status: U3 DONE — scenario JSON input via shared ScenarioJson codec + committed preset corpus (R3 met); U4+ may proceed
 date: 2026-07-04
 origin: conversation 2026-07-04 (highest-impact priorities); companion to
   docs/brainstorms/2026-07-04-battleplans-doctrine-requirements.md
@@ -170,7 +170,7 @@ float accumulation, subscriber ordering).
 > wall-clock in sim; sub-seed derivation is integer-only (cross-platform). The full JSONL recorder
 > (order/engagement/position events) is U4 — U2's digest rides the existing impact stream.
 
-### U3 — Scenario input: serialized initial conditions
+### U3 — Scenario input: serialized initial conditions — ✅ DONE (2026-07-04)
 
 CLI accepts a scenario JSON (the game's own `Scenario` format, extended if squadron/admiral
 config needs it), seed or seed-range, and tick budget. Presets exportable to JSON so the
@@ -178,6 +178,28 @@ harness corpus starts from exactly the battles the player sees (R3).
 
 - **Exit criteria:** the same file drives a harness battle and loads in-game; format
   version bumped per existing convention.
+
+> **Outcome (2026-07-04): DONE.** The harness now runs battles from the game's *own* serialized
+> `Scenario`, with no schema change — a v2 scenario already fully expresses an AI-vs-AI battle
+> (slots are the whole story; `terrain` is a reserved placeholder), so **no `formatVersion` bump**
+> was warranted (the convention is "bump only on a breaking schema change"; version discipline
+> already lives at the load boundary). Seed and tick budget stay *run* parameters (the U5 CLI's
+> job), deliberately kept out of the scenario file so a harness scenario file is byte-for-byte the
+> same artifact the game loads (R3).
+> **New seam:** `ScenarioJson` (`:components:game-core:api`) is the single encode/decode codec —
+> `decode` enforces the supported version at the read site. `FileScenarioRepository` was folded
+> onto it (pure dedup: `ScenarioJson.format` matches its historical `Json` config byte-for-byte, so
+> on-disk bytes and the null-on-error / loud-reject behaviour are unchanged — R7). `ScenarioPresets`
+> lifts `DemoScenarioPreset` / `CommandPhase2Preset` into named `Scenario`s (the corpus seed).
+> **Harness entry points:** `HeadlessBattleHarness.run(scenario)` and `runFromJson(source, json, …)`
+> (decode-then-run, same path as an in-game load). **Corpus:** committed
+> `features/game/impl/src/jvmTest/resources/scenarios/{demo-9v9,command-phase-2}.json`, byte-pinned
+> to `ScenarioJson.encode(preset)` by a self-generating golden test (delete a file + re-run to
+> regenerate). **Tests:** `ScenarioPresetsTest` (pure round-trip + legacy-version reject) proves
+> format faithfulness = "loads in-game"; `ScenarioInputTest` proves the encoded scenario drives a
+> combat-decided battle (`runFromJson`, 12k-tick budget) and replays byte-identically under a fixed
+> seed (JSON-fed battles inherit U2's determinism). Full `:features:game:impl:jvmTest`,
+> `:components:game-core:api:jvmTest`, `:features:scenario-builder:impl:jvmTest` green.
 
 ### U4 — Battle recorder: JSONL events + summary row
 

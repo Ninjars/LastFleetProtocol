@@ -14,7 +14,10 @@ import jez.lastfleetprotocol.prototype.components.game.managers.AudioManager
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.GameResult
 import jez.lastfleetprotocol.prototype.components.game.render.radar.DefaultBattleTheme
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Scenario
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.ScenarioJson
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.SpawnSlotConfig
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.requireSupportedVersion
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.DefaultShipDesignLoader
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.TurretGunLoader
 import jez.lastfleetprotocol.prototype.components.preferences.UserPreferences
@@ -59,6 +62,24 @@ object HeadlessBattleHarness {
         val speedup: Double,
         val eventDigest: String,
     )
+
+    /**
+     * Run a decoded [scenario] to a decision or [maxTicks]. The scenario's version is re-checked
+     * defensively (the decode boundary already enforced it) before its slots are simulated — a
+     * harness battle is the *same* composition the game launches from that scenario (R3).
+     */
+    fun run(scenario: Scenario, maxTicks: Int, masterSeed: Long? = null): Outcome =
+        run(scenario.requireSupportedVersion(scenario.name).slots, maxTicks, masterSeed)
+
+    /**
+     * Load a [Scenario] from its serialized JSON [content] via the shared [ScenarioJson] codec —
+     * the *same* load path the in-game scenario builder uses — and run it. This is the harness's
+     * scenario-input entry point (U3): a file on disk drives an identical headless battle.
+     *
+     * @param source human-readable origin (file name) for version-reject error messages.
+     */
+    fun runFromJson(source: String, content: String, maxTicks: Int, masterSeed: Long? = null): Outcome =
+        run(ScenarioJson.decode(source, content), maxTicks, masterSeed)
 
     /**
      * Run [slots] to a decision or [maxTicks]. When [masterSeed] is supplied the battle is fully
