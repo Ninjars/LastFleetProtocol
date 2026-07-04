@@ -50,7 +50,6 @@ kubriko-plugin-collision = { module = "io.github.pandulapeter.kubriko:plugin-col
 kubriko-plugin-keyboard = { module = "io.github.pandulapeter.kubriko:plugin-keyboard-input", version.ref = "kubriko" }
 kubriko-plugin-particles = { module = "io.github.pandulapeter.kubriko:plugin-particles", version.ref = "kubriko" }
 kubriko-plugin-persistence = { module = "io.github.pandulapeter.kubriko:plugin-persistence", version.ref = "kubriko" }
-kubriko-plugin-physics = { module = "io.github.pandulapeter.kubriko:plugin-physics", version.ref = "kubriko" }
 kubriko-plugin-pointer = { module = "io.github.pandulapeter.kubriko:plugin-pointer-input", version.ref = "kubriko" }
 kubriko-plugin-serialization = { module = "io.github.pandulapeter.kubriko:plugin-serialization", version.ref = "kubriko" }
 kubriko-plugin-shaders = { module = "io.github.pandulapeter.kubriko:plugin-shaders", version.ref = "kubriko" }

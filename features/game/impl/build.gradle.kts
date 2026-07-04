@@ -40,7 +40,6 @@ kotlin {
             implementation(libs.kubriko.plugin.particles)
             implementation(libs.kubriko.plugin.persistence)
             implementation(libs.kubriko.plugin.pointer)
-            implementation(libs.kubriko.plugin.physics)
             implementation(libs.kubriko.plugin.shaders)
             implementation(libs.kubriko.plugin.sprites)
             implementation(libs.kubriko.tool.logger)
