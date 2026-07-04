@@ -63,6 +63,9 @@ Also required (already known): `tickSource.start()` before ticking (runs
 
 ## Carry-forward follow-ups (do in U2/U5, not blockers)
 
+> **Update (2026-07-04, later):** R1 is RESOLVED (~300x) by the single-worker recipe in the
+> addendum below; no Kubriko patch needed. R2's event-stream digest is still open (U2).
+
 - **R1 throughput.** The per-tick `delay(1)` drain paces this at ~8.7x real time — below the
   ≥50x target. Options: drain every N ticks; replace `delay(1)` with a bounded
   "advance-until-quiescent" wait keyed off the operation channel / flow state; or (cleaner)
@@ -93,8 +96,19 @@ Draining to snapshot quiescence (allActors/collidables/collisionDetectors unchan
 two consecutive windows) does **not** fix it and costs ~3x throughput — the race is inside
 the engine's `Dispatchers.Default` batch processing, within the tick, not in cross-tick
 visibility (`CollisionManagerImpl.onUpdate` reads the same Main-settled snapshots at both
-tags). This **hardens the case for the U2 synchronous-add Kubriko patch**: it is now the
-fix for R2 determinism as well as R1 throughput, and the pump becomes removable entirely.
+tags).
+
+**RESOLVED (same day, no Kubriko fork needed):** single-threading the whole pipeline fixes
+both R1 and R2 harness-side, superseding the "synchronous-add Kubriko patch" idea. Recipe
+piece 4: pin the coroutine scheduler to one worker
+(`kotlinx.coroutines.scheduler.core.pool.size=1` + `max.pool.size=1`, jvmTest system
+properties) and run the tick loop ON that worker (`runBlocking(Dispatchers.Default)`), so
+engine coroutines interleave with ticks only at suspension points, in deterministic queue
+order. The per-tick drain becomes pure `yield()`s (no wall-clock `delay(1)`). Result:
+same-seed tallies identical on every run (now asserted in the test), the demo battle
+byte-stable (`impacts=172 penetrations=69 shipsLost=15` @ tick 8960), and **~285–345x real
+time** — R1 (≥50x) met, up from ~9x. The formal byte-identical event-stream digest remains
+the U2 deliverable; carry this recipe into `:tools:sim-runner` (U5) as JVM args.
 
 0.5.0 also brings direct harness-relevant goods: per-module `CLAUDE.md` docs (0.3.0),
 consumer-facing zero-allocation collision extensions (`collidesWithAny`,

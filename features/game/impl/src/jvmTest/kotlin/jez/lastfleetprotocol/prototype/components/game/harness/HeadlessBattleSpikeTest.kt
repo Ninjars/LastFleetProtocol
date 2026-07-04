@@ -20,7 +20,6 @@ import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.DefaultShi
 import jez.lastfleetprotocol.prototype.components.gamecore.shipdesign.TurretGunLoader
 import jez.lastfleetprotocol.prototype.components.preferences.UserPreferences
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
@@ -29,6 +28,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.yield
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -58,13 +58,18 @@ import kotlin.test.assertTrue
  *     there is no Compose/EDT pump, so without help those `.value` snapshots are
  *     racy/empty and collision never sees the actors. Setting Main to
  *     [Dispatchers.Unconfined] (Eager collectors resume on the emitting Default
- *     thread) + a short per-tick drain makes the snapshot materialize; with it,
+ *     thread) + a per-tick yield drain makes the snapshot materialize; with it,
  *     collidables stabilise (e.g. 18/18 hulls in the 9v9) and combat resolves.
+ *  4. **Single-thread the whole pipeline** (post-Kubriko-0.5.0). One Default worker
+ *     (`kotlinx.coroutines.scheduler.*.pool.size=1`, set on the jvmTest task) plus
+ *     running the tick loop ON that worker (`runBlocking(Dispatchers.Default)`) means
+ *     engine coroutines interleave with ticks only at suspension points, in queue
+ *     order — same-seed runs are tally-identical (R2) instead of ±2-impact jittery,
+ *     and dropping the drain's wall-clock `delay(1)` for pure `yield()`s lifts
+ *     throughput from ~9x to ~300x real time (R1 ≥50x met).
  *
- * Perf note: the per-tick drain (`delay(1)`) paces this spike well under the raw
- * ~200-1000x seen without collision; R1 (>=50x) tuning + a determinism (R2) proof
- * are U2/U5 follow-ups. The determinism smoke-test below shows two same-seed runs
- * already agree on the kill count — encouraging for R2.
+ * A byte-identical event-stream digest (beyond these tally assertions) remains the
+ * formal R2 deliverable in U2.
  */
 class HeadlessBattleSpikeTest {
 
@@ -94,7 +99,10 @@ class HeadlessBattleSpikeTest {
      * Main-thread collectors onto [Dispatchers.Unconfined], run [slots] to a decision or
      * [maxTicks] draining the async pipeline each tick, and return the outcome + combat counters.
      */
-    private fun runHeadlessBattle(slots: List<SpawnSlotConfig>, maxTicks: Int): BattleOutcome = runBlocking {
+    private fun runHeadlessBattle(slots: List<SpawnSlotConfig>, maxTicks: Int): BattleOutcome =
+        // The tick loop must run ON the (single, see build.gradle.kts) Default worker: engine
+        // coroutines then only interleave with it at suspension points, in queue order.
+        runBlocking(Dispatchers.Default) {
         Dispatchers.setMain(Dispatchers.Unconfined)
 
         val stateManager = StateManager.newInstance(shouldAutoStart = true)
@@ -134,17 +142,15 @@ class HeadlessBattleSpikeTest {
         }
         BattleEvents.subscribe(sub)
 
-        // Let the Default operationChannel + flowOn(Default) maps run and the Unconfined Main
-        // collectors settle before the next tick reads collision state.
-        // Known limit (Kubriko 0.5.0): tallies jitter by ~±2 impacts across same-seed runs
-        // (they were stable on 0.1.2 by scheduling luck). Draining to snapshot quiescence
-        // (allActors/collidables/collisionDetectors unchanged across two windows) does NOT fix
-        // it and costs ~3x throughput — the race is inside the engine's Default-pool
-        // processing, not in cross-tick visibility. The U2 synchronous-add Kubriko patch is
-        // the real fix for both this and R1 throughput.
+        // Flush the engine's async pipeline before the next tick reads collision state: each
+        // yield() parks this coroutine behind everything already queued on the single Default
+        // worker, so the operationChannel batch, the flowOn(Default) derivations, and the
+        // Unconfined Main collectors all settle. Repeats cover multi-hop chains (op → map →
+        // stateIn). No wall-clock delay — dispatch order alone decides, which is what makes
+        // same-seed runs deterministic (a fixed delay(1) drain on the multi-threaded pool
+        // jittered by ±2 impacts under Kubriko 0.5.0).
         suspend fun drain() {
-            repeat(4) { yield() }
-            delay(1)
+            repeat(8) { yield() }
         }
 
         try {
@@ -206,6 +212,8 @@ class HeadlessBattleSpikeTest {
         println("[spike/determinism] a: impacts=${a.impacts} shipsLost=${a.shipsLost} | b: impacts=${b.impacts} shipsLost=${b.shipsLost}")
         assertNotNull(a.result ?: b.result ?: Unit) // both runs completed without throwing
         assertTrue(a.shipsLost > 0 && b.shipsLost > 0, "both runs must produce combat")
-        // Not asserted equal yet — R2 is a U2 deliverable; the printed tallies inform that work.
+        // Tally equality holds under the single-worker recipe (KDoc piece 4); the stronger
+        // byte-identical event-stream digest is the U2/R2 deliverable.
+        assertEquals(a.impacts to a.shipsLost, b.impacts to b.shipsLost, "same-seed runs diverged")
     }
 }

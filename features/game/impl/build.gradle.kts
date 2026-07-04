@@ -70,3 +70,11 @@ android {
     compileSdk = libs.versions.android.compileSdk.get().toInt()
     defaultConfig { minSdk = libs.versions.android.minSdk.get().toInt() }
 }
+
+// Headless sim harness (U1 spike): pin the coroutine scheduler to a single worker so the
+// engine's Default-dispatched pipeline (actor operationChannel, flow derivations) shares one
+// thread with the tick loop — same-seed runs then interleave in deterministic queue order.
+tasks.named<Test>("jvmTest") {
+    systemProperty("kotlinx.coroutines.scheduler.core.pool.size", "1")
+    systemProperty("kotlinx.coroutines.scheduler.max.pool.size", "1")
+}
