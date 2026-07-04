@@ -49,6 +49,11 @@ kotlin {
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }
+        jvmTest.dependencies {
+            // Headless sim-harness U1 reassessment: Dispatchers.setMain(...) to pump the
+            // engine's Main-thread flow collectors deterministically (option 1).
+            implementation(libs.kotlinx.coroutines.test)
+        }
         androidMain.dependencies {
             implementation(compose.preview)
         }

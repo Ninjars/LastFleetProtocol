@@ -1,22 +1,25 @@
 ---
 title: "feat: Headless AI-vs-AI Simulation Harness"
 type: feat
-status: BLOCKED — U1 spike hit fallback-ladder rung (c); reassess before U2+
+status: U1 PASSED (GO) — headless combat runs & is deterministic; U2+ may proceed
 date: 2026-07-04
 origin: conversation 2026-07-04 (highest-impact priorities); companion to
   docs/brainstorms/2026-07-04-battleplans-doctrine-requirements.md
 ---
 
-> **U1 outcome (2026-07-04): BLOCKED.** The engine boots/ticks/resolves headless and fast
-> (~200–1000×), but the collision/damage core does not function headless — Kubriko mediates
-> actor/collidable/detector visibility through `Dispatchers.Main`-dispatched, debounced flows
-> (`asStateFlowOnMainThread`), which run only partially/racily without the Compose/EDT frame
-> pump. Bullet detectors never enter the collision snapshot ⇒ `impacts=0`; pacing to real time
-> doesn't fix it. Full write-up + reassessment options in
-> `docs/playtest-notes/2026-07-04-headless-sim-harness-u1-spike.md`; reproduction in
-> `features/game/impl/src/jvmTest/.../harness/HeadlessBattleSpikeTest.kt`. **Do not start U2–U6
-> until the reassessment (headless dispatcher pump, or a Kubriko patch to the scope-based
-> `asStateFlow`) lands.**
+> **U1 outcome (2026-07-04): GO.** A full 9v9 battle runs to a combat-decided result headless
+> (`DEFEAT, impacts=171, penetrations=67, shipsLost=15`) and is deterministic (same seed twice →
+> identical tally). No simulation code changed (R7 holds). The headless recipe (all harness-side
+> wiring): register `AudioManager` (+ Kubriko Music/Sound) so `Bullet.onAdded` doesn't throw and
+> get its `add()` silently dropped; `ActorManager(shouldPutFarAwayActorsToSleep = false)`;
+> `tickSource.start()` before ticking; and pump the engine's `Dispatchers.Main` flow collectors
+> (`setMain(Unconfined)` + a short per-tick drain) so the collision snapshots materialize.
+> Full write-up: `docs/playtest-notes/2026-07-04-headless-sim-harness-u1-spike.md`; reproduction:
+> `features/game/impl/src/jvmTest/.../harness/HeadlessBattleSpikeTest.kt`.
+> **Two follow-ups fold into U2/U5, not blockers:** (R1) the per-tick drain paces it at ~8.7×
+> (below 50×) — tune the drain or patch Kubriko's `add`/collidable derivation to be synchronous;
+> (R2) elevate the determinism smoke-test to a byte-identical event-stream digest. U2–U6 may
+> proceed.
 
 # Headless AI-vs-AI Simulation Harness
 
