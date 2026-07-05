@@ -20,3 +20,5 @@ node_modules/
 /.firebender/plans/
 /.claude/settings.local.json
 .context/
+# sim-runner batch output (default --out dir)
+/sim-out/

@@ -1,7 +1,7 @@
 ---
 title: "feat: Headless AI-vs-AI Simulation Harness"
 type: feat
-status: U4 DONE — battle recorder (tick-stamped JSONL + summary row); explicit OrderIssued/EngagementChanged/PositionSample BattleEvents emitted from sim (additive, R7 impact stream byte-identical); schema v1 documented; U5+ may proceed
+status: U5 DONE — batch runner CLI (`:tools:sim-runner`); 100 battles one command, median ~434× real time (R1 met), byte-identical re-runs; harness lifted out of jvmTest into the new module; U6 (baseline sweep + agency delta) may proceed
 date: 2026-07-04
 origin: conversation 2026-07-04 (highest-impact priorities); companion to
   docs/brainstorms/2026-07-04-battleplans-doctrine-requirements.md
@@ -242,7 +242,7 @@ a batch-level `summary.jsonl`.
 > full `:features:game:impl:jvmTest` green. **First signal visible:** demo-9v9 seed `0x5EED` logs
 > `ordersByPlayer:0` vs `ordersByEnemy:63` — the raw passive-vs-active number U6 formalizes.
 
-### U5 — Batch runner CLI (`:tools:sim-runner`)
+### U5 — Batch runner CLI (`:tools:sim-runner`) — ✅ DONE (2026-07-05)
 
 Gradle-runnable CLI (`./gradlew :tools:sim-runner:run --args=...`): scenario × seeds × tick
 budget → output directory (`summary.jsonl` + `battles/<seed>.jsonl`). Sequential v1;
@@ -250,6 +250,33 @@ document per-battle wall time and the projectile-count cost share (T2 input).
 
 - **Exit criteria:** 100 battles, one command, unattended, deterministic; R1 budget met or
   the miss explained.
+
+> **Outcome (2026-07-05): DONE.** New JVM-only module `:tools:sim-runner` — a deliberate *second
+> composition root* (recorded in `docs/ai_architecture.md`): it depends directly on
+> `:features:game:impl` because it drives the same sim the game does. The U1/U4 harness
+> (`HeadlessBattleHarness` + `BattleRecorder`) and its four tests were **lifted out of the game
+> module's jvmTest into this module unchanged** (as the recorder KDoc anticipated); the game module's
+> jvmTest is now free of harness code and its build is untouched. The CLI (`Main.kt`, dependency-free
+> arg parsing) takes `--scenario <preset-name|json-path>` (repeatable), `--seeds <A..B,list,0x-hex>`,
+> `--ticks`, `--out`, resolves presets via `ScenarioPresets` or decodes a JSON file through the
+> in-game `ScenarioJson` path (R3), and runs each `(scenario, seed)` sequentially on its own
+> Kubriko instance, writing `<out>/battles/<seed>.jsonl` + one `<out>/summary.jsonl` row per battle
+> (per-scenario subdir when >1 scenario). The single-worker scheduler recipe is pinned via JVM args
+> on both the `run` and `test` tasks. **Exit criteria met:** `--scenario demo-9v9 --seeds 0..99`
+> ran 100 battles in **39.4 s (0.39 s/battle), median ~434× real time** (min 214×, max 559× — R1's
+> 50× budget cleared with wide margin, sequential; parallelism Open-Q [U5] not needed), 70/100
+> combat-decided within the 12k-tick budget (30 stalemates — the heavy-fleet tendency U6 quantifies).
+> **Deterministic:** separate CLI invocations of the same seeds produce byte-identical per-battle
+> JSONL (verified in-run; underwritten by the harness's replay tests). **Projectile cost share
+> (T2 input):** the run report prints impacts/battle (~182) and penetrations, explicitly labelled
+> *collisions resolved, not bullets spawned* — a true spawned-projectile counter needs an additive
+> sim counter, deferred and coordinated with T2/Phase B (same deferral posture as U4's weapon-class
+> damage split). **Schema fix folded in:** the `battleStart.squadrons` field was a schema-v1
+> double-encoding bug (squadron briefs written as *escaped JSON strings* inside the array); U5 fixed
+> the recorder's JSON writer so they render as proper nested objects. Kept schema v1 (the field was
+> never correctly v1 and has no consumer yet — U6 is the first). Full `:tools:sim-runner:jvmTest`
+> (the 4 moved harness tests) + `:features:game:impl:jvmTest` + `:components:game-core:api:jvmTest`
+> green. Write-up: `docs/playtest-notes/2026-07-05-headless-sim-harness-u5-batch-runner.md`.
 
 ### U6 — Baseline sweep + agency delta v0
 
@@ -282,8 +309,11 @@ are the API).
 - [U4] ~~Event schema versioning discipline once Phase B's damage events merge.~~ **Resolved:**
   a single `BattleRecorder.SCHEMA_VERSION` const stamped on `battleStart`/`summary`, bumped on any
   breaking shape change; Phase B's damage events extend the same JSONL stream under that discipline.
-- [U5] Parallel battles in-process (multi-Kubriko isolation) vs sequential — only revisit
-  if sequential misses the R1 budget.
+- [U5] ~~Parallel battles in-process (multi-Kubriko isolation) vs sequential — only revisit
+  if sequential misses the R1 budget.~~ **Not needed:** sequential v1 hit ~434× median (0.39 s/battle)
+  on the demo 9v9, well inside the R1 budget; 100 battles run in ~40 s. Parallelism stays deferred.
+  (Note the single-worker scheduler pin the recipe relies on would need per-battle isolation to
+  parallelise — revisit only if a much larger sweep makes wall time the bottleneck.)
 - [U6] Scripted "active" admiral: minimal heuristic that exercises geometry (e.g. always
   flank the weaker wing) without pretending to be the future AI admiral.
 

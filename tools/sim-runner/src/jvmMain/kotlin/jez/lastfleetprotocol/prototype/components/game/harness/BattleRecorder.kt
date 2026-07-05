@@ -254,9 +254,11 @@ class BattleRecorder(
     /** The batch row (one line for `summary.jsonl`). [onBattleEnd] must have run. */
     fun summaryLine(): String = summaryJson(requireNotNull(summary) { "summaryLine() before onBattleEnd()" })
 
-    private fun squadronBrief(s: Squadron) = J.rawObj(
-        "id" to J.str(s.squadronId), "side" to J.str(sideForTeam(s.teamId)), "role" to J.str(s.role),
-        "members" to s.members.size.toString(), "order" to J.str(s.order.name),
+    // An ordered map so J.obj renders it as a nested object inside the squadrons array. (A plain
+    // string here would be string-escaped by J.value — the schema-v1 double-encoding U5 fixed.)
+    private fun squadronBrief(s: Squadron): Map<String, Any?> = linkedMapOf(
+        "id" to s.squadronId, "side" to sideForTeam(s.teamId), "role" to s.role,
+        "members" to s.members.size, "order" to s.order.name,
     )
 
     private fun impactLine(kind: String, position: com.pandulapeter.kubriko.types.SceneOffset, shooter: String, struck: String) =
@@ -303,10 +305,6 @@ class BattleRecorder(
     private object J {
         fun obj(vararg fields: Pair<String, Any?>): String =
             fields.joinToString(",", "{", "}") { (k, v) -> str(k) + ":" + value(v) }
-
-        /** Like [obj] but the values are pre-encoded JSON fragments. */
-        fun rawObj(vararg fields: Pair<String, String>): String =
-            fields.joinToString(",", "{", "}") { (k, v) -> str(k) + ":" + v }
 
         private fun value(v: Any?): String = when (v) {
             null -> "null"

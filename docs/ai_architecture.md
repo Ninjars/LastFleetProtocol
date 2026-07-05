@@ -16,6 +16,7 @@ Defined in `settings.gradle.kts`:
 - `:features:game:api`, `:features:game:impl`
 - `:features:ship-builder:api`, `:features:ship-builder:impl`
 - `:features:scenario-builder:api`, `:features:scenario-builder:impl`
+- `:tools:sim-runner`
 
 ## Dependency Direction Rules
 
@@ -34,6 +35,14 @@ Defined in `settings.gradle.kts`:
 
 - `:composeApp:commonMain` currently imports both `api` and `impl` modules for
   composition/integration.
+- **`:tools:sim-runner` is a deliberate second composition root** (headless-sim-harness plan, U5).
+  Unlike the "only `:composeApp` wires `impl` modules" rule, this JVM-only CLI depends directly on
+  `:features:game:impl` because it drives the *same* simulation the game does — it is the headless
+  battle harness (`HeadlessBattleHarness` / `BattleRecorder`, lifted out of the game module's
+  jvmTest) plus a batch runner, not a feature. It also depends on `:components:game-core:api`,
+  `:components:preferences:api`, and `:components:design` (the last only because
+  `GameStateManager`'s public constructor is typed with `BattleTheme`, which `:features:game:impl`
+  keeps `implementation`-scoped). Run: `./gradlew :tools:sim-runner:run --args="..."`.
 - Some dependency edges are pragmatic rather than ideal (for example, there are places where `api`/
   `impl` layering is not strict).
 - `:feature:game` currently contains logic that should be in `:components:game-core`.

@@ -2,7 +2,9 @@
 
 **Date:** 2026-07-04 · **Status:** DONE · **Plan:** `docs/plans/2026-07-04-001-feat-headless-sim-harness-plan.md` (U4)
 
-The recorder ([`BattleRecorder`](../../features/game/impl/src/jvmTest/kotlin/jez/lastfleetprotocol/prototype/components/game/harness/BattleRecorder.kt))
+The recorder ([`BattleRecorder`](../../tools/sim-runner/src/jvmMain/kotlin/jez/lastfleetprotocol/prototype/components/game/harness/BattleRecorder.kt) —
+moved here from the game module's jvmTest by U5; the `battleStart.squadrons` shape was also corrected
+in U5, see that note)
 turns one headless battle into a **tick-stamped JSONL event stream** (the per-battle log) plus a
 single **summary row** (the per-batch analysis unit, R4). The logs are the analysis API the agency
 instrument (U6) and the battleplan matrix read.
@@ -74,7 +76,7 @@ scene metres (`SceneOffset.x/y.raw`), rounded 2 dp.
 ### Sample (demo-9v9, seed `0x5EED`, v1)
 
 ```jsonl
-{"t":0,"type":"battleStart","schema":1,"scenario":"demo-9v9","seed":24301,"squadrons":["{\"id\":\"player-top-wing\",\"side\":\"player\",\"role\":\"gunship wing\",\"members\":3,\"order\":\"Ready\"}", ...]}
+{"t":0,"type":"battleStart","schema":1,"scenario":"demo-9v9","seed":24301,"squadrons":[{"id":"player-top-wing","side":"player","role":"gunship wing","members":3,"order":"Ready"}, ...]}
 {"t":1,"type":"position","side":"player","squadron":"player-top-wing","x":-2733.33,"y":-1000,"members":3}
 {"t":306,"type":"order","side":"enemy","squadron":"enemy-top-wing","order":"AttackFlank","prev":"Ready"}
 {"t":995,"type":"engagement","side":"player","squadron":"player-cruiser","state":"Engaged","target":"enemy-top-wing","orbit":"CounterClockwise","prev":"Unengaged"}
