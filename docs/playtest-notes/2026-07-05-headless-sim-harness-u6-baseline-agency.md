@@ -185,3 +185,48 @@ commands + the script. This workflow is now written into `docs/ai_workflows.md` 
   gate; harness numbers declared admissible evidence at phase checkpoints.
 - `docs/game_design.md` §8 I3 (RNG model) was already resolved at U2 (seeded, per-consumer);
   `docs/ai_architecture.md` already records `:tools:sim-runner` as a second composition root (U5).
+
+---
+
+## U6 follow-up (2026-07-05): heavy-mirror probe — heavies *don't* stalemate, they annihilate
+
+Chasing the Phase-1 "heavy-vs-heavy stalemate tendency," I added a `heavy-mirror` preset (all-`enemy_heavy`
+cruiser 4v4, symmetric point-mirror, two squadrons/side; `ScenarioPresets.HEAVY_MIRROR`) and swept it
+(passive + random player, seeds 0..99, 40 000 ticks). The result **inverts the hypothesis** and doubles as
+a cautionary tale about degenerate scenarios:
+
+| sweep | n | double-KO | med dur | volatile dets | penetrations | ricochet/deflect | orders (max) | seed variance |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| heavy_passive | 100 | 100% | 7.2 s | 8/8 | 16 | **0 / 0** | 0 | **none — all 100 byte-identical** |
+| heavy_random  | 100 | 100% | 7.2 s | 8/8 | 16 | 0 / 0 | 0 | none — identical to passive |
+
+**What actually happens:** the two cruiser lines open fire at ~4.7 km (t≈106), close, and **every one of the
+8 ships is dead by 7.2 s** — ~5 s of sustained heavy fire from first contact to total annihilation, with
+damage *exactly* even (720/720) in all 100 battles. Findings:
+
+1. **Not a stalemate — the opposite.** Post-Phase-3, cruiser-vs-cruiser at brawl range is a *lethally fast
+   mutual annihilation*, TTK far **below** the 30–90 s anchor (~5 s). The Phase-1 stalemate worry appears
+   **superseded** by the Phase-3 damage model (AP + volatile detonations).
+2. **Heavy armour gives ~zero protection vs heavy AP at brawl range:** **0 ricochets, 0 deflects across all
+   1 600 penetrating hits.** Every heavy AP shot penetrates → the to-hit/penetration RNG can't change the
+   binary outcome → combat is effectively deterministic. That's why all 100 seeds are *byte-identical*
+   (720/720, 8/8 dead, 7.2 s). Every ship dies with a **volatile detonation** in play (8/8) — magazine/reactor
+   cook-offs are doing the killing. **Balance signal for `fleet_design` (heavy TTK & AP-vs-heavy-armour /
+   volatile tuning).**
+3. **The naive symmetric mirror is a degenerate probe.** A *perfect* geometric mirror + passive command →
+   both fleets do exact mirror-image things → they die on the same tick → guaranteed tie, every seed, zero
+   variance. And the admirals **never issue an order** (combat ends at 7.2 s, before the ≥4 s first-order
+   interval), so `heavy_random` ≡ `heavy_passive`. A scenario like this cannot produce a stalemate
+   *distribution*; to actually probe stalemate you need a non-degenerate setup (asymmetric spawn, kiting
+   postures, or a longer-range stand-off the AI won't immediately collapse).
+4. **Instrumentation finding — score double-KO as DRAW, not DEFEAT.** `GameStateManager` resolves
+   *both-sides-empty* → `GameResult.DEFEAT` (`:1328`). For symmetric AI-vs-AI analysis that mislabels a
+   mutual wipe as a player loss (hence the misleading "0% win rate" above — it's 100% *draw*). Sweep
+   analysis should treat `playerSurvivors == enemySurvivors == 0` as a distinct **DRAW** bucket; a future
+   harness tweak could surface a `DRAW`/`MUTUAL` result explicitly.
+
+**Follow-ups filed:** (a) treat double-KO as DRAW in the summary/analysis (small, additive); (b) a
+*non-degenerate* heavy scenario if the stalemate question still matters (though under the current AI +
+Phase-3 model, heavies close and annihilate rather than stall); (c) surface heavy TTK ~5 s and the
+0-deflect AP-vs-heavy-armour result to `fleet_design` as a balance red flag. The `heavy-mirror` preset is
+kept as a corpus scenario (covered by `ScenarioPresetsTest`'s round-trip).

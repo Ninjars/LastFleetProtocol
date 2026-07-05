@@ -18,6 +18,10 @@ object ScenarioPresets {
     val COMMAND_PHASE_2: Scenario =
         Scenario(name = "command-phase-2", slots = CommandPhase2Preset.SLOTS)
 
+    /** All-heavy symmetric 4v4 — the heavy-vs-heavy stalemate probe (harness plan U6 follow-up). */
+    val HEAVY_MIRROR: Scenario =
+        Scenario(name = "heavy-mirror", slots = HeavyMirrorPreset.SLOTS)
+
     /** Every built-in preset, in corpus order. */
-    val ALL: List<Scenario> = listOf(DEMO, COMMAND_PHASE_2)
+    val ALL: List<Scenario> = listOf(DEMO, COMMAND_PHASE_2, HEAVY_MIRROR)
 }
