@@ -471,11 +471,17 @@ Fire-control / signals / aux modules remain deferred per `game_design.md` S4.
    builder; budget sheets recomputed from actual masses.
 2. Implement R-A and R-B (minimum); R-C/R-D behind the same tuning pass if cheap.
 3. Scripted scenario per §8 row (seeded RNG makes these reproducible regression baselines —
-   the I3 payoff). Record TTK; tune to bands with the knob order given in §8.
+   the I3 payoff). Record TTK; tune to bands with the knob order given in §8. **Run these as
+   `:tools:sim-runner` sweeps** (`docs/ai_workflows.md` Workflow 6): each §8 matchup is a scenario
+   preset, `--seeds 0..N` gives the distribution, and `summary.jsonl` yields TTK/outcome directly.
+   Add each matchup to `ScenarioPresets` (as `heavy-mirror` already is) so it stays a regression
+   baseline. (Note: the current `default_ships`/`turret_guns` are the pre-rebalance validation fleet
+   — a `heavy-mirror` sweep on them shows ~5 s mutual annihilation, exactly the gap this retune closes;
+   see `docs/playtest-notes/2026-07-05-headless-sim-harness-u6-baseline-agency.md`.)
 4. Whole-fleet battles: mixed line (1 Redoubt + 2 Kestrel + 1 Harrier) vs mirror; then
-   asymmetric (Sovereign + screens vs Shrike/Petrel raiders ×8). Verify battle duration ~5 min
-   and that the §8 stories actually occur and *read* on the radar (turret-silenced icons,
-   cook-off events, withdrawals).
+   asymmetric (Sovereign + screens vs Shrike/Petrel raiders ×8), driven as sim-runner sweeps.
+   Verify battle duration ~5 min and that the §8 stories actually occur and *read* on the radar
+   (turret-silenced icons, cook-off events, withdrawals).
 5. Fold results back: update this doc's numbers, revise `docs/ship.md` / `docs/weapons.md`
    per the docs-never-rot rule, and record baked-in assumptions in `docs/tech-debt.md`.
 

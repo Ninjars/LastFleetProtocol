@@ -47,6 +47,10 @@ Use for splash/landing/settings/common UI and standard app logic.
 2. Prefer data-level/config-level updates over logic rewrites.
 3. Keep changes traceable (clear commit-ready summary and rationale).
 4. Re-check consistency with design docs.
+5. **Validate the retune with a sweep, not a single playtest** (Workflow 6): run `:tools:sim-runner`
+   before and after the change over a fixed seed range and compare the aggregates (TTK, win/draw
+   rates, duration) against the design's target bands (e.g. `docs/fleet_design.md` §8). A tuning
+   change without a before/after sweep is a guess.
 
 ## Workflow 5: Architecture Refactor
 

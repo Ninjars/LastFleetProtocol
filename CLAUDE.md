@@ -21,6 +21,10 @@ Last Fleet Protocol is a real-time 2D game built with Kotlin Multiplatform (KMP)
 # Run a single test class (example)
 ./gradlew :composeApp:jvmTest --tests "jez.lastfleetprotocol.AngleTests"
 
+# Run a headless AI-vs-AI battle sweep (deterministic balance/agency validation —
+# see docs/ai_workflows.md Workflow 6; --player-admiral passive|random|scripted is the agency lever)
+./gradlew :tools:sim-runner:run --args="--scenario demo-9v9 --seeds 0..99 --ticks 40000 --out sim-out"
+
 # Full project compilation check
 ./gradlew build
 ```
@@ -39,6 +43,7 @@ All features and most components use an `api`/`impl` module split. Public contra
 - **`:components:game-core:api/impl`** — game simulation logic, state, and loading status contracts.
 - **`:components:preferences:api/impl`** — user preferences (music, SFX toggles).
 - **`:features:splash:api/impl`**, **`:features:landing:api/impl`**, **`:features:game:api/impl`** — screen-level features.
+- **`:tools:sim-runner`** — headless AI-vs-AI batch simulation harness (JVM CLI). A deliberate *second composition root* (the one sanctioned exception to "only `:composeApp` wires `impl`"): it depends directly on `:features:game:impl` to drive the *same* simulation the game does, with no UI, for deterministic balance/agency/TTK sweeps. See `docs/ai_workflows.md` Workflow 6 and `docs/ai_architecture.md`.
 
 ### Dependency Direction
 
@@ -58,6 +63,7 @@ Uses [kotlin-inject](https://github.com/evant/kotlin-inject) (v0.8.0) with KSP c
 
 The game uses multiple Kubriko managers (StateManager, ActorManager, SpriteManager, AudioManager, ViewportManager, PointerInputManager, PersistenceManager). When modifying game runtime code:
 - Treat simulation/render loop changes as high-risk; validate across both Android and Desktop.
+- Statistical/balance questions (TTK, snowballing, side symmetry, admiral agency) are *measurable* — run a headless sweep with `:tools:sim-runner` (`docs/ai_workflows.md` Workflow 6) rather than inferring from one live playtest. The sim is deterministic per `(scenario, seed)`, so sweeps are reproducible.
 - Keep deterministic gameplay logic separated from presentation.
 - Extend existing Kubriko plugin patterns rather than introducing ad-hoc engine glue.
 - Be cautious with loading and audio lifecycle—avoid side effects from unstable composition recomposition.
