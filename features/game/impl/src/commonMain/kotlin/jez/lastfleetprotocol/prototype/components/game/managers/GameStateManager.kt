@@ -28,9 +28,13 @@ import jez.lastfleetprotocol.prototype.components.game.debug.DebugVisualiser
 import jez.lastfleetprotocol.prototype.components.game.input.InputController
 import jez.lastfleetprotocol.prototype.components.game.render.radar.RadarOverlay
 import jez.lastfleetprotocol.prototype.components.game.render.radar.SquadronCommandSnapshot
+import jez.lastfleetprotocol.prototype.components.game.squadron.Admiral
+import jez.lastfleetprotocol.prototype.components.game.squadron.AdmiralKind
 import jez.lastfleetprotocol.prototype.components.game.squadron.CombatState
 import jez.lastfleetprotocol.prototype.components.game.squadron.OrbitDirection
+import jez.lastfleetprotocol.prototype.components.game.squadron.PassiveAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.RandomAdmiral
+import jez.lastfleetprotocol.prototype.components.game.squadron.ScriptedAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
 import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronController
 import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
@@ -958,6 +962,15 @@ class GameStateManager(
     private var enemyAdmiral: RandomAdmiral = RandomAdmiral(mode = Phase2AblationConfig.ADMIRAL_MODE)
 
     /**
+     * The **player**-side admiral (harness plan U6, agency delta). The shipped game leaves this
+     * [PassiveAdmiral] — the player side is commanded by human input, so a no-op admiral is exactly
+     * the current behaviour and adds nothing to the frame (R7). The headless harness overrides it
+     * (via [startScene]'s `playerAdmiral` selector) with a [RandomAdmiral] or [ScriptedAdmiral] to
+     * measure whether issuing orders beats issuing none. Rebuilt per scene in [startScene].
+     */
+    private var playerAdmiral: Admiral = PassiveAdmiral
+
+    /**
      * Detected result — set the instant a side is wiped out (or the stalemate
      * timeout fires). Used internally for re-fire gating and the [onGameResult]
      * callback; NOT what the UI shows. The viewer-facing overlay reads
@@ -1049,7 +1062,11 @@ class GameStateManager(
      * fallback to an immediate DEFEAT, matching the previous all-gates-failed
      * behaviour.
      */
-    suspend fun startScene(slots: List<SpawnSlotConfig>, masterSeed: Long? = null) {
+    suspend fun startScene(
+        slots: List<SpawnSlotConfig>,
+        masterSeed: Long? = null,
+        playerAdmiral: AdmiralKind = AdmiralKind.PASSIVE,
+    ) {
         stateManager.updateIsRunning(true)
 
         // Master-seed override (harness plan U2, R2): when supplied, re-seed combat from a
@@ -1236,6 +1253,22 @@ class GameStateManager(
             mode = Phase2AblationConfig.ADMIRAL_MODE,
         )
 
+        // Player-side admiral (harness plan U6, agency delta). PASSIVE (the default) is the shipped
+        // behaviour — the player side runs on human input, so a no-op admiral is a behaviour-neutral
+        // addition (R7). The harness supplies RANDOM/SCRIPTED to measure the win-rate lift of issuing
+        // orders. A RANDOM player admiral draws from its OWN decorrelated sub-seed so a mirrored fleet
+        // with a random admiral on each side is symmetric, not seed-sharing.
+        this.playerAdmiral = when (playerAdmiral) {
+            AdmiralKind.PASSIVE -> PassiveAdmiral
+            AdmiralKind.RANDOM -> RandomAdmiral(
+                random = masterSeed
+                    ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.PLAYER_ADMIRAL)) }
+                    ?: Random(RandomAdmiral.DEFAULT_SEED),
+                mode = Phase2AblationConfig.ADMIRAL_MODE,
+            )
+            AdmiralKind.SCRIPTED -> ScriptedAdmiral()
+        }
+
         // Cache lastLaunched as soon as the spawn loop is done (item B unit 2a
         // pattern). Doing this BEFORE the camera setup means a hypothetical
         // throw from setCameraPosition / setScaleFactor doesn't leave
@@ -1355,6 +1388,15 @@ class GameStateManager(
         enemyAdmiral.tick(
             squadrons = activeEnemySquadrons,
             opposingAnchors = playerBindings.mapNotNull { it.squadron.anchor() },
+            deltaMs = deltaTimeInMilliseconds,
+        )
+        // Player admiral (harness U6). PassiveAdmiral (the shipped default) is a no-op, so this line
+        // adds nothing to a normal frame (R7); the harness swaps in a real admiral to drive the
+        // player side. Ticked here for the same reason as the enemy admiral — orders it produces
+        // execute in the same frame's squadron tick below (no one-frame lag).
+        playerAdmiral.command(
+            ownSquadrons = activePlayerSquadrons,
+            opposingSquadrons = activeEnemySquadrons,
             deltaMs = deltaTimeInMilliseconds,
         )
 

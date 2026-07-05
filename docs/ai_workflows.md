@@ -58,6 +58,32 @@ Only execute when explicitly requested.
 4. Verify each step builds before next move.
 5. Update architecture docs and AGENTS instructions.
 
+## Workflow 6: Statistical Validation — run a sweep
+
+When a design question is statistical rather than perceptual ("is this snowbally / stalematey /
+side-biased? does commanding actually help?"), a single live playtest cannot answer it. Use the
+headless AI-vs-AI harness (`:tools:sim-runner`) to run many seeded battles and read the aggregate.
+
+1. Pick a scenario (a built-in preset name, or a scenario JSON in the game's own format) and a seed
+   range. A scenario file is byte-identical to what the game loads, so a harness battle is a real
+   battle (R3).
+2. Run one command, e.g. `./gradlew :tools:sim-runner:run --args="--scenario demo-9v9 --seeds 0..99
+   --ticks 40000 --out sweep-out"`. Use `--ticks 40000` (≥ the 37 500-tick / 10-min stalemate cap)
+   when you need every battle to terminate. `--player-admiral passive|random|scripted` selects who
+   commands the player side — the **agency-delta** lever (passive = the shipped no-command baseline).
+3. Analyze `sweep-out/summary.jsonl` (one row per battle: result, duration, survivors, damage,
+   order counts) for aggregates; open `sweep-out/battles/<seed>.jsonl` (tick-stamped events incl.
+   `shipLost`) for per-battle detail like TTK. **The logs are the API** — process them with code,
+   don't eyeball them.
+4. Same `(scenario, seed)` replays byte-identically, so a sweep is reproducible and diffable.
+5. **Agency-delta methodology (the reusable gate):** compare player win rate across
+   `--player-admiral passive` vs `random` vs `scripted` on the *same* scenario/seeds against a fixed
+   enemy. The passive→commanded win-rate lift is the number the Phase 2 agency re-test and the
+   battleplan matchup phase build on. See `docs/playtest-notes/2026-07-05-headless-sim-harness-u6-baseline-agency.md`.
+
+Harness numbers are **admissible evidence at phase checkpoints**, alongside the subjective feel reads —
+they distinguish "badly tuned" from "wrongly designed" in a way one playthrough cannot.
+
 ## Multi-Unit Feature Plans
 
 When executing a plan that is split into implementation units, treat each coherent unit as a commit

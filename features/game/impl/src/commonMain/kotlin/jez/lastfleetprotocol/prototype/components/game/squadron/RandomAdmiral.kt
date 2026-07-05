@@ -50,7 +50,16 @@ class RandomAdmiral(
     private val intervalRangeMs: IntervalRangeMs = IntervalRangeMs.Default,
     private val weights: OrderWeights = OrderWeights.Aggressive,
     private val mode: Mode = Mode.AGGRESSION_WEIGHTED,
-) {
+) : Admiral {
+
+    /**
+     * [Admiral] entry point (harness U6): a random admiral can drive *either* side. Delegates to the
+     * anchors-based [tick] with the opposing squadrons' live anchors as the "forward" reference —
+     * byte-identical to how [GameStateManager] has always fed the enemy admiral (same list, same
+     * order), so routing the player side through here changes nothing about the existing call.
+     */
+    override fun command(ownSquadrons: List<Squadron>, opposingSquadrons: List<Squadron>, deltaMs: Int) =
+        tick(ownSquadrons, opposingSquadrons.mapNotNull { it.anchor() }, deltaMs)
 
     /**
      * U10 ablation lever. [AGGRESSION_WEIGHTED] uses [weights]; [PURE_RANDOM] picks every

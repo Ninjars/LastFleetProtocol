@@ -3,6 +3,7 @@ package jez.lastfleetprotocol.tools.simrunner
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.harness.BattleRecorder
 import jez.lastfleetprotocol.prototype.components.game.harness.HeadlessBattleHarness
+import jez.lastfleetprotocol.prototype.components.game.squadron.AdmiralKind
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Scenario
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.ScenarioJson
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.ScenarioPresets
@@ -43,6 +44,10 @@ private fun usage(): String = buildString {
     appendLine("              inclusive A..B range. Decimal or 0x-hex. e.g. 0..99  |  1,2,3  |  0..49,0x5EED")
     appendLine("  --ticks     Tick budget per battle (default $DEFAULT_TICKS ≈ ${DEFAULT_TICKS * HeadlessBattleHarness.TICK_MS / 1000}s sim).")
     appendLine("  --out       Output directory (default '$DEFAULT_OUT'). One scenario → flat; many → per-scenario subdir.")
+    appendLine("  --player-admiral  Who commands the PLAYER side (agency-delta lever, harness U6):")
+    appendLine("              passive (default — no orders after spawn), random (a RandomAdmiral), or")
+    appendLine("              scripted (a deterministic concentrate-on-the-weak-wing heuristic). The enemy")
+    appendLine("              side always runs the shipped RandomAdmiral.")
     appendLine("  --help      This message.")
     appendLine()
     appendLine("Output: <out>[/<scenario>]/summary.jsonl  +  <out>[/<scenario>]/battles/<seed>.jsonl")
@@ -68,7 +73,8 @@ fun main(rawArgs: Array<String>) {
 
     println(
         "sim-runner: ${scenarios.size} scenario(s) × ${seeds.size} seed(s) = " +
-            "${scenarios.size * seeds.size} battle(s), ticks=${args.ticks}, out=${out.path}",
+            "${scenarios.size * seeds.size} battle(s), ticks=${args.ticks}, " +
+            "player-admiral=${args.playerAdmiral.name.lowercase()}, out=${out.path}",
     )
 
     val runStart = System.nanoTime()
@@ -94,7 +100,11 @@ fun main(rawArgs: Array<String>) {
             // BattleEvents is a process-wide bus; reset between battles so no subscriber leaks across.
             // The sim narrates combat to stdout; mute it during the (blocking, sequential) run so the
             // batch's own progress lines stay readable — the JSONL is the artifact, not the chatter.
-            val outcome = quietly { HeadlessBattleHarness.run(scenario, args.ticks, masterSeed = seed, recorder = recorder) }
+            val outcome = quietly {
+                HeadlessBattleHarness.run(
+                    scenario, args.ticks, masterSeed = seed, recorder = recorder, playerAdmiral = args.playerAdmiral,
+                )
+            }
             BattleEvents.reset()
             val wallMs = (System.nanoTime() - wallStart) / 1_000_000.0
 
@@ -165,6 +175,7 @@ private class Args(
     val seeds: List<Long>,
     val ticks: Int,
     val out: String,
+    val playerAdmiral: AdmiralKind,
     val help: Boolean,
 )
 
@@ -173,6 +184,7 @@ private fun parseArgs(argv: Array<String>): Args {
     var seedSpec: String? = null
     var ticks = DEFAULT_TICKS
     var out = DEFAULT_OUT
+    var playerAdmiral = AdmiralKind.PASSIVE
     var help = false
 
     var i = 0
@@ -186,18 +198,26 @@ private fun parseArgs(argv: Array<String>): Args {
             "--seeds" -> seedSpec = next(a)
             "--ticks", "-t" -> ticks = next(a).toIntOrNull() ?: throw IllegalArgumentException("--ticks must be an integer")
             "--out", "-o" -> out = next(a)
+            "--player-admiral" -> playerAdmiral = parseAdmiralKind(next(a))
             "--help", "-h" -> help = true
             else -> throw IllegalArgumentException("unknown argument '$a'")
         }
         i++
     }
-    if (help) return Args(emptyList(), emptyList(), ticks, out, help = true)
+    if (help) return Args(emptyList(), emptyList(), ticks, out, playerAdmiral, help = true)
 
     require(scenarioTokens.isNotEmpty()) { "at least one --scenario is required" }
     require(seedSpec != null) { "--seeds is required" }
     require(ticks > 0) { "--ticks must be positive" }
-    return Args(scenarioTokens, parseSeeds(seedSpec), ticks, out, help = false)
+    return Args(scenarioTokens, parseSeeds(seedSpec), ticks, out, playerAdmiral, help = false)
 }
+
+/** Parse a `--player-admiral` token (case-insensitive) into an [AdmiralKind]. */
+internal fun parseAdmiralKind(raw: String): AdmiralKind =
+    AdmiralKind.entries.firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) }
+        ?: throw IllegalArgumentException(
+            "bad --player-admiral '$raw' (use ${AdmiralKind.entries.joinToString("|") { it.name.lowercase() }})",
+        )
 
 /** Parse `A..B,C,0x..` into an ordered, de-duplicated seed list. Inclusive ranges. */
 internal fun parseSeeds(spec: String): List<Long> {

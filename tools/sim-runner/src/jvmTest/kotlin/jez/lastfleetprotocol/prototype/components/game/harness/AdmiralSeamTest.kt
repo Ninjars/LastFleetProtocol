@@ -1,0 +1,84 @@
+package jez.lastfleetprotocol.prototype.components.game.harness
+
+import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
+import jez.lastfleetprotocol.prototype.components.game.squadron.AdmiralKind
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.DemoScenarioPreset
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.resetMain
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+
+/**
+ * The agency-delta seam (harness plan U6): the player side can be driven by a chosen [AdmiralKind]
+ * while the enemy keeps the shipped [RandomAdmiral]. This test pins the two properties the U6 sweep
+ * relies on:
+ *
+ *  1. **R7 — the default is inert.** With the default player admiral ([AdmiralKind.PASSIVE], a
+ *     no-op), the impact-event digest for a fixed seed is *byte-identical to the value the same
+ *     harness produces on the pre-seam tree* ([PASSIVE_GOLDEN_5EED], verified by stashing the seam
+ *     and re-running). Adding a per-frame `playerAdmiral.command()` call changed nothing.
+ *  2. **The seam actually drives the player side.** Passive / Random / Scripted produce three
+ *     *different* battles from the same seed, and each is individually deterministic (replayable).
+ */
+class AdmiralSeamTest {
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+        BattleEvents.reset()
+    }
+
+    private companion object {
+        const val MAX_TICKS = 8_000
+        const val SEED = 0x5EEDL
+
+        /**
+         * The seed-`0x5EED` impact digest at [MAX_TICKS] on the pre-seam tree (137 impacts / 10
+         * lost), measured by stashing this unit's changes and running `MasterSeedDeterminismTest`.
+         * A PASSIVE player admiral must still reproduce it exactly — the R7 regression tripwire for
+         * the combat + enemy-admiral path. (The U2 note's `74002f80409d` is stale: it predates the
+         * U3/U4/U5 event-emission changes, which shifted the digest while combat stayed identical.)
+         */
+        const val PASSIVE_GOLDEN_5EED = "55fbca6294f0"
+    }
+
+    private fun run(kind: AdmiralKind) =
+        HeadlessBattleHarness.run(DemoScenarioPreset.SLOTS, MAX_TICKS, masterSeed = SEED, playerAdmiral = kind)
+
+    @Test
+    fun `passive player admiral leaves the simulation byte-identical (R7)`() {
+        val passive = run(AdmiralKind.PASSIVE)
+        println("[u6/r7] passive seed=$SEED digest=${passive.eventDigest} (impacts=${passive.impacts} lost=${passive.shipsLost})")
+        assertTrue(passive.impacts > 0 && passive.shipsLost > 0, "passive run must still resolve combat")
+        assertEquals(
+            PASSIVE_GOLDEN_5EED, passive.eventDigest.take(PASSIVE_GOLDEN_5EED.length),
+            "the passive-default digest drifted from the pre-seam value — R7 violated (something in the " +
+                "combat/enemy-admiral path changed)",
+        )
+    }
+
+    @Test
+    fun `each player admiral kind produces a distinct, replayable battle`() {
+        val passive = run(AdmiralKind.PASSIVE)
+        val random = run(AdmiralKind.RANDOM)
+        val scripted = run(AdmiralKind.SCRIPTED)
+        println(
+            "[u6/agency] seed=$SEED  passive=${passive.digest12()}(${passive.result})  " +
+                "random=${random.digest12()}(${random.result})  scripted=${scripted.digest12()}(${scripted.result})",
+        )
+
+        // The seam drives the player side: three policies ⇒ three different event streams.
+        assertNotEquals(passive.eventDigest, random.eventDigest, "RANDOM player admiral changed nothing vs PASSIVE")
+        assertNotEquals(passive.eventDigest, scripted.eventDigest, "SCRIPTED player admiral changed nothing vs PASSIVE")
+        assertNotEquals(random.eventDigest, scripted.eventDigest, "RANDOM and SCRIPTED collapsed to the same battle")
+
+        // Each kind is individually deterministic (the agency sweep must be reproducible).
+        assertEquals(random.eventDigest, run(AdmiralKind.RANDOM).eventDigest, "RANDOM player admiral not deterministic")
+        assertEquals(scripted.eventDigest, run(AdmiralKind.SCRIPTED).eventDigest, "SCRIPTED player admiral not deterministic")
+    }
+
+    private fun HeadlessBattleHarness.Outcome.digest12() = eventDigest.take(12)
+}

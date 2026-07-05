@@ -15,6 +15,7 @@ import jez.lastfleetprotocol.prototype.components.game.managers.AudioManager
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.GameResult
 import jez.lastfleetprotocol.prototype.components.game.render.radar.DefaultBattleTheme
+import jez.lastfleetprotocol.prototype.components.game.squadron.AdmiralKind
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Scenario
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.ScenarioJson
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.SpawnSlotConfig
@@ -69,8 +70,14 @@ object HeadlessBattleHarness {
      * defensively (the decode boundary already enforced it) before its slots are simulated — a
      * harness battle is the *same* composition the game launches from that scenario (R3).
      */
-    fun run(scenario: Scenario, maxTicks: Int, masterSeed: Long? = null, recorder: BattleRecorder? = null): Outcome =
-        run(scenario.requireSupportedVersion(scenario.name).slots, maxTicks, masterSeed, recorder)
+    fun run(
+        scenario: Scenario,
+        maxTicks: Int,
+        masterSeed: Long? = null,
+        recorder: BattleRecorder? = null,
+        playerAdmiral: AdmiralKind = AdmiralKind.PASSIVE,
+    ): Outcome =
+        run(scenario.requireSupportedVersion(scenario.name).slots, maxTicks, masterSeed, recorder, playerAdmiral)
 
     /**
      * Load a [Scenario] from its serialized JSON [content] via the shared [ScenarioJson] codec —
@@ -79,14 +86,27 @@ object HeadlessBattleHarness {
      *
      * @param source human-readable origin (file name) for version-reject error messages.
      */
-    fun runFromJson(source: String, content: String, maxTicks: Int, masterSeed: Long? = null, recorder: BattleRecorder? = null): Outcome =
-        run(ScenarioJson.decode(source, content), maxTicks, masterSeed, recorder)
+    fun runFromJson(
+        source: String,
+        content: String,
+        maxTicks: Int,
+        masterSeed: Long? = null,
+        recorder: BattleRecorder? = null,
+        playerAdmiral: AdmiralKind = AdmiralKind.PASSIVE,
+    ): Outcome =
+        run(ScenarioJson.decode(source, content), maxTicks, masterSeed, recorder, playerAdmiral)
 
     /**
      * Run [slots] to a decision or [maxTicks]. When [masterSeed] is supplied the battle is fully
      * reproducible: `(slots, masterSeed)` determines every impact and the enemy order stream.
      */
-    fun run(slots: List<SpawnSlotConfig>, maxTicks: Int, masterSeed: Long? = null, recorder: BattleRecorder? = null): Outcome =
+    fun run(
+        slots: List<SpawnSlotConfig>,
+        maxTicks: Int,
+        masterSeed: Long? = null,
+        recorder: BattleRecorder? = null,
+        playerAdmiral: AdmiralKind = AdmiralKind.PASSIVE,
+    ): Outcome =
         // The tick loop must run ON the (single) Default worker so engine coroutines interleave with
         // it only at suspension points, in queue order.
         runBlocking(Dispatchers.Default) {
@@ -148,7 +168,7 @@ object HeadlessBattleHarness {
 
             try {
                 tick.start()
-                gameStateManager.startScene(slots, masterSeed = masterSeed)
+                gameStateManager.startScene(slots, masterSeed = masterSeed, playerAdmiral = playerAdmiral)
                 drain()
                 recorder?.onBattleStart(gameStateManager.activePlayerSquadrons, gameStateManager.activeEnemySquadrons)
                 val startNanos = System.nanoTime()

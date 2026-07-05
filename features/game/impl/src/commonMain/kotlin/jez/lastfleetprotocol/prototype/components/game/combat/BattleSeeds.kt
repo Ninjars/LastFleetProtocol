@@ -31,6 +31,15 @@ object BattleSeeds {
 
         /** The enemy [jez.lastfleetprotocol.prototype.components.game.squadron.RandomAdmiral]'s order stream. */
         ENEMY_ADMIRAL(0x02),
+
+        /**
+         * The **player**-side admiral's order stream, used only when the headless harness drives the
+         * player side with a [jez.lastfleetprotocol.prototype.components.game.squadron.RandomAdmiral]
+         * (harness plan U6, agency delta). Decorrelated from [ENEMY_ADMIRAL] so a mirrored fleet with
+         * a random admiral on *each* side is genuinely symmetric, not two sides sharing an order
+         * stream. The shipped game never reaches this — its player side has no admiral (R7).
+         */
+        PLAYER_ADMIRAL(0x03),
     }
 
     /** The deterministic sub-seed for [consumer] under [masterSeed]. */

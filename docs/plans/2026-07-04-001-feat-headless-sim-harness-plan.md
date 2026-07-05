@@ -1,7 +1,7 @@
 ---
 title: "feat: Headless AI-vs-AI Simulation Harness"
 type: feat
-status: U5 DONE — batch runner CLI (`:tools:sim-runner`); 100 battles one command, median ~434× real time (R1 met), byte-identical re-runs; harness lifted out of jvmTest into the new module; U6 (baseline sweep + agency delta) may proceed
+status: U6 DONE — baseline sweep + agency delta v0 (report `docs/playtest-notes/2026-07-05-headless-sim-harness-u6-baseline-agency.md`). Player-admiral seam (passive/random/scripted), R7 byte-identical. Headline: on a mirrored 9v9, issuing orders is worth ~+38–46 win-rate pts over passive (16%→62%); scripted-v0 underperforms random. Mirror engine is FAIR (same-order-stream control = 54/46 ≈ 50/50; the 62/38 was an order-stream sampling artifact, not an engine bias). ALL SIX UNITS COMPLETE — plan done.
 date: 2026-07-04
 origin: conversation 2026-07-04 (highest-impact priorities); companion to
   docs/brainstorms/2026-07-04-battleplans-doctrine-requirements.md
@@ -289,6 +289,31 @@ are the API).
 
 - **Exit criteria:** report exists with numbers; agency-delta methodology written down —
   this becomes the reusable gate for the Phase 2 re-test and the battleplan phase.
+
+> **Outcome (2026-07-05): DONE.** Report:
+> `docs/playtest-notes/2026-07-05-headless-sim-harness-u6-baseline-agency.md`. Built the **player-admiral
+> seam** (additive, R7-verified byte-identical): an `Admiral` interface with `PassiveAdmiral` /
+> `RandomAdmiral` / `ScriptedAdmiral`, selected via `startScene(..., playerAdmiral: AdmiralKind = PASSIVE)`
+> and the CLI `--player-admiral` flag; a decorrelated `BattleSeeds.Consumer.PLAYER_ADMIRAL` sub-seed. Swept
+> `demo-9v9` (perfect point-mirror), seeds 0..99, budget 40 000 ticks (every battle terminates).
+> **(c) Agency delta v0 — the deliverable number:** on identical fleets/seeds, *issuing orders beats
+> issuing none by +46 win-rate points* (passive **16%** → random **62%**); the scripted concentrate-on-weak-wing
+> heuristic is **29%** (+13 vs passive but −33 vs random — an honest "measure, don't assume" result; it's a
+> v0 probe, not the future AI admiral). Directly informs the Phase 2 INCONCLUSIVE agency verdict: passive
+> play is *not* viable against an active opponent. **(a) Mirror sanity — engine is FAIR:** with *different*
+> decorrelated order streams per side it looks 62/38 player-skewed, but that's an order-stream sampling
+> artifact — `RandomAdmiral` order-selection is pure seed+cadence (ignores board state), so seeding *both*
+> mirror fleets identically is the clean control, and it gives **54/46 ≈ 50/50** (within noise at n=100).
+> No engine bias; the ordering swaps stayed at 62/38 only because they never changed which seed each fleet
+> got. Methodology fix folded into the gate: a mirror control must equalize the order stream. **(b)
+> Anchors:** time-to-first-blood 31–43 s (inside the 30–90 s band); decided battles run 82–167 s
+> (shorter than the ~5-min *felt* anchor); **active command eliminates stalemates** (passive 7% → commanded
+> 0%). Agency-delta methodology + the "logs are the API" workflow written into the report and
+> `docs/ai_workflows.md` (new Workflow 6). Tests: `AdmiralTests` (5, game impl) + `AdmiralSeamTest` (2,
+> sim-runner, incl. the R7 golden-digest tripwire); full suites green. **Follow-ups filed:** a heavy-mirror
+> stalemate sweep, a per-ship `onset→destroyed` TTK recorder field, and a better scripted admiral. (The
+> earlier "bias hunt" was resolved in-note — the apparent mirror skew was order-stream luck, not an engine
+> bias.) **This closes all six units — the plan is DONE.**
 
 ## Success Criteria
 
