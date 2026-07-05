@@ -71,6 +71,12 @@ class BattleRecorder(
         val scenario: String,
         val seed: Long?,
         val result: GameResult?,
+        /**
+         * The analysis-facing outcome ([BattleOutcome]) derived from [result] + survivor counts —
+         * notably splitting a mutual wipe out of the sim's player-centric `DEFEAT` into `DRAW`. Use
+         * this (not [result]) for win/loss/draw tallies over a sweep.
+         */
+        val outcome: BattleOutcome,
         val durationTicks: Int,
         val durationMs: Long,
         val playerSurvivors: Int,
@@ -225,6 +231,7 @@ class BattleRecorder(
             scenario = scenarioName,
             seed = seed,
             result = result,
+            outcome = classifyBattleOutcome(result, playerShips.size, enemyShips.size),
             durationTicks = durationTicks,
             durationMs = durationMs,
             playerSurvivors = playerShips.size,
@@ -270,7 +277,8 @@ class BattleRecorder(
 
     private fun summaryJson(s: Summary) = J.obj(
         "type" to "summary", "schema" to SCHEMA_VERSION, "scenario" to s.scenario, "seed" to s.seed,
-        "result" to s.result?.name, "durationTicks" to s.durationTicks, "durationMs" to s.durationMs,
+        "result" to s.result?.name, "outcome" to s.outcome.name,
+        "durationTicks" to s.durationTicks, "durationMs" to s.durationMs,
         "playerSurvivors" to s.playerSurvivors, "enemySurvivors" to s.enemySurvivors,
         "survivorsByClass" to s.survivorsByClass, "lostByClass" to s.lostByClass,
         "impacts" to s.impacts, "ricochets" to s.ricochets, "deflects" to s.deflects,
@@ -288,8 +296,12 @@ class BattleRecorder(
     }
 
     companion object {
-        /** Bump on any breaking change to the JSONL/summary shape. See the U4 schema note. */
-        const val SCHEMA_VERSION = 1
+        /**
+         * Bump on any breaking change to the JSONL/summary shape. See the U4 schema note.
+         * v2 (U6 follow-up): summary gains the analysis-facing `outcome` field ([BattleOutcome];
+         * splits mutual-annihilation `DRAW` out of the sim's player-centric `DEFEAT`).
+         */
+        const val SCHEMA_VERSION = 2
 
         const val SIDE_PLAYER = "player"
         const val SIDE_ENEMY = "enemy"

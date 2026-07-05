@@ -1,7 +1,9 @@
 package jez.lastfleetprotocol.tools.simrunner
 
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
+import jez.lastfleetprotocol.prototype.components.game.harness.BattleOutcome
 import jez.lastfleetprotocol.prototype.components.game.harness.BattleRecorder
+import jez.lastfleetprotocol.prototype.components.game.harness.classifyBattleOutcome
 import jez.lastfleetprotocol.prototype.components.game.harness.HeadlessBattleHarness
 import jez.lastfleetprotocol.prototype.components.game.squadron.AdmiralKind
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Scenario
@@ -81,7 +83,7 @@ fun main(rawArgs: Array<String>) {
     val speedups = mutableListOf<Double>()
     var totalImpacts = 0L
     var totalPenetrations = 0L
-    var decided = 0
+    val outcomeTally = LinkedHashMap<BattleOutcome, Int>()
     var battleIndex = 0
     val totalBattles = scenarios.size * seeds.size
 
@@ -114,13 +116,14 @@ fun main(rawArgs: Array<String>) {
             speedups += outcome.speedup
             totalImpacts += outcome.impacts
             totalPenetrations += outcome.penetrations
-            if (outcome.result != null) decided++
+            val battleOutcome = classifyBattleOutcome(outcome.result, outcome.playerSurvivors, outcome.enemySurvivors)
+            outcomeTally.merge(battleOutcome, 1, Int::plus)
 
             println(
-                "  [%3d/%3d] %-16s seed=%-6s %-10s ticks=%5d impacts=%4d wall=%6.0fms %6.1f×"
+                "  [%3d/%3d] %-16s seed=%-6s %-11s ticks=%5d impacts=%4d wall=%6.0fms %6.1f×"
                     .format(
                         battleIndex, totalBattles, scenario.name, seed,
-                        outcome.result?.name ?: "NO_DECISION",
+                        battleOutcome.name,
                         outcome.ticks, outcome.impacts, wallMs, outcome.speedup,
                     ),
             )
@@ -133,7 +136,12 @@ fun main(rawArgs: Array<String>) {
     val medianSpeedup = if (sortedSpeedups.isEmpty()) 0.0 else sortedSpeedups[sortedSpeedups.size / 2]
     println()
     println("done: $totalBattles battle(s) in %.1fs (%.2fs/battle)".format(runWallSec, runWallSec / totalBattles))
-    println("  decided:        $decided/$totalBattles")
+    // Outcome breakdown (player-relative). DRAW = mutual annihilation (the sim scores it DEFEAT; the
+    // harness reclassifies both-sides-empty as a draw so symmetric AI-vs-AI win rates aren't misleading).
+    val outcomeLine = BattleOutcome.entries
+        .filter { outcomeTally[it] != null }
+        .joinToString("  ") { "${it.name.lowercase()}=${outcomeTally[it]}" }
+    println("  outcomes:       $outcomeLine")
     println("  speedup:        min=%.1f× median=%.1f× max=%.1f× (R1 budget ≥ 50×)".format(
         sortedSpeedups.firstOrNull() ?: 0.0, medianSpeedup, sortedSpeedups.lastOrNull() ?: 0.0,
     ))

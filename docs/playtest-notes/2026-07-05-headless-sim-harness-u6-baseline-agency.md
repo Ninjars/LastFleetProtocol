@@ -219,14 +219,17 @@ damage *exactly* even (720/720) in all 100 battles. Findings:
    interval), so `heavy_random` ≡ `heavy_passive`. A scenario like this cannot produce a stalemate
    *distribution*; to actually probe stalemate you need a non-degenerate setup (asymmetric spawn, kiting
    postures, or a longer-range stand-off the AI won't immediately collapse).
-4. **Instrumentation finding — score double-KO as DRAW, not DEFEAT.** `GameStateManager` resolves
+4. **Instrumentation finding — score double-KO as DRAW, not DEFEAT — FIXED.** `GameStateManager` resolves
    *both-sides-empty* → `GameResult.DEFEAT` (`:1328`). For symmetric AI-vs-AI analysis that mislabels a
-   mutual wipe as a player loss (hence the misleading "0% win rate" above — it's 100% *draw*). Sweep
-   analysis should treat `playerSurvivors == enemySurvivors == 0` as a distinct **DRAW** bucket; a future
-   harness tweak could surface a `DRAW`/`MUTUAL` result explicitly.
+   mutual wipe as a player loss (hence the misleading "0% win rate" above — it's 100% *draw*). **Fixed at
+   the instrument layer** (not the sim — a double-KO being a player loss is a shipped game-design question):
+   `classifyBattleOutcome(result, playerSurvivors, enemySurvivors)` reclassifies a both-empty `DEFEAT` as
+   `BattleOutcome.DRAW`; the recorder summary now carries a canonical `outcome` field (schema **v2**) and the
+   batch report prints an outcome breakdown (`outcomes: defeat=… draw=…`). The sim's `GameResult` and all
+   shipped behaviour are untouched. Verified: `heavy-mirror` now records `result=DEFEAT` but `outcome=DRAW`.
 
-**Follow-ups filed:** (a) treat double-KO as DRAW in the summary/analysis (small, additive); (b) a
-*non-degenerate* heavy scenario if the stalemate question still matters (though under the current AI +
+**Follow-ups filed:** ~~(a) treat double-KO as DRAW~~ **DONE** (schema v2 `outcome` field + report breakdown);
+(b) a *non-degenerate* heavy scenario if the stalemate question still matters (though under the current AI +
 Phase-3 model, heavies close and annihilate rather than stall); (c) surface heavy TTK ~5 s and the
 0-deflect AP-vs-heavy-armour result to `fleet_design` as a balance red flag. The `heavy-mirror` preset is
-kept as a corpus scenario (covered by `ScenarioPresetsTest`'s round-trip).
+kept as a corpus scenario (byte-pinned in `tools/sim-runner/.../resources/scenarios/heavy-mirror.json`).
