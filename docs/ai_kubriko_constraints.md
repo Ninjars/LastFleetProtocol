@@ -41,13 +41,34 @@ Kubriko gives strong capabilities (rendering, plugins, runtime tooling), but rea
 
 ## Plugin Usage Expectations
 
-Project currently uses Kubriko engine plus multiple plugins/tools (including audio, pointer, sprites, physics/collision, and logging/tooling in some modules).
+Project currently uses Kubriko engine plus multiple plugins/tools (including audio, pointer, sprites, collision, and logging/tooling in some modules). The physics plugin is NOT used (dependency removed 2026-07-04).
 
 When adding behavior:
 
 - Prefer extending existing plugin-based architecture over custom engine bypasses.
 - Do not duplicate plugin responsibilities in ad-hoc code.
 - Keep plugin configuration close to owning module runtime setup.
+
+## Kubriko 0.5.0 Notes (upgraded from 0.1.2, 2026-07-04)
+
+- **Shared-buffer hazard:** the `List<Collidable>` passed to
+  `CollisionDetector.onCollisionDetected` is a reused buffer, valid ONLY during the call.
+  Iterate inline (as `Bullet` does); never store the list or hand it to a coroutine.
+- **Raycast APIs available** (`plugin-collision` extensions, allocation-free):
+  `CollisionMask.raycast(origin, direction, maxDistance): RaycastHit?`,
+  `List<CollisionMask>.segmentCast(start, end)`, and `raycastDistance(...): SceneUnit`.
+  `segmentCast(previousPosition, position)` is the designated replacement for the
+  bullet-position point-in-polygon contact test when the weapon-origin/hit-zones rework
+  lands: it yields the exact hull-entry point + struck facing and removes fast-projectile
+  tunneling risk. Caveats: a ray starting inside a mask returns null; point masks never hit.
+- **Zero-allocation manual collision queries** exist (`collidesWithAny`,
+  `firstCollisionWith`, `hasCollisionWith`) — prefer them over hand-rolled overlap math for
+  any new manual checks outside the CollisionManager detector flow.
+- The upstream repo ships per-module `CLAUDE.md` docs (engine, plugins) since 0.3.0 —
+  consult them before engine-adjacent work.
+- **Headless/deterministic simulation:** the full recipe (AudioManager registration, actor
+  sleep flag, Main-dispatcher pump, single-worker scheduler for determinism + ~300x speed)
+  is documented in `docs/playtest-notes/2026-07-04-headless-sim-harness-u1-spike.md`.
 
 ## Cross-Platform Considerations
 

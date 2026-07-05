@@ -2,9 +2,24 @@ package jez.lastfleetprotocol.prototype.components.game.combat
 
 import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.game.actors.DestructionCause
+import jez.lastfleetprotocol.prototype.components.game.squadron.CombatState
+import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
 import jez.lastfleetprotocol.prototype.components.game.systems.DamageState
 import jez.lastfleetprotocol.prototype.components.game.systems.SystemStateSnapshot
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType
+
+/**
+ * Anything worth surfacing from a live battle to an observer (presentation *or* analysis). The
+ * umbrella supertype over the two families that ride the [BattleEvents] bus:
+ *  - [ImpactEvent] — discrete *combat* moments (impacts, losses, module state, cook-offs), consumed
+ *    by radar markers and the sound framework;
+ *  - the *tactical* events [OrderIssued] / [EngagementChanged] / [PositionSample] — squadron command
+ *    telemetry, emitted explicitly from the sim at the transition (never inferred by an observer
+ *    reaching into live state). The UI can react to these (order flashes, engagement indicators,
+ *    squadron blips) and the U4 recorder logs them; the shipped game simply has no subscriber yet,
+ *    so emission is a no-op broadcast (additive, R7).
+ */
+sealed interface BattleEvent
 
 /**
  * Discrete battle moments worth surfacing to presentation layers (Radar View
@@ -21,7 +36,7 @@ import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemTy
  * `ImpactOutcome.Miss` deliberately has no event variant — origin decision;
  * near-miss treatment is deferred to playtest.
  */
-sealed interface ImpactEvent {
+sealed interface ImpactEvent : BattleEvent {
     /** World-space position the event is anchored to. */
     val position: SceneOffset
 
@@ -100,6 +115,50 @@ sealed interface ImpactEvent {
         val systemId: String = "",
     ) : ImpactEvent
 }
+
+/**
+ * A standing order was issued to a squadron (fleet-relative command model) — by the enemy
+ * [jez.lastfleetprotocol.prototype.components.game.squadron.RandomAdmiral] or the player. Emitted
+ * from [jez.lastfleetprotocol.prototype.components.game.squadron.Squadron.issue], the single funnel
+ * every order flows through, so no issuance is missed and none is inferred. `previousOrder` lets a
+ * consumer tell a genuine re-task from a same-order refresh.
+ */
+data class OrderIssued(
+    /** Owning admiral side (`Ship.TEAM_PLAYER` / `TEAM_ENEMY`). */
+    val teamId: String,
+    val squadronId: String,
+    val order: StandingOrder,
+    val previousOrder: StandingOrder,
+    /** Squadron anchor at issue time, or `null` if it has no Active members. */
+    val anchor: SceneOffset?,
+) : BattleEvent
+
+/**
+ * A squadron's engagement (lock-on) [CombatState] changed — `Unengaged` ↔ `Engaged(target, orbit)`.
+ * Emitted from the squadron's engage/disengage/issue transitions (again the single state funnel),
+ * only on an actual change (idempotent re-locks emit nothing).
+ */
+data class EngagementChanged(
+    val teamId: String,
+    val squadronId: String,
+    val state: CombatState,
+    val previousState: CombatState,
+    val anchor: SceneOffset?,
+) : BattleEvent
+
+/**
+ * Periodic squadron position telemetry, emitted by the sim loop
+ * ([jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager]) on a fixed sim-time
+ * cadence — the cadence is the loop's, not an observer's, so a recorder never has to poll live actor
+ * state. One event per surviving squadron per sample.
+ */
+data class PositionSample(
+    val teamId: String,
+    val squadronId: String,
+    val position: SceneOffset,
+    /** Surviving (Active + Withdrawing) member count at sample time. */
+    val memberCount: Int,
+) : BattleEvent
 
 /**
  * Pure before/after diff producing the module-state narration events for one damage application
@@ -210,34 +269,72 @@ fun impactEventFor(
  */
 object BattleEvents {
 
-    private val subscribers = mutableListOf<(ImpactEvent) -> Unit>()
+    // Two lists so the long-standing impact-only consumers (radar overlay, combat log, the U2
+    // digest) keep their exact `(ImpactEvent) -> Unit` API and see only combat moments, while the
+    // recorder (and any future all-events UI) subscribes once via [subscribeAll] and receives the
+    // whole [BattleEvent] stream. An impact fans out to both.
+    private val impactSubscribers = mutableListOf<(ImpactEvent) -> Unit>()
+    private val battleSubscribers = mutableListOf<(BattleEvent) -> Unit>()
 
-    /** Number of attached subscribers. Exposed for lifecycle tests / diagnostics. */
-    val subscriberCount: Int get() = subscribers.size
+    /** Number of attached subscribers (both families). Exposed for lifecycle tests / diagnostics. */
+    val subscriberCount: Int get() = impactSubscribers.size + battleSubscribers.size
 
+    /** Subscribe to combat moments only ([ImpactEvent]). Back-compat surface for radar / sound / digest. */
     fun subscribe(subscriber: (ImpactEvent) -> Unit) {
-        subscribers += subscriber
+        impactSubscribers += subscriber
     }
 
     fun unsubscribe(subscriber: (ImpactEvent) -> Unit) {
-        subscribers -= subscriber
+        impactSubscribers -= subscriber
+    }
+
+    /** Subscribe to the whole [BattleEvent] stream (impacts + tactical events). */
+    fun subscribeAll(subscriber: (BattleEvent) -> Unit) {
+        battleSubscribers += subscriber
+    }
+
+    fun unsubscribeAll(subscriber: (BattleEvent) -> Unit) {
+        battleSubscribers -= subscriber
     }
 
     /** Detach everything. Called from `GameStateManager.clearScene` (scene scope). */
     fun reset() {
-        subscribers.clear()
+        impactSubscribers.clear()
+        battleSubscribers.clear()
+    }
+
+    /** Dispatch a combat moment: reaches impact-only subscribers *and* all-events subscribers. */
+    fun emit(event: ImpactEvent) {
+        dispatchImpact(event)
+        dispatchBattle(event)
     }
 
     /**
-     * Dispatch [event] to every subscriber. Iterates a snapshot so a subscriber
-     * that detaches (or attaches) during dispatch cannot corrupt the iteration.
+     * Dispatch any [event]. A tactical event reaches all-events subscribers only; an [ImpactEvent]
+     * arriving through this overload is still fanned out to impact-only subscribers too.
      */
-    fun emit(event: ImpactEvent) {
-        for (subscriber in subscribers.toList()) {
+    fun emit(event: BattleEvent) {
+        if (event is ImpactEvent) dispatchImpact(event)
+        dispatchBattle(event)
+    }
+
+    // Iterate a snapshot so a subscriber that detaches (or attaches) during dispatch cannot corrupt
+    // the iteration. Emission never throws into combat code — a bad consumer logs and is skipped.
+    private fun dispatchImpact(event: ImpactEvent) {
+        for (subscriber in impactSubscribers.toList()) {
             try {
                 subscriber(event)
             } catch (t: Throwable) {
-                // Presentation failures must never crash the sim — log and move on.
+                println("[combat] BattleEvents subscriber threw on $event: $t")
+            }
+        }
+    }
+
+    private fun dispatchBattle(event: BattleEvent) {
+        for (subscriber in battleSubscribers.toList()) {
+            try {
+                subscriber(event)
+            } catch (t: Throwable) {
                 println("[combat] BattleEvents subscriber threw on $event: $t")
             }
         }

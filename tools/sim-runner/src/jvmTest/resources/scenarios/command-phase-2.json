@@ -1,0 +1,230 @@
+{
+    "name": "command-phase-2",
+    "slots": [
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -2300.0,
+                "y": -1000.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-strike",
+            "squadronRole": "strike wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -2600.0,
+                "y": -1150.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-strike",
+            "squadronRole": "strike wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -2600.0,
+                "y": -850.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-strike",
+            "squadronRole": "strike wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -2300.0,
+                "y": 1000.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-escort",
+            "squadronRole": "escort wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -2600.0,
+                "y": 1150.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-escort",
+            "squadronRole": "escort wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -2600.0,
+                "y": 850.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-escort",
+            "squadronRole": "escort wing"
+        },
+        {
+            "designName": "enemy_medium",
+            "position": {
+                "x": -2500.0,
+                "y": -250.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-line",
+            "squadronRole": "frigate line"
+        },
+        {
+            "designName": "enemy_medium",
+            "position": {
+                "x": -2500.0,
+                "y": 250.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-line",
+            "squadronRole": "frigate line"
+        },
+        {
+            "designName": "enemy_heavy",
+            "position": {
+                "x": -2800.0,
+                "y": 0.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-flagship",
+            "squadronRole": "flagship"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 1700.0,
+                "y": -1300.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-strike",
+            "squadronRole": "strike wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 2000.0,
+                "y": -1450.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-strike",
+            "squadronRole": "strike wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 2000.0,
+                "y": -1150.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-strike",
+            "squadronRole": "strike wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 2400.0,
+                "y": 1000.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-escort",
+            "squadronRole": "escort wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 2700.0,
+                "y": 1150.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-escort",
+            "squadronRole": "escort wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 2700.0,
+                "y": 850.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-escort",
+            "squadronRole": "escort wing"
+        },
+        {
+            "designName": "enemy_medium",
+            "position": {
+                "x": 2900.0,
+                "y": -250.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-line",
+            "squadronRole": "frigate line"
+        },
+        {
+            "designName": "enemy_medium",
+            "position": {
+                "x": 2900.0,
+                "y": 250.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-line",
+            "squadronRole": "frigate line"
+        },
+        {
+            "designName": "enemy_heavy",
+            "position": {
+                "x": 3200.0,
+                "y": 0.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-flagship",
+            "squadronRole": "flagship"
+        }
+    ]
+}

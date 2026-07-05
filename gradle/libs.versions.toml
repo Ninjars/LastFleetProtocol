@@ -9,16 +9,16 @@ androidx-core = "1.18.0"
 androidx-espresso = "3.7.0"
 androidx-lifecycle = "2.10.0"
 androidx-testExt = "1.3.0"
-composeHotReload = "1.0.0"
-composeMultiplatform = "1.10.3"
+composeHotReload = "1.1.1"
+composeMultiplatform = "1.11.1"
 junit = "4.13.2"
-kotlin = "2.3.20"
-kotlinx-coroutines = "1.10.2"
-serialization = "2.3.20"
+kotlin = "2.4.0"
+kotlinx-coroutines = "1.11.0"
+serialization = "2.4.0"
 kotlinx-json = "1.10.0"
-kubriko = "0.1.2"
+kubriko = "0.5.0"
 navigation = "2.9.2"
-ksp = "2.3.4"
+ksp = "2.3.9"
 kotlin-inject = "0.9.0"
 kmp-appdirs = "2.0.0"
 
@@ -50,7 +50,6 @@ kubriko-plugin-collision = { module = "io.github.pandulapeter.kubriko:plugin-col
 kubriko-plugin-keyboard = { module = "io.github.pandulapeter.kubriko:plugin-keyboard-input", version.ref = "kubriko" }
 kubriko-plugin-particles = { module = "io.github.pandulapeter.kubriko:plugin-particles", version.ref = "kubriko" }
 kubriko-plugin-persistence = { module = "io.github.pandulapeter.kubriko:plugin-persistence", version.ref = "kubriko" }
-kubriko-plugin-physics = { module = "io.github.pandulapeter.kubriko:plugin-physics", version.ref = "kubriko" }
 kubriko-plugin-pointer = { module = "io.github.pandulapeter.kubriko:plugin-pointer-input", version.ref = "kubriko" }
 kubriko-plugin-serialization = { module = "io.github.pandulapeter.kubriko:plugin-serialization", version.ref = "kubriko" }
 kubriko-plugin-shaders = { module = "io.github.pandulapeter.kubriko:plugin-shaders", version.ref = "kubriko" }

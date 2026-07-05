@@ -36,6 +36,8 @@ Defined in `settings.gradle.kts`:
   - `:features:splash:api`, `:features:splash:impl`
   - `:features:landing:api`, `:features:landing:impl`
   - `:features:game:api`, `:features:game:impl`
+- Tools:
+  - `:tools:sim-runner` — headless AI-vs-AI batch simulation harness (JVM CLI); a deliberate second composition root that drives the same sim as the game for deterministic balance/agency sweeps (see `docs/ai_architecture.md`, `docs/ai_workflows.md` Workflow 6).
 
 Current integration style:
 
@@ -69,6 +71,7 @@ Start with `docs/ai_index.md`, then follow these paths:
   - `docs/game_design.md`
   - `docs/ship.md`
   - `docs/weapons.md`
+- Balance/statistical validation tasks (TTK, side symmetry, snowballing, admiral agency, matchup matrices) → run a headless sweep with `:tools:sim-runner` (`docs/ai_workflows.md` Workflow 6). The logs are the API; the sim is deterministic per `(scenario, seed)`.
 - Past problems already solved (bugs, best practices, patterns) → `docs/solutions/` — organized by category (`best-practices/`, `runtime-errors/`, etc.) with YAML frontmatter (`module`, `tags`, `problem_type`). Relevant when implementing or debugging in documented areas.
 
 ## 6) Standard Execution Contract for Agents

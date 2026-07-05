@@ -20,15 +20,21 @@ import jez.lastfleetprotocol.prototype.components.game.utils.centroidOrNull
 import jez.lastfleetprotocol.prototype.components.game.audio.BattleSoundPlayer
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.CombatEventLogger
+import jez.lastfleetprotocol.prototype.components.game.combat.BattleSeeds
 import jez.lastfleetprotocol.prototype.components.game.combat.CombatRandom
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
+import jez.lastfleetprotocol.prototype.components.game.combat.PositionSample
 import jez.lastfleetprotocol.prototype.components.game.debug.DebugVisualiser
 import jez.lastfleetprotocol.prototype.components.game.input.InputController
 import jez.lastfleetprotocol.prototype.components.game.render.radar.RadarOverlay
 import jez.lastfleetprotocol.prototype.components.game.render.radar.SquadronCommandSnapshot
+import jez.lastfleetprotocol.prototype.components.game.squadron.Admiral
+import jez.lastfleetprotocol.prototype.components.game.squadron.AdmiralKind
 import jez.lastfleetprotocol.prototype.components.game.squadron.CombatState
 import jez.lastfleetprotocol.prototype.components.game.squadron.OrbitDirection
+import jez.lastfleetprotocol.prototype.components.game.squadron.PassiveAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.RandomAdmiral
+import jez.lastfleetprotocol.prototype.components.game.squadron.ScriptedAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
 import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronController
 import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
@@ -49,6 +55,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import jez.lastfleetprotocol.prototype.di.Singleton
+import kotlin.random.Random
 import me.tatarka.inject.annotations.Inject
 
 /**
@@ -580,6 +587,7 @@ internal fun groupIntoSquadrons(members: List<SpawnedMember>): Pair<List<Squadro
             squadronId = build.squadronId,
             role = build.role,
             members = build.members.mapIndexed { index, m -> m.reKeyed("${build.squadronId}#$index") },
+            teamId = build.teamId,
         )
         val binding = SquadronBinding(squadron, build.ships.toList())
         when (build.teamId) {
@@ -847,6 +855,17 @@ class GameStateManager(
     private var nextBattleSeed: Long = 1L
     private var combatRandom: CombatRandom = CombatRandom(nextBattleSeed)
 
+    /**
+     * Master-seed override for reproducible harness battles (harness plan U2, R2). When a
+     * [startScene] call supplies one, both stochastic subsystems — [combatRandom] and
+     * [enemyAdmiral] — are re-seeded from decorrelated [BattleSeeds] sub-seeds, so
+     * `(scenario, masterSeed)` fully determines the battle and different master seeds diverge across
+     * every consumer at once. **Null in the shipped game** (`startScene` defaults to it), which then
+     * keeps its existing per-battle RNG lifecycle byte-for-byte (R7). Retained across [clearScene] so
+     * a [restartScene] replays the same seeded battle.
+     */
+    private var masterSeed: Long? = null
+
     val activePlayerShips: List<Ship> get() = playerShips
     val activeEnemyShips: List<Ship> get() = enemyShips
 
@@ -943,6 +962,15 @@ class GameStateManager(
     private var enemyAdmiral: RandomAdmiral = RandomAdmiral(mode = Phase2AblationConfig.ADMIRAL_MODE)
 
     /**
+     * The **player**-side admiral (harness plan U6, agency delta). The shipped game leaves this
+     * [PassiveAdmiral] — the player side is commanded by human input, so a no-op admiral is exactly
+     * the current behaviour and adds nothing to the frame (R7). The headless harness overrides it
+     * (via [startScene]'s `playerAdmiral` selector) with a [RandomAdmiral] or [ScriptedAdmiral] to
+     * measure whether issuing orders beats issuing none. Rebuilt per scene in [startScene].
+     */
+    private var playerAdmiral: Admiral = PassiveAdmiral
+
+    /**
      * Detected result — set the instant a side is wiped out (or the stalemate
      * timeout fires). Used internally for re-fire gating and the [onGameResult]
      * callback; NOT what the UI shows. The viewer-facing overlay reads
@@ -970,6 +998,13 @@ class GameStateManager(
      * ([MAX_BATTLE_DURATION_MS]) stays fixed.
      */
     private var elapsedBattleMs: Long = 0L
+
+    /**
+     * Sim time since the last [PositionSample] batch was emitted. The squadron-position telemetry
+     * cadence is owned here (the loop), not by any observer, so a recorder/UI never has to poll live
+     * actor state. Reset per battle alongside [elapsedBattleMs].
+     */
+    private var msSincePositionSample: Long = 0L
 
     var onGameResult: ((GameResult) -> Unit)? = null
 
@@ -1027,8 +1062,22 @@ class GameStateManager(
      * fallback to an immediate DEFEAT, matching the previous all-gates-failed
      * behaviour.
      */
-    suspend fun startScene(slots: List<SpawnSlotConfig>) {
+    suspend fun startScene(
+        slots: List<SpawnSlotConfig>,
+        masterSeed: Long? = null,
+        playerAdmiral: AdmiralKind = AdmiralKind.PASSIVE,
+    ) {
         stateManager.updateIsRunning(true)
+
+        // Master-seed override (harness plan U2, R2): when supplied, re-seed combat from a
+        // decorrelated sub-seed so (scenario, masterSeed) fully determines this battle. The enemy
+        // admiral is re-seeded from the same master seed at its construction below. When null the
+        // shipped game keeps its per-battle nextBattleSeed lifecycle untouched (R7). Stored so a
+        // restartScene replays the same seeded battle.
+        this.masterSeed = masterSeed
+        masterSeed?.let { seed ->
+            combatRandom = CombatRandom(BattleSeeds.derive(seed, BattleSeeds.Consumer.COMBAT))
+        }
 
         // Fresh result / stalemate-timeout state for the new scene (U6). Also
         // clears any stale result left on this singleton manager from a previous
@@ -1037,6 +1086,8 @@ class GameStateManager(
         _gameResult.value = null
         _displayedResult.value = null
         elapsedBattleMs = 0L
+        // Pre-arm so the first squadron tick emits the opening formation sample immediately.
+        msSincePositionSample = POSITION_SAMPLE_INTERVAL_MS
 
         // Load designs and turret guns (cached after first load). Do NOT cache
         // [slots] in [lastLaunched] until the loader work succeeds — a throw
@@ -1192,7 +1243,31 @@ class GameStateManager(
         // restart replays an identical, reproducible enemy order stream. Ticked from tickSquadrons.
         // U10 ablation lever (b): mode comes from Phase2AblationConfig (baseline AGGRESSION_WEIGHTED;
         // flip to PURE_RANDOM to isolate opponent legibility).
-        enemyAdmiral = RandomAdmiral(mode = Phase2AblationConfig.ADMIRAL_MODE)
+        // Harness master seed (U2, R2): when supplied, the admiral draws from a sub-seed decorrelated
+        // from the combat stream, so different master seeds vary the enemy order stream too. With no
+        // master seed it keeps RandomAdmiral's own default seed unchanged (R7).
+        enemyAdmiral = RandomAdmiral(
+            random = masterSeed
+                ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.ENEMY_ADMIRAL)) }
+                ?: Random(RandomAdmiral.DEFAULT_SEED),
+            mode = Phase2AblationConfig.ADMIRAL_MODE,
+        )
+
+        // Player-side admiral (harness plan U6, agency delta). PASSIVE (the default) is the shipped
+        // behaviour — the player side runs on human input, so a no-op admiral is a behaviour-neutral
+        // addition (R7). The harness supplies RANDOM/SCRIPTED to measure the win-rate lift of issuing
+        // orders. A RANDOM player admiral draws from its OWN decorrelated sub-seed so a mirrored fleet
+        // with a random admiral on each side is symmetric, not seed-sharing.
+        this.playerAdmiral = when (playerAdmiral) {
+            AdmiralKind.PASSIVE -> PassiveAdmiral
+            AdmiralKind.RANDOM -> RandomAdmiral(
+                random = masterSeed
+                    ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.PLAYER_ADMIRAL)) }
+                    ?: Random(RandomAdmiral.DEFAULT_SEED),
+                mode = Phase2AblationConfig.ADMIRAL_MODE,
+            )
+            AdmiralKind.SCRIPTED -> ScriptedAdmiral()
+        }
 
         // Cache lastLaunched as soon as the spawn loop is done (item B unit 2a
         // pattern). Doing this BEFORE the camera setup means a hypothetical
@@ -1315,6 +1390,15 @@ class GameStateManager(
             opposingAnchors = playerBindings.mapNotNull { it.squadron.anchor() },
             deltaMs = deltaTimeInMilliseconds,
         )
+        // Player admiral (harness U6). PassiveAdmiral (the shipped default) is a no-op, so this line
+        // adds nothing to a normal frame (R7); the harness swaps in a real admiral to drive the
+        // player side. Ticked here for the same reason as the enemy admiral — orders it produces
+        // execute in the same frame's squadron tick below (no one-frame lag).
+        playerAdmiral.command(
+            ownSquadrons = activePlayerSquadrons,
+            opposingSquadrons = activeEnemySquadrons,
+            deltaMs = deltaTimeInMilliseconds,
+        )
 
         // Per-frame fleet geometry (fleet-relative command model): compute the two fleet centres
         // ONCE before any per-squadron work, then derive each side's geometry (own/enemy centre)
@@ -1336,6 +1420,32 @@ class GameStateManager(
         for (binding in enemyBindings) {
             applySquadronTick(binding, opposingBindings = playerBindings, geometry = enemyGeometry)
         }
+
+        // Periodic squadron-position telemetry (BattleEvents.PositionSample). Cadence owned here so
+        // observers never poll live actor state; carry the remainder so the average interval holds.
+        msSincePositionSample += deltaTimeInMilliseconds
+        if (msSincePositionSample >= POSITION_SAMPLE_INTERVAL_MS) {
+            msSincePositionSample -= POSITION_SAMPLE_INTERVAL_MS
+            emitPositionSamples()
+        }
+    }
+
+    /** Emit one [PositionSample] per surviving squadron on both sides (skips eliminated clusters). */
+    private fun emitPositionSamples() {
+        for (binding in playerBindings) emitPositionSample(binding.squadron)
+        for (binding in enemyBindings) emitPositionSample(binding.squadron)
+    }
+
+    private fun emitPositionSample(squadron: Squadron) {
+        val anchor = squadron.anchor() ?: return // no Active members → nothing to plot
+        BattleEvents.emit(
+            PositionSample(
+                teamId = squadron.teamId,
+                squadronId = squadron.squadronId,
+                position = anchor,
+                memberCount = squadron.survivingMemberCount(),
+            ),
+        )
     }
 
     /**
@@ -1514,7 +1624,9 @@ class GameStateManager(
     suspend fun restartScene() {
         _gameResult.value = null
         clearScene()
-        startScene(lastLaunched ?: DemoScenarioPreset.SLOTS)
+        // Replay with the same master seed if one was set (U2): a seeded restart reproduces the
+        // battle exactly. Null (shipped game) keeps clearScene's fresh per-battle seed.
+        startScene(lastLaunched ?: DemoScenarioPreset.SLOTS, masterSeed = masterSeed)
     }
 
     /**
@@ -1575,6 +1687,12 @@ class GameStateManager(
          * / last-ship drift; short enough not to feel like a hang.
          */
         const val RESULT_SETTLE_MS = 2500L
+
+        /**
+         * Sim-time cadence between [PositionSample] telemetry batches (~1 s). Fixed here in the loop;
+         * observers consume the events rather than choosing when to sample.
+         */
+        const val POSITION_SAMPLE_INTERVAL_MS = 1000L
 
         /**
          * Sim-time cutoff after which an undecided battle is declared a stalemate

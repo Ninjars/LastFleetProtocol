@@ -16,6 +16,8 @@ Start here for AI-assisted development in this repository.
 
 - `docs/ai_workflows.md`
   - Standard workflows (feature, bugfix, game logic, tuning, refactor)
+  - **Workflow 6 — statistical validation ("run a sweep")**: the headless AI-vs-AI batch
+    harness `:tools:sim-runner` for balance/agency/TTK questions
   - Validation checklists by change type
   - Safe defaults for ambiguous tasks
 
@@ -62,4 +64,5 @@ Start here for AI-assisted development in this repository.
 - Game system design / coordinates / data-driven values → `docs/game_engine_principles.md`
 - Balance/mechanics behavior question → `docs/ship.md` and `docs/weapons.md`
 - Ship/weapon roster numbers, TTK targets, armour/weapon tiers → `docs/fleet_design.md`
+- Measure a balance/statistical question (TTK, side symmetry, snowballing, admiral agency, matchup matrix) → run a headless sweep with `:tools:sim-runner` (`docs/ai_workflows.md` Workflow 6)
 - Faction, setting, or narrative direction → `docs/factions.md`

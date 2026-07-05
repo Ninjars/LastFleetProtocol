@@ -400,8 +400,12 @@ for its own brainstorm when its phase (§9) comes up. **Bold** = highest leverag
 - I2. "Sinking out": what accumulates to it (lift-system damage? engineering threshold? per-ship
   flotation pool — careful, that's an HP pool wearing a hat)? Is it reversible? Can a sinking
   ship be finished off, and is there a reason to?
-- I3. RNG model: per-projectile seeded (reproducible, replayable) vs. per-check. Leans seeded —
-  cheap now, enables replay/balance tooling later.
+- I3. ~~RNG model: per-projectile seeded (reproducible, replayable) vs. per-check.~~ **Resolved
+  (2026-07-04, harness U2): per-consumer seeded.** One `masterSeed` per battle splits (via
+  `BattleSeeds` / `CombatRandom.mixSeed`, a SplitMix64 finalizer) into decorrelated sub-seeds —
+  per-projectile impact resolution (`CombatRandom`) and the enemy admiral order stream — so
+  `(scenario, masterSeed)` replays byte-identically and two seeds diverge across every consumer.
+  Enables the replay/balance tooling the harness plan builds on.
 - I4. Damage pacing: what fraction of penetrations should be "events" vs. attrition; does v1
   need damage control to avoid every battle snowballing from first crit?
 - I5. Directional armour granularity: per-section per-facing (bow/flank/stern weights as

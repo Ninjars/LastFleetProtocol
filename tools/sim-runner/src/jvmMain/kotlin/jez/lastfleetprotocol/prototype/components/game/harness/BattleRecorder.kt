@@ -1,0 +1,351 @@
+package jez.lastfleetprotocol.prototype.components.game.harness
+
+import jez.lastfleetprotocol.prototype.components.game.actors.Ship
+import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvent
+import jez.lastfleetprotocol.prototype.components.game.combat.EngagementChanged
+import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
+import jez.lastfleetprotocol.prototype.components.game.combat.OrderIssued
+import jez.lastfleetprotocol.prototype.components.game.combat.PositionSample
+import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.GameResult
+import jez.lastfleetprotocol.prototype.components.game.squadron.CombatState
+import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
+import kotlin.math.round
+
+/**
+ * U4 — the battle recorder. Turns one headless battle into a tick-stamped JSONL event log (the
+ * per-battle stream) plus a single [Summary] row (the per-batch analysis unit, R4). It is the
+ * "logs are the API" surface the agency-delta instrument (U6) and the battleplan matchup matrix
+ * read.
+ *
+ * **Purely event-driven.** The recorder subscribes to the whole [BattleEvent] stream
+ * ([jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents.subscribeAll]) and never
+ * reaches into live squadron/ship state to *infer* what happened. Every tactical signal it logs is
+ * an explicit event the sim emits at the transition: `OrderIssued`/`EngagementChanged` from
+ * `Squadron`, `PositionSample` from the game loop on its own cadence, impacts/losses/module-state
+ * from the collision path. The only state reads are two one-shot framing snapshots the *harness*
+ * hands it — the opening roster ([onBattleStart]) and the closing survivors ([onBattleEnd]).
+ *
+ * **Determinism.** Every line is a pure function of the (deterministic) tick number and the
+ * (deterministic) event stream, so two same-`(scenario, seed)` runs produce byte-identical JSONL —
+ * the recorder's own replay-identity guarantee, one level above U2's impact-only digest.
+ *
+ * Not thread-safe by design: driven single-threaded from [HeadlessBattleHarness]'s tick loop, like
+ * the sim itself. Dependency-light (no Kubriko, no coroutines) so U5's `:tools:sim-runner` can lift
+ * it out of jvmTest unchanged.
+ */
+class BattleRecorder(
+    private val scenarioName: String,
+    private val seed: Long?,
+) {
+    /** The current sim tick, set by the harness before it drives the tick that produces these events. */
+    var currentTick: Int = 0
+
+    private val log = StringBuilder()
+
+    // Summary tallies (R4). Damage is bucketed by shooter side; a per-weapon-class split needs a
+    // weapon-class field on ImpactEvent.Penetrate (a sim change coordinated with Phase B) — deferred.
+    private var impacts = 0
+    private var ricochets = 0
+    private var deflects = 0
+    private var penetrations = 0
+    private var systemChanges = 0
+    private var volatiles = 0
+    private var shipsLost = 0
+    private var ordersPlayer = 0
+    private var ordersEnemy = 0
+    private var engagementChanges = 0
+    private var damageByPlayer = 0f
+    private var damageByEnemy = 0f
+    private val lostByKey = sortedMapOf<String, Int>() // "side/class" -> count
+
+    /** The finished per-battle summary. Null until [onBattleEnd]. */
+    var summary: Summary? = null
+        private set
+
+    /**
+     * One machine-readable row per battle (R4): the whole battle collapsed to counts and outcomes so
+     * a 200-battle sweep is analyzable without opening 200 logs. Serialized as the last line of the
+     * per-battle JSONL *and* collected into the batch-level `summary.jsonl` (U5).
+     */
+    data class Summary(
+        val scenario: String,
+        val seed: Long?,
+        val result: GameResult?,
+        /**
+         * The analysis-facing outcome ([BattleOutcome]) derived from [result] + survivor counts —
+         * notably splitting a mutual wipe out of the sim's player-centric `DEFEAT` into `DRAW`. Use
+         * this (not [result]) for win/loss/draw tallies over a sweep.
+         */
+        val outcome: BattleOutcome,
+        val durationTicks: Int,
+        val durationMs: Long,
+        val playerSurvivors: Int,
+        val enemySurvivors: Int,
+        val survivorsByClass: Map<String, Int>,
+        val lostByClass: Map<String, Int>,
+        val impacts: Int,
+        val ricochets: Int,
+        val deflects: Int,
+        val penetrations: Int,
+        val systemChanges: Int,
+        val volatileDetonations: Int,
+        val shipsLost: Int,
+        val ordersByPlayer: Int,
+        val ordersByEnemy: Int,
+        val engagementChanges: Int,
+        val damageDealtByPlayer: Double,
+        val damageDealtByEnemy: Double,
+    )
+
+    /**
+     * Called once after `startScene`, with the two sides' squadrons — a one-shot roster snapshot for
+     * the opening `battleStart` record. (Read-only, initialization-time; the ongoing stream is all
+     * events.)
+     */
+    fun onBattleStart(playerSquadrons: List<Squadron>, enemySquadrons: List<Squadron>) {
+        line(
+            J.obj(
+                "t" to 0,
+                "type" to "battleStart",
+                "schema" to SCHEMA_VERSION,
+                "scenario" to scenarioName,
+                "seed" to seed,
+                "squadrons" to (playerSquadrons + enemySquadrons).map { squadronBrief(it) },
+            ),
+        )
+    }
+
+    /**
+     * Subscribed to [jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents.subscribeAll].
+     * One switch over the whole event family — impacts route to [onImpact], tactical events log
+     * directly. Everything is stamped with [currentTick].
+     */
+    fun onBattleEvent(event: BattleEvent) {
+        when (event) {
+            is ImpactEvent -> onImpact(event)
+
+            is OrderIssued -> {
+                if (event.teamId == Ship.TEAM_PLAYER) ordersPlayer++ else ordersEnemy++
+                line(
+                    J.obj(
+                        "t" to currentTick, "type" to "order", "side" to sideForTeam(event.teamId),
+                        "squadron" to event.squadronId, "order" to event.order.name,
+                        "prev" to event.previousOrder.name,
+                    ),
+                )
+            }
+
+            is EngagementChanged -> {
+                engagementChanges++
+                val engaged = event.state as? CombatState.Engaged
+                line(
+                    J.obj(
+                        "t" to currentTick, "type" to "engagement", "side" to sideForTeam(event.teamId),
+                        "squadron" to event.squadronId,
+                        "state" to if (engaged != null) "Engaged" else "Unengaged",
+                        "target" to engaged?.targetSquadronId,
+                        "orbit" to engaged?.orbitDirection?.name,
+                        "prev" to if (event.previousState is CombatState.Engaged) "Engaged" else "Unengaged",
+                    ),
+                )
+            }
+
+            is PositionSample -> line(
+                J.obj(
+                    "t" to currentTick, "type" to "position", "side" to sideForTeam(event.teamId),
+                    "squadron" to event.squadronId, "x" to event.position.x.raw, "y" to event.position.y.raw,
+                    "members" to event.memberCount,
+                ),
+            )
+        }
+    }
+
+    private fun onImpact(event: ImpactEvent) {
+        impacts++
+        when (event) {
+            is ImpactEvent.Ricochet -> {
+                ricochets++
+                line(impactLine("ricochet", event.position, event.shooterTeamId, event.struckTeamId))
+            }
+
+            is ImpactEvent.Deflect -> {
+                deflects++
+                line(impactLine("deflect", event.position, event.shooterTeamId, event.struckTeamId))
+            }
+
+            is ImpactEvent.Penetrate -> {
+                penetrations++
+                if (event.shooterTeamId == Ship.TEAM_PLAYER) damageByPlayer += event.damage else damageByEnemy += event.damage
+                line(
+                    J.obj(
+                        "t" to currentTick, "type" to "impact", "kind" to "penetrate",
+                        "shooter" to sideForTeam(event.shooterTeamId), "struck" to sideForTeam(event.struckTeamId),
+                        "x" to event.position.x.raw, "y" to event.position.y.raw, "damage" to event.damage,
+                    ),
+                )
+            }
+
+            is ImpactEvent.ShipLost -> {
+                shipsLost++
+                val side = sideForTeam(event.teamId)
+                lostByKey.merge("$side/${event.shipClass}", 1, Int::plus)
+                line(
+                    J.obj(
+                        "t" to currentTick, "type" to "shipLost", "side" to side, "ship" to event.shipName,
+                        "class" to event.shipClass, "cause" to event.cause.name,
+                        "x" to event.position.x.raw, "y" to event.position.y.raw,
+                    ),
+                )
+            }
+
+            is ImpactEvent.SystemStateChanged -> {
+                systemChanges++
+                line(
+                    J.obj(
+                        "t" to currentTick, "type" to "systemChange", "side" to sideForTeam(event.teamId),
+                        "ship" to event.shipName, "system" to event.systemType.name, "state" to event.state.name,
+                        "systemId" to event.systemId, "x" to event.position.x.raw, "y" to event.position.y.raw,
+                    ),
+                )
+            }
+
+            is ImpactEvent.VolatileDetonation -> {
+                volatiles++
+                line(
+                    J.obj(
+                        "t" to currentTick, "type" to "volatile", "side" to sideForTeam(event.teamId),
+                        "ship" to event.shipName, "radius" to event.radius,
+                        "x" to event.position.x.raw, "y" to event.position.y.raw,
+                    ),
+                )
+            }
+        }
+    }
+
+    /** Called once the battle is decided (or the tick budget expires). Builds and appends the summary. */
+    fun onBattleEnd(result: GameResult?, durationTicks: Int, durationMs: Long, playerShips: List<Ship>, enemyShips: List<Ship>) {
+        val survivorsByClass = sortedMapOf<String, Int>()
+        for (ship in playerShips) survivorsByClass.merge("${Ship.TEAM_PLAYER}/${ship.shipClass}", 1, Int::plus)
+        for (ship in enemyShips) survivorsByClass.merge("${Ship.TEAM_ENEMY}/${ship.shipClass}", 1, Int::plus)
+        val s = Summary(
+            scenario = scenarioName,
+            seed = seed,
+            result = result,
+            outcome = classifyBattleOutcome(result, playerShips.size, enemyShips.size),
+            durationTicks = durationTicks,
+            durationMs = durationMs,
+            playerSurvivors = playerShips.size,
+            enemySurvivors = enemyShips.size,
+            survivorsByClass = survivorsByClass,
+            lostByClass = lostByKey.toMap(),
+            impacts = impacts,
+            ricochets = ricochets,
+            deflects = deflects,
+            penetrations = penetrations,
+            systemChanges = systemChanges,
+            volatileDetonations = volatiles,
+            shipsLost = shipsLost,
+            ordersByPlayer = ordersPlayer,
+            ordersByEnemy = ordersEnemy,
+            engagementChanges = engagementChanges,
+            damageDealtByPlayer = round2(damageByPlayer),
+            damageDealtByEnemy = round2(damageByEnemy),
+        )
+        summary = s
+        line(summaryJson(s))
+    }
+
+    /** The per-battle JSONL: one JSON object per line, terminated by the summary row. */
+    fun eventsJsonl(): String = log.toString()
+
+    /** The batch row (one line for `summary.jsonl`). [onBattleEnd] must have run. */
+    fun summaryLine(): String = summaryJson(requireNotNull(summary) { "summaryLine() before onBattleEnd()" })
+
+    // An ordered map so J.obj renders it as a nested object inside the squadrons array. (A plain
+    // string here would be string-escaped by J.value — the schema-v1 double-encoding U5 fixed.)
+    private fun squadronBrief(s: Squadron): Map<String, Any?> = linkedMapOf(
+        "id" to s.squadronId, "side" to sideForTeam(s.teamId), "role" to s.role,
+        "members" to s.members.size, "order" to s.order.name,
+    )
+
+    private fun impactLine(kind: String, position: com.pandulapeter.kubriko.types.SceneOffset, shooter: String, struck: String) =
+        J.obj(
+            "t" to currentTick, "type" to "impact", "kind" to kind,
+            "shooter" to sideForTeam(shooter), "struck" to sideForTeam(struck),
+            "x" to position.x.raw, "y" to position.y.raw,
+        )
+
+    private fun summaryJson(s: Summary) = J.obj(
+        "type" to "summary", "schema" to SCHEMA_VERSION, "scenario" to s.scenario, "seed" to s.seed,
+        "result" to s.result?.name, "outcome" to s.outcome.name,
+        "durationTicks" to s.durationTicks, "durationMs" to s.durationMs,
+        "playerSurvivors" to s.playerSurvivors, "enemySurvivors" to s.enemySurvivors,
+        "survivorsByClass" to s.survivorsByClass, "lostByClass" to s.lostByClass,
+        "impacts" to s.impacts, "ricochets" to s.ricochets, "deflects" to s.deflects,
+        "penetrations" to s.penetrations, "systemChanges" to s.systemChanges,
+        "volatileDetonations" to s.volatileDetonations, "shipsLost" to s.shipsLost,
+        "ordersByPlayer" to s.ordersByPlayer, "ordersByEnemy" to s.ordersByEnemy,
+        "engagementChanges" to s.engagementChanges,
+        "damageDealtByPlayer" to s.damageDealtByPlayer, "damageDealtByEnemy" to s.damageDealtByEnemy,
+    )
+
+    private fun sideForTeam(teamId: String) = if (teamId == Ship.TEAM_PLAYER) SIDE_PLAYER else SIDE_ENEMY
+
+    private fun line(json: String) {
+        log.append(json).append('\n')
+    }
+
+    companion object {
+        /**
+         * Bump on any breaking change to the JSONL/summary shape. See the U4 schema note.
+         * v2 (U6 follow-up): summary gains the analysis-facing `outcome` field ([BattleOutcome];
+         * splits mutual-annihilation `DRAW` out of the sim's player-centric `DEFEAT`).
+         */
+        const val SCHEMA_VERSION = 2
+
+        const val SIDE_PLAYER = "player"
+        const val SIDE_ENEMY = "enemy"
+
+        private fun round2(v: Float): Double = round(v.toDouble() * 100.0) / 100.0
+    }
+
+    /**
+     * Minimal, dependency-free, deterministic JSON writer. Compact (no spaces), keys in insertion
+     * order, floats rounded to 2 dp — so same-seed runs produce byte-identical text (the recorder's
+     * replay guarantee) without a serialization plugin or locale-sensitive formatting.
+     */
+    private object J {
+        fun obj(vararg fields: Pair<String, Any?>): String =
+            fields.joinToString(",", "{", "}") { (k, v) -> str(k) + ":" + value(v) }
+
+        private fun value(v: Any?): String = when (v) {
+            null -> "null"
+            is String -> str(v)
+            is Boolean, is Int, is Long -> v.toString()
+            is Float -> num(v.toDouble())
+            is Double -> num(v)
+            is Map<*, *> -> v.entries.joinToString(",", "{", "}") { (k, vv) -> str(k.toString()) + ":" + value(vv) }
+            is List<*> -> v.joinToString(",", "[", "]") { value(it) }
+            else -> str(v.toString())
+        }
+
+        private fun num(d: Double): String {
+            val r = round(d * 100.0) / 100.0
+            // Collapse whole values (and -0.0) to a clean integer form.
+            return if (r == r.toLong().toDouble()) r.toLong().toString() else r.toString()
+        }
+
+        fun str(s: String): String = buildString {
+            append('"')
+            for (c in s) when (c) {
+                '"' -> append("\\\"")
+                '\\' -> append("\\\\")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> if (c.code < 0x20) append("\\u").append(c.code.toString(16).padStart(4, '0')) else append(c)
+            }
+            append('"')
+        }
+    }
+}
