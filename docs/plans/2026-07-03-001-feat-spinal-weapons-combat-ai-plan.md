@@ -95,6 +95,11 @@ A spinal mount authors `minArc/maxArc = ∓2.5°` about `defaultFacing` (per `fl
 §4). The arc exists to *forgive* small alignment error, not to replace aiming: the hull is
 the mount, so the ship's AI must produce the alignment. Arc enforcement applies to all
 mounts (turrets with authored arcs get them too — sponson/wing arcs become real).
+**Hull-tolerant fire gate (decision 2026-07-06):** when the centre lead-aim solution
+falls outside the arc but the target's hull still subtends it (arc widened by the
+target's angular half-extent at current range), clamp to the arc edge and fire — a hit
+anywhere on the hull beats a held shot. This is what keeps the ±2.5° gate workable at
+close range, where lead-point LOS rates can briefly outrun hull turn rate.
 
 ### C2 — The attack run (light spinal craft, e.g. Petrel)
 
@@ -115,13 +120,22 @@ speed-scaled evasion lands). The bomber therefore fights in a loop, timed to its
     ~0.3 × range)
 ```
 
-- **Timing contract:** begin the turn-in when `timeToAlign + timeToClose ≈ remainingReload`,
-  so the gun comes ready as the solution opens. Loop period ≥ weapon cycle time; the tuning
-  target is **fire-rate utilisation ≥ 80%** of the weapon's theoretical maximum.
+- **Weapon model (decision 2026-07-06):** attack-run spinals are **burst-magazine**
+  weapons — a magazine of N rounds fired at a short intra-burst interval, then a long
+  rearm (the over-sized-ammunition tax on a small hull). The craft empties the magazine
+  across the RUN window and rearms on the way back out. Rearm begins on BREAK entry
+  regardless of rounds remaining (premature reload of the *spent* rounds, duration
+  proportional to rounds spent) — **unspent rounds never block or delay the next pass**.
+  See U4a.
+- **Timing contract:** begin the turn-in when
+  `timeToAlign + timeToClose ≈ remainingRearm + buffer`, so the magazine comes ready as
+  the solution opens; the buffer is proportional to rearm time (~10–20%, tunable). The
+  tuning target is **≥ 80% of the magazine expended per pass** (replaces the draft's
+  fire-rate-vs-cycle target, which was geometrically unreachable — see Open questions).
   `timeToAlign = headingError / turnRate` (turn rate from `angularThrust/mass`). Neither
-  input is AI-visible today — `TURN_RATE_SCALE` is private to `ShipNavigator` and reload
-  state is private to `Turret`'s `Gun` — so U4 exposes both through small accessors (see
-  U4 files). The turn-in is a **continuously evaluated predicate, not a scheduled
+  timing input is AI-visible today — `TURN_RATE_SCALE` is private to `ShipNavigator` and
+  magazine/rearm state is private to `Turret`'s `Gun` — so U4a/U4 expose them through
+  small accessors. The turn-in is a **continuously evaluated predicate, not a scheduled
   event**: re-check per frame with current mass/thrust, because Phase-3 damage changes both
   mid-run.
 - **Facet selection:** bias the run-start point toward the target's **rear hemisphere**
@@ -138,7 +152,7 @@ speed-scaled evasion lands). The bomber therefore fights in a loop, timed to its
   - The run target is **latched at RUN entry**; retargeting (incl. U6 suitability, 500 ms
     cadence) applies only in REPOSITION. Target dies mid-RUN/BREAK → complete the BREAK,
     then REPOSITION against the new target. No mid-run geometry thrash.
-  - The loop is timed to the **primary spinal only** (largest fixed mount, C4); all other
+  - The loop is timed to the **primary spinal only** (largest spinal-type mount, C4); all other
     mounts stay under normal fire control throughout the loop.
   - Target already inside the min-range floor at REPOSITION start → extend the outbound
     leg first. Head-on closers and faster targets fall under the reposition cap (below).
@@ -158,9 +172,11 @@ a single threshold flip-flops the heading source for ships translating near the 
 ### C4 — Behaviour is authored data, not class-sniffed
 
 Per `game_engine_principles.md` (data-driven values): ship JSON gains a
-`combatBehaviour: "line" | "attack_run"` field (default `"line"`), and the "primary spinal
-weapon" is detected as the largest fixed-mount weapon. No behaviour keyed off ship class
-names. The field lives in the `:components:game-core:api` shipdesign schema and threads
+`combatBehaviour: "line" | "attack_run"` field (default `"line"`), and
+`WeaponMountDefinition` gains an authored `mountType: "turret" | "spinal"` discriminator
+(default `"turret"`; decision 2026-07-06 — extensible later to missiles/torpedoes). The
+"primary spinal weapon" is the largest `spinal` mount, ties broken by stable slot order.
+No behaviour keyed off ship class names, no arc-width heuristics. The field lives in the `:components:game-core:api` shipdesign schema and threads
 into `features/game/impl` via `ShipSpec.fromConfig` — a cross-module contract change,
 updated cohesively per CLAUDE.md.
 
@@ -174,7 +190,7 @@ updated cohesively per CLAUDE.md.
 - **R3.** Spinal-aim: ships with a primary spinal weapon supply the firing-solution bearing
   as `desiredHeading` while engaged in range (C3).
 - **R4.** Attack-run behaviour state machine (C2), selected by `combatBehaviour: "attack_run"`,
-  with reload-synchronised run timing and rear-facet bias.
+  with rearm-synchronised run timing (burst-magazine weapon model, U4a) and rear-facet bias.
 - **R5.** Engagement-range audit & retune: posture fractions matched to design bands and to
   penetration decay (see U5 table); per-ship default posture authored in fleet JSON.
 - **R6.** Turret target suitability (minimal): turrets prefer the candidate with the best
@@ -192,6 +208,7 @@ per-ship jink/evasive micro beyond the attack-run loop, predictive fire-holding 
 - [ ] U1 — Arc enforcement in `Turret`
 - [ ] U2 — Desired-heading channel in `ShipNavigator`
 - [ ] U3 — Spinal-aim behaviour
+- [ ] U4a — Burst-magazine spinal weapon model
 - [ ] U4 — Attack-run state machine
 - [ ] U5 — Engagement-range audit & retune
 - [ ] U6 — Turret target suitability
@@ -200,8 +217,9 @@ per-ship jink/evasive micro beyond the attack-run loop, predictive fire-holding 
 ### U1 — Arc enforcement in `Turret` (R1)
 
 Clamp `currentRotation` to `[minArc, maxArc]` about `defaultFacing`; suppress
-`gun.angleToTarget` when the lead-aim solution lies outside the arc (small tolerance,
-~0.5°, so the gate and the clamp agree). Author `∓2.5°` arcs on spinal mounts in the
+`gun.angleToTarget` when the lead-aim solution lies outside the **hull-tolerant** gate
+(arc widened by the target's angular half-extent, C1; plus ~0.5° margin so the gate and
+the clamp agree — clamped-to-edge shots still pass the gate). Author `∓2.5°` arcs on spinal mounts in the
 data pass. Null arcs preserve today's free-traverse behaviour exactly.
 *Files:* modify `features/game/impl/.../game/actors/Turret.kt` (rotate block + fire gate).
 **Cross-module scope (verified):** arc data does *not* reach `Turret` today —
@@ -214,8 +232,9 @@ the same parent-placement transform as `mountPoint`, or mirrored slots get mis-o
 arcs — and threads them through `Ship.kt` turret construction: one cohesive change, same
 rule as U4/U5. Test fixtures gain one arc-limited mount.
 *Tests:* new `TurretArcTests.kt` in `features/game/impl/src/jvmTest/.../game/` —
-arc-limited turret fires only within arc; clamp holds under a crossing target; null-arc
-turret behaviour unchanged; characterization suite untouched and green; a
+arc-limited turret fires only within arc; clamp holds under a crossing target; hull-clip
+shot (centre solution just outside the arc, hull extent overlapping) fires at the clamped
+edge; null-arc turret behaviour unchanged; characterization suite untouched and green; a
 `ShipDesignConverterTest.kt` case covering arc/facing threading incl. a mirrored slot.
 *Constraints:* per-tick arc math must stay allocation-free (`docs/ai_kubriko_constraints.md`
 — hot update path). No shipped JSON authors arcs, so the default fleet is behaviour-neutral;
@@ -261,7 +280,28 @@ heading onto a moving target's firing solution and fires through the micro-arc;
 disengaged/out-of-range ship navigates normally; boundary-straddling ship keeps one
 heading source (hysteresis holds).
 
-### U4 — Attack-run state machine (R4, needs U1+U2)
+### U4a — Burst-magazine spinal weapon model (R4 prerequisite, independent)
+
+The weapon mechanics that make the attack run arithmetically honest (decision
+2026-07-06): spinal weapon data gains `magazineSize`, `burstIntervalMs`, `rearmMs`.
+Firing consumes rounds at the burst interval while the arc/range gates are open; an
+empty magazine auto-rearms; the AI can command **premature rearm** with a partial
+magazine (duration proportional to rounds spent — unspent rounds are kept and never
+block the refill). A non-magazine weapon degenerates cleanly (`magazineSize = 1`,
+rearm = today's cycle time), so existing turret guns are untouched.
+*Files:* weapon fields in the `:components:game-core:api` gun schema (`turret_guns.json`
++ its parsing types); cycle logic in the `Gun`/`Turret` pair
+(`features/game/impl/.../game/actors/Turret.kt`); Ship-level accessors for
+`roundsRemaining`/`remainingRearm` (mirroring the `Ship.maxTurretEffectiveRangeM()`
+pattern).
+*Tests:* burst of N rounds at the authored interval while gates stay open; gate closes
+mid-burst → remaining rounds held, no auto-rearm; empty magazine auto-rearms; premature
+rearm with a partial magazine takes proportional time and refills to full; degenerate
+magazineSize-1 weapon behaves identically to today (digest sweep proves it).
+*Data:* the authored numbers (magazine size, burst interval, rearm time — and the loop
+geometry they must fit) are a `fleet_design.md` §4 authoring decision, validated in U7.
+
+### U4 — Attack-run state machine (R4, needs U1+U2+U4a)
 
 New behaviour module selected by `combatBehaviour: "attack_run"` (C4), implemented as the
 C2 loop: REPOSITION → RUN → BREAK with the reload-timing contract, rear-facet bias, and
@@ -277,10 +317,9 @@ modify `BasicAI.kt` (behaviour selection). Schema (cross-module, one cohesive ch
 (`ShipDesign.kt`/`ItemDefinition.kt`), threaded through `ShipDesignConverter.kt` and
 `features/game/impl/.../ShipSpec.kt` (`fromConfig` currently omits it); round-trip case in
 `components/game-core/api/src/commonTest/.../ShipDesignSerializationTest.kt`.
-AI-visibility accessors for the timing predicate: remaining-reload on the primary spinal
-(Ship-level accessor backed by an internal Turret hook, mirroring the existing
-`Ship.maxTurretEffectiveRangeM()` pattern) and an effective turn-rate helper shared with
-`ShipNavigator` (today `TURN_RATE_SCALE` is private to its companion).
+AI-visibility accessors for the timing predicate: the U4a
+`roundsRemaining`/`remainingRearm` accessors plus an effective turn-rate helper shared
+with `ShipNavigator` (today `TURN_RATE_SCALE` is private to its companion).
 *State & determinism:* per-ship state lives inside the per-`Ship` `BasicAI`/behaviour
 instance (dies with the actor on `clearScene` — no respawn leakage; **do not** introduce
 an injected manager, see the game-state dual-instance solution doc). Timers are
@@ -288,15 +327,16 @@ tick-driven; any randomness draws a `BattleSeeds.Consumer` sub-seed (R7). If the
 machine needs observability, emit `BattleEvent`s at transitions through the single funnel
 with idempotent guards (`docs/solutions/best-practices/emit-explicit-domain-events-instead-of-diffing-state-2026-07-05.md`)
 — run-in/breakaway events also serve the radar-legibility risk below.
-*Tests:* (a) fire-rate utilisation ≥ 80% of weapon cycle vs a straight-line target;
+*Tests:* (a) ≥ 80% of the magazine expended per pass vs a straight-line target;
 (b) ≥ 70% of hits on rear/side facings vs a slow turner; (c) speed at fire ≥ 70% max;
 (d) no stall inside min-range floor (position never dwells < 0.3× range for > 2 s);
 (e) transition edges — target dies mid-RUN (BREAK completes, then re-engage), command
 drops to HoldAndFire mid-run (aborts to idle), spinal offline (holds in REPOSITION).
-**Gates (a)–(c) are provisional** pending the loop-arithmetic decision (Open questions) —
-author them as re-pinnable thresholds, not hard constants.
+**Gates (a)–(c) are re-pinnable thresholds** — reachable only once the U4a magazine/rearm
+numbers are authored to fit the loop geometry (`fleet_design.md` §4, U7-validated).
 *Risk:* the timing contract vs a manoeuvring target can degenerate (endless reposition).
-Mitigation: cap reposition time at 1.5× weapon cycle, then run at whatever aspect is
+Mitigation: budget the reposition leg as rearm time + the proportional buffer; if the
+run-start geometry isn't achieved within that budget, run at whatever aspect is
 available — a suboptimal pass beats no pass.
 
 ### U5 — Engagement-range audit & retune (R5, independent)
@@ -380,10 +420,12 @@ enforcement note) in `docs/tech-debt.md`.
 ```
 U1 (arcs) ──┬──► U3 (spinal aim) ──► U7
 U2 (heading)┘└──► U4 (attack run) ──► U7
+U4a (burst-magazine) ──► U4
 U5 (range retune) ──► U6 (suitability) ──► U7
 ```
 
 U1+U2 are small and behaviour-neutral — land first (U2's neutrality is digest-proven).
+U4a is independent and digest-neutral for existing guns — land any time before U4.
 U5 can proceed in parallel.
 **Cross-dependency:** `fleet_design.md` R-D (speed-scaled evasion) should ideally land
 before U4 *tuning* (the break/reposition speeds are what R-D rewards); U4 *structure*
@@ -408,9 +450,11 @@ spinal test ship.
   rings and `DemoScenarioPreset` spawn geometry mirror `ORBIT_RANGE_FRACTION` (U5).
 - **State lifecycle:** per-ship AI state dies with the actor (`clearScene` resets
   squadron/event state); harness tears down Kubriko per battle — no cross-battle leakage.
-- **Unchanged invariants:** `SquadronCommand` surface and player command flow; focus-fire
-  resolution still filters *before* U6 scoring; `SquadronController` station-keeping
-  untouched except U4's documented loose tether; UI/MVI layer untouched.
+- **Unchanged invariants:** `SquadronCommand` surface and player command flow (one
+  pending exception: the posture-precedence decision may make `Committed.posture`
+  optional — see Open questions); focus-fire resolution still filters *before* U6
+  scoring; `SquadronController` station-keeping untouched except U4's documented loose
+  tether; UI/MVI layer untouched.
 
 ## Open questions
 
@@ -423,38 +467,41 @@ spinal test ship.
 - **Attack-run ship under non-Committed commands?** REPOSITION-flavoured idle; runs are
   Committed-only (C2 rules).
 
-### Resolve before U4 test authoring (design decisions, review 2026-07-05)
+### Resolved 2026-07-06 (design decisions)
 
-- **Attack-run loop arithmetic vs authored weapon data.** Multiply the plan's own numbers:
-  with the authored light spinal (`fleet_design.md` §4.1: 5 s cycle, 2 000 m range) and
-  Petrel-class speed (~95 m/s), one REPOSITION→RUN→BREAK loop covers ~3.5–4 km ≈ 35–40 s
-  ≈ 7–8 weapon cycles. Consequences: (a) the ≥ 80 % utilisation gate is geometrically
-  unreachable under one-shot-per-pass (~13 %); (b) the 1.5×-cycle reposition cap (7.5 s)
-  is far shorter than the ~19 s reposition leg, so the "degenerate case" fallback becomes
-  the steady state and silently defeats the rear-facet bias test. Decide together:
-  shots-per-pass model (single synced shot vs continuous fire through the inbound leg —
-  changes the utilisation denominator), whether spinal cycle times get re-authored to
-  match the loop (a `fleet_design.md` decision, e.g. 15–25 s), and keying the reposition
-  cap to loop geometry rather than weapon cycle.
-- **Fixed-mount discriminator.** Nothing in the schema distinguishes a spinal fixed mount
-  from an arc-limited turret (C1 deliberately gives turrets arcs too), so "largest
-  fixed-mount weapon" is undefined at the data level, and ties (twin mounts) are
-  unhandled. Leaning: an authored mount-type flag on `WeaponMountDefinition` — consistent
-  with C4's authored-data principle — over an arc-width or rotation-speed heuristic.
-- **Turn-rate budget at min range.** No check exists that hull turn rate ≥ lead-point LOS
-  rate; a crossing pass at 0.3× range can demand up to ~9°/s, and Phase-3 damage lowers
-  turn rate mid-run — the ±2.5° gate may be unhittable exactly where runs press closest.
-  Bound it: an authored-data constraint (spinal hulls author turn rate ≥ X at design
-  speed) or an explicit U7 probe before U4 tuning.
-- **Authored default posture vs admiral-issued posture precedence** (U5). Also note:
-  harness admirals issue posture-bearing orders continuously, so sweeps won't exercise
-  authored defaults unless a scenario deliberately withholds orders.
+The 2026-07-05 review surfaced four blocking decisions; three are now settled:
+
+- **Attack-run loop arithmetic** (was: 5 s lance cycle vs ~35–40 s loop made the ≥ 80 %
+  utilisation gate impossible and the 1.5×-cycle reposition cap the steady state) →
+  resolved by the **burst-magazine weapon model** (C2, U4a): utilisation is measured
+  per-magazine-per-pass, the reposition leg is budgeted as rearm + proportional buffer,
+  and the magazine/rearm numbers are authored in `fleet_design.md` §4 where the loop
+  geometry can be fitted deliberately.
+- **Fixed-mount discriminator** → authored `mountType: "turret" | "spinal"` on
+  `WeaponMountDefinition` (C4); extensible later to missiles/torpedoes.
+- **Turn-rate budget at min range** (crossing passes at 0.3× range can demand ~9°/s of
+  hull traverse, briefly outrunning turn rate) → accepted, made workable by the
+  **hull-tolerant fire gate** (C1) plus the U4a rule that unspent rounds never block the
+  next pass. Keep a U7 probe verifying passes actually connect at close range.
+
+### Open — posture precedence (awaiting decision)
+
+- **Authored default posture vs admiral-issued posture** (U5). Options: (a) the order
+  always wins and authored defaults only seed the initial/uncommanded stance — zero
+  command-surface change, but defaults are nearly unobservable since posture only arrives
+  via `Committed` today; or (b) make `Committed.posture` optional — an explicit order
+  wins, and when unspecified each ship falls back to its authored default — defaults
+  become meaningful and testable, at the cost of a small command-surface change (amends
+  the "SquadronCommand unchanged" invariant). Recommendation: (b). Harness admirals
+  should then issue a mix of specified/unspecified postures so sweeps exercise both paths.
 
 ### Deferred to implementation
 
 - Exact geometry/timing constants — run-start multiplier (~1.1–1.3×), min-range floor
-  (~0.3×), turn-in margin, reposition cap, hysteresis pair: all provisional, tuned against
-  U7 sweep results, recorded in `docs/tech-debt.md`.
+  (~0.3×), turn-in margin, rearm buffer fraction, hysteresis pair: all provisional, tuned
+  against U7 sweep results, recorded in `docs/tech-debt.md`.
+- Magazine size / burst interval / rearm time authoring for the spinal catalog —
+  `fleet_design.md` §4 data decision, fitted to the loop geometry, validated in U7.
 - Whether attack runs need run-in/breakaway `BattleEvent` decorations for radar legibility
   (I1) — decide after watching a live playtest; the event-funnel pattern makes it cheap.
 - Scripted-vs-random admiral choice per U7 scenario — depends on how much order variance
@@ -477,9 +524,10 @@ spinal test ship.
   run-in/breakaway event decoration before adding more behaviour complexity.
 - **Screen counter preserved**: the bomber's counter must survive its new competence (U7
   scenario is the gate, min-range floor is the knob).
-- **Loop arithmetic vs authored weapon data** (U4): the current lance cycle time and the
-  loop geometry are mutually inconsistent (see Open questions) — resolve before authoring
-  U4's numeric test gates, or the tests get quietly weakened to pass.
+- **Magazine/rearm authoring vs loop geometry** (U4a/U4): the burst-magazine model makes
+  the loop arithmetic honest only if the authored numbers fit the geometry — fit them
+  deliberately in `fleet_design.md` §4 and validate in U7, or the U4 gates get quietly
+  weakened to pass.
 
 ## Sources & references
 
