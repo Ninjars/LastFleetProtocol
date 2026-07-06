@@ -210,7 +210,12 @@ shifts — recorded in the battleplans brainstorm, D4).
 - [x] U1 — Arc enforcement in `Turret`
 - [x] U2 — Desired-heading channel in `ShipNavigator`
 - [x] U3 — Spinal-aim behaviour
-- [ ] U4a — Burst-magazine spinal weapon model
+- [x] U4a — Burst-magazine spinal weapon model
+      *(Execution note 2026-07-06: `Gun` already had the magazine/burst/auto-reload model
+      — `magazineCapacity`/`burstCycleMilliseconds`/`reloadMilliseconds` ≈ the planned
+      `magazineSize`/`burstIntervalMs`/`rearmMs`, so no schema fields were added. U4a added the
+      two genuinely-missing pieces: **premature rearm** + AI-visible accessors, and extracted the
+      ammo bookkeeping into a pure `Magazine` for testability.)*
 - [ ] U4 — Attack-run state machine
 - [ ] U5 — Engagement-range audit & retune
 - [ ] U6 — Turret target suitability

@@ -50,9 +50,38 @@ class Gun(
     var angleToTarget: AngleRadians? = null
     private var condition: Condition = Condition.READY
     private var fireCycleMillis: Int = 0
-    private var reloadCycleMillis: Int = 0
-    private var magazine: Int = gunData.magazineCapacity
+    private val magazine = Magazine(gunData.magazineCapacity, gunData.reloadMilliseconds)
     private var burstCounter: Int = gunData.shotsPerBurst
+
+    /**
+     * Spinal-Weapons U4a (R4): AI-visible magazine state for the attack-run timing predicate (U4).
+     * [roundsRemaining] is the current magazine count; [remainingRearmMs] is the ms left on an
+     * in-progress rearm (0 when not rearming). Read-only — the AI observes, it does not mutate here.
+     */
+    val roundsRemaining: Int get() = magazine.rounds
+
+    val remainingRearmMs: Int get() = if (condition == Condition.LOADING) magazine.remainingRearmMs else 0
+
+    /** True while the magazine is refilling (auto after empty, or a commanded [beginPrematureRearm]). */
+    val isRearming: Boolean get() = condition == Condition.LOADING
+
+    /**
+     * Spinal-Weapons U4a (R4): begin rearming *now* with a partially-spent magazine — the attack
+     * craft rearms on the way out (BREAK) regardless of rounds left. Duration is proportional to the
+     * rounds *spent* (a full magazine's worth = [GunData.reloadMilliseconds]); unspent rounds are
+     * kept and never block or lengthen the refill, which tops the magazine back up to capacity.
+     *
+     * No-op when already rearming (idempotent for a per-frame BREAK command) or when the magazine is
+     * full (nothing spent). Interrupts an in-progress burst — intended: BREAK abandons the pass.
+     */
+    fun beginPrematureRearm() {
+        if (condition == Condition.LOADING) return
+        magazine.beginPrematureRearm()
+        if (magazine.isRearming) {
+            fireCycleMillis = 0
+            condition = Condition.LOADING
+        }
+    }
 
     private fun spawnBullet(
         actorManager: ActorManager,
@@ -106,7 +135,7 @@ class Gun(
         }
     }
 
-    private fun isMagEmpty() = magazine <= 0
+    private fun isMagEmpty() = magazine.isEmpty()
 
     private fun startBurst() {
         if (angleToTarget == null) {
@@ -122,7 +151,7 @@ class Gun(
             condition = Condition.EMPTY_MAG
             return
         }
-        magazine -= 1
+        magazine.spend()
         burstCounter -= 1
         fireCycleMillis += if (burstCounter > 0) {
             gunData.burstCycleMilliseconds
@@ -149,16 +178,13 @@ class Gun(
     }
 
     private fun beginReload() {
-        reloadCycleMillis = gunData.reloadMilliseconds
+        magazine.beginFullRearm()
         fireCycleMillis = 0
         condition = Condition.LOADING
     }
 
     private fun updateReload(deltaTimeInMilliseconds: Int) {
-        reloadCycleMillis -= deltaTimeInMilliseconds
-        if (reloadCycleMillis <= 0) {
-            magazine = gunData.magazineCapacity
-            reloadCycleMillis = 0
+        if (magazine.tickRearm(deltaTimeInMilliseconds)) {
             condition = Condition.READY
         }
     }

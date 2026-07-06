@@ -133,6 +133,15 @@ class Turret(
     internal var currentAimPoint: SceneOffset? = null
         private set
 
+    /**
+     * Spinal-Weapons U4a (R4): magazine/rearm state of the backing [Gun], surfaced for the attack-run
+     * timing predicate (U4) and the AI's premature-rearm command on BREAK. Read via the owning [Ship]
+     * for the primary spinal mount; see `Ship.primarySpinalRoundsRemaining`.
+     */
+    internal val roundsRemaining: Int get() = gun.roundsRemaining
+    internal val remainingRearmMs: Int get() = gun.remainingRearmMs
+    internal fun beginRearm() = gun.beginPrematureRearm()
+
     private val gun: Gun by lazy {
         Gun(
             // Spawn from the turret's mount point itself — the old forward

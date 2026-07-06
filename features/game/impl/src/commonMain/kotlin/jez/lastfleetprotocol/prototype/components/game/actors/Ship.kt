@@ -185,9 +185,11 @@ class Ship(
      * first-maximal from `maxByOrNull`). Null for line ships with no spinal mount. Cached at
      * construction — the turret roster is fixed for the ship's life.
      */
-    private val primarySpinal: PrimarySpinal? = turretsConfig
-        .filter { it.isSpinal }
-        .map { PrimarySpinal(it.gunData, it.gunData.projectileStats.effectiveRangeM()) }
+    private val primarySpinal: PrimarySpinal? = turrets
+        .mapIndexedNotNull { i, turret ->
+            val tc = turretsConfig[i]
+            if (tc.isSpinal) PrimarySpinal(turret, tc.gunData, turret.effectiveRangeM) else null
+        }
         .maxByOrNull { it.effectiveRangeM }
 
     /** Effective range (m) of the [primarySpinal], or 0 for a ship with no spinal mount. */
@@ -214,6 +216,20 @@ class Ship(
             maxReachM = spinal.effectiveRangeM,
         )
         return body.position.angleTowards(aimPoint)
+    }
+
+    /**
+     * Spinal-Weapons U4a (R4): primary-spinal magazine/rearm state for the attack-run timing
+     * predicate (U4). [primarySpinalRoundsRemaining] = rounds left (0 if no spinal);
+     * [primarySpinalRemainingRearmMs] = ms left on an in-progress rearm (0 if not rearming / none).
+     * [beginPrimarySpinalRearm] commands a premature rearm on the primary spinal (no-op if none).
+     */
+    fun primarySpinalRoundsRemaining(): Int = primarySpinal?.turret?.roundsRemaining ?: 0
+
+    fun primarySpinalRemainingRearmMs(): Int = primarySpinal?.turret?.remainingRearmMs ?: 0
+
+    fun beginPrimarySpinalRearm() {
+        primarySpinal?.turret?.beginRearm()
     }
 
     override val actors: List<Actor> = hullColliders + turrets + headingIndicator
@@ -854,6 +870,7 @@ sealed interface TargetFilter {
  * ship; not on any hot path.
  */
 private class PrimarySpinal(
+    val turret: Turret,
     val gunData: GunData,
     val effectiveRangeM: Float,
 )
