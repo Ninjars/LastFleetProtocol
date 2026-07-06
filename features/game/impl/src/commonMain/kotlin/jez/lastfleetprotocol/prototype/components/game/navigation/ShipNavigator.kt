@@ -35,6 +35,16 @@ class ShipNavigator(
         combatTarget: Targetable?,
         destination: SceneOffset?,
         deltaMs: Int,
+        /**
+         * Spinal-Weapons U2 (R2): an optional heading the caller wants the hull to hold
+         * *independently of where it is travelling*. When non-null it becomes the sole rotation
+         * target (bypassing the [selectHeading] candidate scorer and the face-the-combat-target
+         * rule), while thrust keeps solving the position/velocity plan against the ship's actual
+         * heading — the deliberate lateral-thrust tax a spinal ship pays to hold aim while
+         * manoeuvring (C3). Convergence is the same turn-rate-clamped [rotateToward] path, not a new
+         * damping loop. Null (every caller today) leaves navigation byte-identical.
+         */
+        desiredHeading: AngleRadians? = null,
     ): SceneOffset? {
         val dt = deltaMs * 0.001f
         val facing = body.rotation
@@ -52,6 +62,7 @@ class ShipNavigator(
                 combatTarget = combatTarget,
                 turnRate = turnRate,
                 dt = dt,
+                desiredHeading = desiredHeading,
             )
             return null
         }
@@ -69,7 +80,11 @@ class ShipNavigator(
                 heading = facing,
                 desiredVelocity = SceneOffset.Zero,
             )
-            rotateToCombatTarget(body, physics, combatTarget, turnRate, dt)
+            if (desiredHeading != null) {
+                rotateToward(body, desiredHeading, turnRate, dt)
+            } else {
+                rotateToCombatTarget(body, physics, combatTarget, turnRate, dt)
+            }
             return null
         }
 
@@ -80,7 +95,10 @@ class ShipNavigator(
             movementConfig = movementConfig,
             mass = physics.mass,
         )
-        val selectedHeading = selectHeading(
+        // U2 (R2): an explicit desired heading is the sole rotation target; otherwise score the
+        // candidate headings as usual. Thrust below still solves the position plan against the
+        // ship's actual heading, so the ship translates to station while holding aim.
+        val selectedHeading = desiredHeading ?: selectHeading(
             movementConfig = movementConfig,
             physics = physics,
             currentHeading = facing,
@@ -106,7 +124,21 @@ class ShipNavigator(
         combatTarget: Targetable?,
         turnRate: Float,
         dt: Float,
+        desiredHeading: AngleRadians? = null,
     ) {
+        // U2 (R2): an explicit desired heading wins over facing the combat target while holding
+        // station (the spinal ship keeps its nose on the firing solution even when parked).
+        if (desiredHeading != null) {
+            rotateToward(body, desiredHeading, turnRate, dt)
+            applyUsefulThrust(
+                physics = physics,
+                movementConfig = movementConfig,
+                heading = body.rotation,
+                desiredVelocity = SceneOffset.Zero,
+            )
+            return
+        }
+
         if (combatTarget != null && combatTarget.isValidTarget()) {
             rotateToCombatTarget(body, physics, combatTarget, turnRate, dt)
             applyUsefulThrust(

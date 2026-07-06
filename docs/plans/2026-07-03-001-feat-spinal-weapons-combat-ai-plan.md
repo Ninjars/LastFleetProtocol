@@ -207,8 +207,8 @@ shifts — recorded in the battleplans brainstorm, D4).
 
 ## Implementation units
 
-- [ ] U1 — Arc enforcement in `Turret`
-- [ ] U2 — Desired-heading channel in `ShipNavigator`
+- [x] U1 — Arc enforcement in `Turret`
+- [x] U2 — Desired-heading channel in `ShipNavigator`
 - [ ] U3 — Spinal-aim behaviour
 - [ ] U4a — Burst-magazine spinal weapon model
 - [ ] U4 — Attack-run state machine
