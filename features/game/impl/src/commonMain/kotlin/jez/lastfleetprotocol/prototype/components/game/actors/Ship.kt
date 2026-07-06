@@ -7,6 +7,7 @@ import com.pandulapeter.kubriko.Kubriko
 import com.pandulapeter.kubriko.actor.Actor
 import com.pandulapeter.kubriko.actor.body.BoxBody
 import com.pandulapeter.kubriko.actor.traits.Dynamic
+import com.pandulapeter.kubriko.helpers.extensions.angleTowards
 import com.pandulapeter.kubriko.helpers.extensions.cos
 import com.pandulapeter.kubriko.helpers.extensions.get
 import com.pandulapeter.kubriko.helpers.extensions.length
@@ -19,6 +20,7 @@ import com.pandulapeter.kubriko.types.SceneOffset
 import com.pandulapeter.kubriko.types.SceneSize
 import jez.lastfleetprotocol.prototype.components.game.ai.AIModule
 import jez.lastfleetprotocol.prototype.components.game.combat.AreaBurst
+import jez.lastfleetprotocol.prototype.components.game.combat.LeadAim
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.Geometry2D
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
@@ -30,7 +32,9 @@ import jez.lastfleetprotocol.prototype.components.game.physics.ShipPhysics
 import jez.lastfleetprotocol.prototype.components.game.render.literal.NoOpShipRenderer
 import jez.lastfleetprotocol.prototype.components.game.render.literal.ShipRenderer
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
+import jez.lastfleetprotocol.prototype.components.gamecore.data.GunData
 import jez.lastfleetprotocol.prototype.components.gamecore.data.TurretConfig
+import jez.lastfleetprotocol.prototype.components.gamecore.data.effectiveRangeM
 import jez.lastfleetprotocol.prototype.components.gamecore.data.hullBoundsForClass
 import kotlin.math.max
 import kotlin.math.min
@@ -174,6 +178,43 @@ class Ship(
      */
     fun maxTurretEffectiveRangeM(): Float =
         turrets.maxOfOrNull { it.effectiveRangeM } ?: 0f
+
+    /**
+     * The ship's *primary* spinal weapon (Spinal-Weapons U3, R3/C4): the authored `mountType`
+     * `"spinal"` mount with the greatest effective range, ties broken by slot order (the stable
+     * first-maximal from `maxByOrNull`). Null for line ships with no spinal mount. Cached at
+     * construction — the turret roster is fixed for the ship's life.
+     */
+    private val primarySpinal: PrimarySpinal? = turretsConfig
+        .filter { it.isSpinal }
+        .map { PrimarySpinal(it.gunData, it.gunData.projectileStats.effectiveRangeM()) }
+        .maxByOrNull { it.effectiveRangeM }
+
+    /** Effective range (m) of the [primarySpinal], or 0 for a ship with no spinal mount. */
+    fun primarySpinalEffectiveRangeM(): Float = primarySpinal?.effectiveRangeM ?: 0f
+
+    /**
+     * U3 (R3): the lead-aim solution bearing for the [primarySpinal] against the current
+     * [combatTarget] — the heading the hull must hold to bring the fixed spinal onto target.
+     * Null when the ship has no spinal, no valid target, or (implicitly) no firing solution.
+     * Uses the same [LeadAim] solver the turrets fire with, so the hull aims where the shot lands.
+     */
+    fun primarySpinalAimBearing(): AngleRadians? {
+        val spinal = primarySpinal ?: return null
+        val target = combatTarget ?: return null
+        if (!target.isValidTarget()) return null
+        val aimPoint = LeadAim.computeAimPoint(
+            turretPos = body.position,
+            shooterVelocity = velocity,
+            targetPos = target.body.position,
+            targetVelocity = target.velocity,
+            targetAcceleration = target.smoothedAcceleration,
+            muzzleSpeed = spinal.gunData.projectileStats.speed,
+            dragK = spinal.gunData.projectileStats.dragK,
+            maxReachM = spinal.effectiveRangeM,
+        )
+        return body.position.angleTowards(aimPoint)
+    }
 
     override val actors: List<Actor> = hullColliders + turrets + headingIndicator
 
@@ -330,6 +371,7 @@ class Ship(
                     combatTarget = combatTarget,
                     destination = destination,
                     deltaMs = deltaTimeInMilliseconds,
+                    desiredHeading = desiredHeading,
                 )
                 val result = physics.integrate(deltaTimeInMilliseconds)
                 body.position += result.positionDelta
@@ -645,6 +687,19 @@ class Ship(
         this.destination = destination
     }
 
+    /**
+     * The heading the AI wants the hull to hold independent of travel (Spinal-Weapons U2/U3, R2/R3):
+     * set by [AIModule.update] each frame *before* [update] runs navigation, consumed by
+     * [ShipNavigator.navigate] as its sole rotation target while thrust still solves position.
+     * Null (a line ship, or a spinal ship outside its aim envelope) → normal heading derivation.
+     */
+    var desiredHeading: AngleRadians? = null
+        private set
+
+    fun setDesiredHeading(heading: AngleRadians?) {
+        desiredHeading = heading
+    }
+
     /** Test whether a scene-space point is inside any of this ship's hull polygons. */
     fun isPointInHull(point: SceneOffset): Boolean =
         hullColliders.any { it.collisionMask.isSceneOffsetInside(point) }
@@ -792,3 +847,13 @@ sealed interface TargetFilter {
         override fun allows(candidate: Ship): Boolean = candidate in allowed
     }
 }
+
+/**
+ * The resolved primary spinal weapon for a [Ship] (Spinal-Weapons U3): its gun data (for the
+ * lead-aim solve) and cached effective range (for the spinal-aim envelope). Constructed once per
+ * ship; not on any hot path.
+ */
+private class PrimarySpinal(
+    val gunData: GunData,
+    val effectiveRangeM: Float,
+)

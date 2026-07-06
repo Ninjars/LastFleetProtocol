@@ -86,6 +86,32 @@ object BasicAITestShips {
         ),
     )
 
+    /**
+     * A ship whose single mount is a *spinal* weapon (U3): fixed ∓2.5° micro-arc, `isSpinal = true`,
+     * so `primarySpinalEffectiveRangeM()` is non-zero and `BasicAI` drives spinal-aim. Same
+     * [standardGun] as [armedShip], so its effective range (800m) matches for range-envelope maths.
+     */
+    fun spinalShip(
+        position: SceneOffset = SceneOffset.Zero,
+        teamId: String = Ship.TEAM_PLAYER,
+        systems: ShipSystems = makeSystems(),
+        targetProvider: () -> List<Ship> = { emptyList() },
+    ): Ship = Ship(
+        spec = makeSpec(),
+        initialPosition = position,
+        teamId = teamId,
+        targetProvider = targetProvider,
+        shipSystems = systems,
+        turretsConfig = listOf(
+            TurretConfig(
+                offsetX = 0f, offsetY = 0f, pivotX = 0f, pivotY = 0f,
+                gunData = standardGun,
+                defaultFacing = 0f, minArc = -0.0436f, maxArc = 0.0436f,
+                isSpinal = true,
+            ),
+        ),
+    )
+
     /** Convenience: a scene point from raw metres. */
     fun point(x: Float, y: Float): SceneOffset = SceneOffset(x.sceneUnit, y.sceneUnit)
 }

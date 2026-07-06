@@ -3,6 +3,7 @@ package jez.lastfleetprotocol.prototype.components.game.ai
 import com.pandulapeter.kubriko.helpers.extensions.length
 import com.pandulapeter.kubriko.helpers.extensions.normalized
 import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
+import com.pandulapeter.kubriko.types.AngleRadians
 import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture
@@ -56,6 +57,14 @@ class BasicAI(
     private var currentTarget: Ship? = null
 
     /**
+     * Spinal-aim hysteresis latch (U3, R3, C3). True while the ship is holding its hull on the
+     * primary spinal's firing solution; the enter (1.2×) / exit (1.35×) range fractions differ, so
+     * this remembers which side of the band we were on and prevents the heading source flip-flopping
+     * for a ship translating near the boundary. Per-ship state, dies with the actor.
+     */
+    private var spinalAiming: Boolean = false
+
+    /**
      * The squadron command this AI consumes each frame. **Set externally by the squadron tick
      * (Unit 4) before [update] runs.** Defaults to [SquadronCommand.HoldAndFire] — the defensive
      * baseline: fire freely but never auto-commit / never move-to-engage on its own. Modelled as a
@@ -85,6 +94,28 @@ class BasicAI(
             SquadronCommand.HoldAndFire,
             SquadronCommand.Repositioning -> Unit // fire-control only; no move-to-engage here.
         }
+
+        // U3 (R3): a ship with a primary spinal weapon, committed and inside the C3 envelope, holds
+        // its hull on the spinal's firing solution (translation still solves the range band — the
+        // designed lateral-thrust tax). Everyone else gets null → unchanged heading derivation.
+        ship.setDesiredHeading(resolveSpinalAim(ship, target))
+    }
+
+    /**
+     * The spinal-aim heading for this frame, or null when the ship should navigate normally. Spinal
+     * aim is **Committed-only** (C3): outside Committed — or with no target, or no spinal mount — the
+     * hull steers by travel/target as before. Within Committed it engages on a hysteretic range
+     * envelope ([SpinalAim]) so the heading source doesn't flip-flop at the boundary.
+     */
+    private fun resolveSpinalAim(ship: Ship, target: Ship?): AngleRadians? {
+        if (command !is SquadronCommand.Committed || target == null) {
+            spinalAiming = false
+            return null
+        }
+        val range = ship.primarySpinalEffectiveRangeM()
+        val distance = (target.body.position - ship.body.position).length().raw
+        spinalAiming = SpinalAim.shouldAim(spinalAiming, distance, range)
+        return if (spinalAiming) ship.primarySpinalAimBearing() else null
     }
 
     /**
@@ -297,4 +328,28 @@ sealed interface SquadronCommand {
         val posture: EngagementPosture = EngagementPosture.Default,
         val orbitDirection: OrbitDirection = OrbitDirection.CounterClockwise,
     ) : SquadronCommand
+}
+
+/**
+ * Pure spinal-aim envelope logic (Spinal-Weapons U3, R3, C3), factored out of [BasicAI] so the
+ * hysteresis is unit-testable without a ship. A spinal ship holds its hull on the firing solution
+ * while its target is inside the envelope; the enter/exit fractions differ so a ship translating
+ * near the boundary keeps one heading source rather than flip-flopping frame to frame.
+ */
+internal object SpinalAim {
+    /** Enter spinal-aim when the target is within this multiple of the spinal's effective range. */
+    const val ENTER_FRACTION = 1.2f
+
+    /** Once aiming, keep aiming out to this (wider) multiple — the hysteresis band. */
+    const val EXIT_FRACTION = 1.35f
+
+    /**
+     * Whether to hold spinal aim this frame. [currentlyAiming] carries the latch; [distance] is the
+     * range to the target and [range] the spinal's effective range (≤ 0 ⇒ no spinal ⇒ never aim).
+     */
+    fun shouldAim(currentlyAiming: Boolean, distance: Float, range: Float): Boolean {
+        if (range <= 0f) return false
+        val fraction = if (currentlyAiming) EXIT_FRACTION else ENTER_FRACTION
+        return distance <= range * fraction
+    }
 }

@@ -57,4 +57,11 @@ data class TurretConfig(
     val defaultFacing: Float = 0f,
     val minArc: Float? = null,
     val maxArc: Float? = null,
+    /**
+     * Spinal-Weapons U3 (R3, C4): true iff this mount is authored `mountType = "spinal"` — a
+     * hull-aimed fixed weapon that drives the ship's combat manoeuvring. `false` (default) is a
+     * normal traversing turret. The runtime picks the *primary* spinal (largest, by effective range,
+     * ties by slot order) to derive the ship's spinal-aim heading; see `Ship.primarySpinalAimBearing`.
+     */
+    val isSpinal: Boolean = false,
 )

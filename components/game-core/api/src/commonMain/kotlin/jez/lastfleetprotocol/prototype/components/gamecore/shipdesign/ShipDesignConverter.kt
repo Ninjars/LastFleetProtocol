@@ -329,6 +329,7 @@ fun convertShipDesign(
                         defaultFacing = transformedFacing,
                         minArc = transformedMinArc,
                         maxArc = transformedMaxArc,
+                        isSpinal = slot.weaponMount?.mountType == MountType.SPINAL,
                     )
                 )
             }
