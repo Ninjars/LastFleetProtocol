@@ -37,6 +37,15 @@ data class ShipConfig(
  * (Phase 3 / U6, R6) — the same id as that weapon's [InternalSystemSpec.id]. The owning `Ship`
  * uses it to look the module up and cease the turret's fire while the module is disabled or
  * destroyed. Blank means "no linked module" (test fixtures / unarmed mounts) → always operational.
+ *
+ * [defaultFacing]/[minArc]/[maxArc] carry the mount's firing-arc constraint (Spinal-Weapons U1,
+ * R1), all in radians and in the *turret-relative-to-hull-forward* frame — the same frame the
+ * runtime [jez.lastfleetprotocol.prototype.components.game.actors.Turret] rotates in. They are
+ * populated by `ShipDesignConverter` from `WeaponMountDefinition`, with [defaultFacing] and the arc
+ * edges transformed through the same parent-placement transform (mirror + rotation) as the mount
+ * point so mirrored slots get correctly-oriented arcs. [minArc]/[maxArc] are signed offsets about
+ * [defaultFacing] (min ≤ max). Both null → unrestricted 360° traverse (today's behaviour; the
+ * default fleet authors no arcs, so it stays byte-identical).
  */
 data class TurretConfig(
     val offsetX: Float,
@@ -45,4 +54,7 @@ data class TurretConfig(
     val pivotY: Float,
     val gunData: GunData,
     val systemId: String = "",
+    val defaultFacing: Float = 0f,
+    val minArc: Float? = null,
+    val maxArc: Float? = null,
 )

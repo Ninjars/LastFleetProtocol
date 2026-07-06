@@ -149,6 +149,11 @@ class Ship(
             // module silences this turret (and only this one).
             weaponModuleOperational = { isWeaponModuleOperational(tc.systemId) },
             nextProjectileRandom = nextProjectileRandom,
+            // Spinal-Weapons U1 (R1): the mount's firing arc (radians, hull-relative). Null arcs =
+            // free 360° traverse (default fleet), so turrets stay behaviour-identical.
+            defaultFacing = tc.defaultFacing,
+            minArc = tc.minArc,
+            maxArc = tc.maxArc,
         )
     }
 

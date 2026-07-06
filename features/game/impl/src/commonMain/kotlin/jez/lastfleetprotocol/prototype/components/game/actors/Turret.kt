@@ -23,6 +23,9 @@ import jez.lastfleetprotocol.prototype.components.game.data.DrawOrder
 import jez.lastfleetprotocol.prototype.components.game.data.Gun
 import jez.lastfleetprotocol.prototype.components.gamecore.data.GunData
 import jez.lastfleetprotocol.prototype.components.gamecore.data.effectiveRangeM
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
@@ -54,10 +57,24 @@ class Turret(
      * to `{ Random.Default }` for test fixtures and unarmed mounts.
      */
     private val nextProjectileRandom: () -> Random = { Random.Default },
+    /**
+     * Spinal-Weapons U1 (R1): the mount's firing arc, in radians and in the same
+     * turret-relative-to-hull-forward frame as [currentRotation]. [minArc]/[maxArc] are signed
+     * offsets about [defaultFacing] (min ≤ max, e.g. ∓2.5° on a spinal mount). When **both** are
+     * non-null the turret's traverse is clamped into the arc and firing is gated to it — widened by
+     * the target's angular half-extent (the hull-tolerant gate, C1). When either is null the turret
+     * keeps today's free 360° traverse and range-only fire gate, so the default fleet (which authors
+     * no arcs) stays byte-identical.
+     */
+    private val defaultFacing: Float = 0f,
+    private val minArc: Float? = null,
+    private val maxArc: Float? = null,
 ) : Child(
     parent = parent,
     offsetFromParentPivot = offsetFromParentPivot,
 ) {
+    /** True iff this mount has a bounded firing arc (both edges authored). */
+    private val hasArc: Boolean = minArc != null && maxArc != null
     /**
      * Shooter rig — read for velocity (lead-aim relative motion + bullet
      * inheritance at spawn). Same instance the [Child] base captures privately;
@@ -213,12 +230,6 @@ class Turret(
             currentAimPoint = aimPoint
             val angleToTarget = body.position.angleTowards(aimPoint)
 
-            val targetRotation = angleToTarget - body.rotation
-            currentRotation = currentRotation.rotateTowards(
-                targetRotation,
-                rotationSpeed / deltaTimeInMilliseconds
-            )
-
             // Per-turret effective-range gate. Measured to the *aim point*, not
             // the target — when ships approach or recede the lead point can
             // sit meaningfully closer or further than the target itself. World
@@ -227,18 +238,56 @@ class Turret(
             // the lead-aim correction terms — see [LeadAim]'s derivation), so
             // it's directly comparable to [effectiveRangeM].
             val aimDistance = (aimPoint - body.position).length().raw
-            gun.angleToTarget = if (aimDistance <= effectiveRangeM) {
-                angleToTarget - body.rotation - currentRotation
+
+            if (hasArc) {
+                // Spinal-Weapons U1 (R1). Desired turret bearing relative to hull forward, as a
+                // signed offset about the mount's default facing; clamp it into the arc so the
+                // turret slews only to its nearest reachable bearing. Arc math lives in [TurretArc]
+                // — pure, allocation-free, and unit-tested there.
+                val desiredOffset = TurretArc.desiredOffset((angleToTarget - body.rotation).raw, defaultFacing)
+                val clampedOffset = TurretArc.clampOffset(desiredOffset, minArc!!, maxArc!!)
+                val clampedAim = (defaultFacing + clampedOffset).rad
+                currentRotation = currentRotation.rotateTowards(
+                    clampedAim,
+                    rotationSpeed / deltaTimeInMilliseconds
+                )
+
+                // Hull-tolerant fire gate (C1): fire when in range AND the desired bearing lies
+                // within the arc widened by the target's angular half-extent (+ margin) — an edge
+                // shot that still clips the hull beats a held shot. The residual handed to the gun
+                // is measured against the *clamped* (best in-arc) bearing, so the Gun's own
+                // alignment check only opens fire once the turret has finished slewing to the edge.
+                val size = it.body.size
+                val halfExtent = TurretArc.angularHalfExtent(size.width.raw, size.height.raw, aimDistance)
+                val withinArc = TurretArc.withinHullArc(desiredOffset, minArc, maxArc, halfExtent)
+                gun.angleToTarget = if (aimDistance <= effectiveRangeM && withinArc) {
+                    clampedAim - currentRotation
+                } else {
+                    null
+                }
             } else {
-                null
+                // Free-traverse mount — unchanged range-only gate (behaviour-neutral).
+                val targetRotation = angleToTarget - body.rotation
+                currentRotation = currentRotation.rotateTowards(
+                    targetRotation,
+                    rotationSpeed / deltaTimeInMilliseconds
+                )
+                gun.angleToTarget = if (aimDistance <= effectiveRangeM) {
+                    angleToTarget - body.rotation - currentRotation
+                } else {
+                    null
+                }
             }
         }
 
         if (target == null) {
             currentAimPoint = null
             gun.angleToTarget = null
+            // Arc mounts return to their default facing (inside the arc); free mounts return to
+            // hull-forward (0) exactly as before.
+            val restAngle = if (hasArc) defaultFacing.rad else 0.rad
             currentRotation =
-                currentRotation.rotateTowards(0.rad, rotationSpeed / deltaTimeInMilliseconds)
+                currentRotation.rotateTowards(restAngle, rotationSpeed / deltaTimeInMilliseconds)
         }
 
         body.rotation += currentRotation
@@ -246,4 +295,63 @@ class Turret(
     }
 
     override val drawingOrder: Float = DrawOrder.PLAYER_TURRET
+}
+
+/**
+ * Pure firing-arc math for [Turret] (Spinal-Weapons U1, R1). Extracted from the engine-coupled
+ * `Turret.update` (which needs a Kubriko `ActorManager`) so the geometry can be unit-tested
+ * directly, and kept allocation-free — every function returns a primitive — because it runs on the
+ * per-tick hot path (`docs/ai_kubriko_constraints.md`). All angles are radians; offsets are signed
+ * about the mount's `defaultFacing`, in the turret-relative-to-hull-forward frame.
+ */
+internal object TurretArc {
+    private val PI_F = PI.toFloat()
+
+    /**
+     * Slack (radians, ~0.5°) added to the hull-tolerant fire gate so the gate and the traverse
+     * clamp agree: a shot clamped to the arc edge still passes the widened-arc test.
+     */
+    const val GATE_MARGIN_RAD = 0.008726646f
+
+    /** Below this turret→aim distance (scene units) the half-extent math degenerates. */
+    private const val CLOSE_RANGE_EPSILON = 0.001f
+
+    /** Normalize an angle (radians) to (−π, π]. */
+    fun normalizeToPi(angle: Float): Float {
+        var a = angle % (2f * PI_F)
+        if (a > PI_F) a -= 2f * PI_F
+        if (a <= -PI_F) a += 2f * PI_F
+        return a
+    }
+
+    /**
+     * Signed offset of the desired turret bearing (raw radians, relative to hull forward) from the
+     * mount's [defaultFacing], normalized to (−π, π].
+     */
+    fun desiredOffset(desiredRelRaw: Float, defaultFacing: Float): Float =
+        normalizeToPi(desiredRelRaw - defaultFacing)
+
+    /** Clamp an arc offset into `[minArc, maxArc]` — the turret's reachable traverse. */
+    fun clampOffset(offset: Float, minArc: Float, maxArc: Float): Float =
+        offset.coerceIn(minArc, maxArc)
+
+    /**
+     * Whether an aim [offset] falls inside the hull-tolerant fire gate (C1): the strict arc
+     * `[minArc, maxArc]` widened on each side by the target's angular [halfExtent] plus
+     * [GATE_MARGIN_RAD]. When true the edge shot still clips the target hull, so it is taken.
+     */
+    fun withinHullArc(offset: Float, minArc: Float, maxArc: Float, halfExtent: Float): Boolean =
+        offset >= minArc - halfExtent - GATE_MARGIN_RAD &&
+            offset <= maxArc + halfExtent + GATE_MARGIN_RAD
+
+    /**
+     * The angular half-extent (radians) a target of bounding size [width]×[height] subtends at
+     * [distanceRaw] (scene units). Uses the bounding half-diagonal — a conservative (slightly
+     * generous) radius. Degenerate near-zero distance → π (the whole arc counts).
+     */
+    fun angularHalfExtent(width: Float, height: Float, distanceRaw: Float): Float {
+        if (distanceRaw <= CLOSE_RANGE_EPSILON) return PI_F
+        val halfSpan = 0.5f * sqrt(width * width + height * height)
+        return atan2(halfSpan, distanceRaw)
+    }
 }
