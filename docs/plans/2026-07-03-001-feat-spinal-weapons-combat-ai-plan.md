@@ -201,7 +201,9 @@ updated cohesively per CLAUDE.md.
   rule; harness baselines re-established.
 
 Out of scope: squadron-level formation changes, enemy-admiral logic, missile/beam anything,
-per-ship jink/evasive micro beyond the attack-run loop, predictive fire-holding (see U6 note).
+per-ship jink/evasive micro beyond the attack-run loop, predictive fire-holding (see U6 note),
+and the battleplan-era command-verb rework (early flank call-in, abort-push/pull-back, lane
+shifts — recorded in the battleplans brainstorm, D4).
 
 ## Implementation units
 
@@ -354,10 +356,12 @@ Changes: `ORBIT_RANGE_FRACTION 0.8 → 0.65` (into the §5 design band of 50–7
 `CLOSE_RANGE_FRACTION 0.4`; author per-ship default posture in fleet JSON (screens/HE ships
 → Effective+Orbit; AP hunters → Close+Chase; per `fleet_design.md` roster roles — the
 posture field is a small game-core api schema addition, same cohesive-change rule as C4).
-**Terminology:** this authored *default* posture is a distinct concept from the runtime
-`SquadronCommand.Committed(posture)` an admiral issues — the authored value is the
-seed/fallback; the command surface itself is unchanged. Precedence when both exist is an
-open question (below). Document in `docs/ship.md` that *range choice is ammunition
+**Precedence (decided 2026-07-06):** `Committed.posture` becomes optional — an explicit
+admiral posture wins while it stands; when unspecified, each ship falls back to its
+authored default (its self-knowledge of weapon ranges and facings). This is the bottom
+of the battleplan-era chain *manual order > plan directive > authored default* (see Open
+questions). `RandomAdmiral`/`ScriptedAdmiral` gain the unspecified-posture variant so
+sweeps exercise both paths. Document in `docs/ship.md` that *range choice is ammunition
 doctrine*: HE ships stand off, AP ships close for margin. Keep the fraction a **single named constant** consumed
 everywhere (RHO pattern from the physics-tuning solution doc).
 *Files:* modify `features/game/impl/.../game/ai/BasicAI.kt` (constants) and the known 0.8
@@ -366,6 +370,8 @@ mirrors — `DebugVisualiser.kt` (`RANGE_RING_ORBIT_FRACTION`, or range rings li
 `components/game-core/api/.../gamecore/shipdesign/` + `default_ships/*.json`.
 *Tests:* characterization goldens are pinned to 0.8 — update them **deliberately in this
 unit** (that's what characterization tests are for), noting the design-band rationale.
+New: posture-less `Committed` falls back to each ship's authored default (mixed squadron
+behaves heterogeneously); an explicit posture overrides every ship's default.
 *Verification:* before/after sweep on fixed seeds (Workflow 4 — "a retune without a sweep
 is a guess"): demo-9v9 + heavy-mirror, compare TTK/outcome distributions vs
 `fleet_design.md` §8 bands.
@@ -451,8 +457,8 @@ spinal test ship.
 - **State lifecycle:** per-ship AI state dies with the actor (`clearScene` resets
   squadron/event state); harness tears down Kubriko per battle — no cross-battle leakage.
 - **Unchanged invariants:** `SquadronCommand` surface and player command flow (one
-  pending exception: the posture-precedence decision may make `Committed.posture`
-  optional — see Open questions); focus-fire resolution still filters *before* U6
+  decided exception: `Committed.posture` becomes optional in U5 — explicit order wins,
+  unspecified falls back to the authored default); focus-fire resolution still filters *before* U6
   scoring; `SquadronController` station-keeping untouched except U4's documented loose
   tether; UI/MVI layer untouched.
 
@@ -469,7 +475,7 @@ spinal test ship.
 
 ### Resolved 2026-07-06 (design decisions)
 
-The 2026-07-05 review surfaced four blocking decisions; three are now settled:
+The 2026-07-05 review surfaced four blocking decisions; all four are now settled:
 
 - **Attack-run loop arithmetic** (was: 5 s lance cycle vs ~35–40 s loop made the ≥ 80 %
   utilisation gate impossible and the 1.5×-cycle reposition cap the steady state) →
@@ -484,16 +490,16 @@ The 2026-07-05 review surfaced four blocking decisions; three are now settled:
   **hull-tolerant fire gate** (C1) plus the U4a rule that unspent rounds never block the
   next pass. Keep a U7 probe verifying passes actually connect at close range.
 
-### Open — posture precedence (awaiting decision)
-
-- **Authored default posture vs admiral-issued posture** (U5). Options: (a) the order
-  always wins and authored defaults only seed the initial/uncommanded stance — zero
-  command-surface change, but defaults are nearly unobservable since posture only arrives
-  via `Committed` today; or (b) make `Committed.posture` optional — an explicit order
-  wins, and when unspecified each ship falls back to its authored default — defaults
-  become meaningful and testable, at the cost of a small command-surface change (amends
-  the "SquadronCommand unchanged" invariant). Recommendation: (b). Harness admirals
-  should then issue a mix of specified/unspecified postures so sweeps exercise both paths.
+- **Posture precedence** → decided via the battleplan direction (2026-07-06): the
+  standing chain is *manual admiral order > (future) battleplan/element directive >
+  authored ship self-knowledge*. In this plan that means `Committed.posture` becomes
+  **optional** — an explicit order wins while it stands; unspecified falls back to the
+  ship's authored default (U5), which is exactly the "squadron self-knowledge about
+  weapon ranges and facings" layer the battleplans phase builds on. Manual commands trend
+  toward rare critical-moment interventions, not ongoing management. The command-verb
+  rework this implies (plan-scoped verbs: early flank call-in, abort-push/pull-back,
+  lane shifts) belongs to the battleplans phase — recorded in
+  `docs/brainstorms/2026-07-04-battleplans-doctrine-requirements.md` (D2/D4).
 
 ### Deferred to implementation
 

@@ -298,8 +298,21 @@ the plan flows around the gap) / **release** it back. Detached state is explicit
 - **D2. Posture ownership.** Does engagement posture (orbit/chase × range) become plan/element-
   owned under P1, or stay a player-adjustable per-squadron knob alongside plan control? (Leans:
   element sets defaults, player adjustment = a lightweight override that doesn't detach.)
+  **Direction set 2026-07-06** (spinal-plan U5 discussion): the precedence chain is
+  *manual admiral order > battleplan/element directive > authored ship self-knowledge*.
+  The bottom of the chain lands in `docs/plans/2026-07-03-001` U5 — `Committed.posture`
+  becomes optional; unspecified falls back to the ship's authored default (weapon
+  ranges/facings). Manual commands trend toward rare critical-moment interventions, not
+  ongoing management. Remaining D2 work here: the element-directive middle layer.
 - **D3. Element vocabulary.** "Element" vs "flotilla" vs "division" — pick the diegetic term
   once; it will be all over the UI and the docs.
+- **D4. Command-verb roster for the battleplan era (added 2026-07-06).** With the plan as
+  the base instruction, manual verbs should carry more value *inside* plan structures — and
+  may be **limited by the chosen battleplan**. Candidates from the spinal-plan discussion:
+  call flanking elements in early against the fleet centre; abort a push and pull back to
+  max range; shift a squadron to a neighbouring lane to reinforce or redeploy. Reconcile
+  with R16's verb list (advance/delay, detach/release, re-plan) at planning — some of these
+  may be plan-phase triggers (R1) rather than free verbs.
 
 ### Deferred to Planning
 
