@@ -1,8 +1,9 @@
 ---
 title: "feat: Spinal Weapons & Combat-Behaviour Alignment"
 type: feat
-status: active
+status: complete
 date: 2026-07-03
+completed: 2026-07-07
 deepened: 2026-07-05
 origin: docs/fleet_design.md
 ---
@@ -254,7 +255,21 @@ shifts — recorded in the battleplans brainstorm, D4).
       wasted no-fuse shots is the intended effect); harness determinism assertions still green.
       **Carried to U7:** measure the suitability effect on a mixed-arms sweep (does the PDC-shoots-
       interceptor redirect actually change TTK / screen survival?).)*
-- [ ] U7 — Validation sweeps & fold-back
+- [x] U7 — Validation sweeps & fold-back
+      *(Execution note 2026-07-07: **plan complete.** Baselines re-established post-U5/U6 on 100-seed
+      demo-9v9 sweeps — passive 7% / random 55% / scripted 23% (agency delta +48 pts, passivity
+      punished harder than the U6 16%); heavy-mirror now a decisive 100/100 VICTORY @13.7 s, no
+      longer the ~5 s annihilation DRAW. `PASSIVE_GOLDEN_5EED` unchanged (`3ffeb1d0e480`) — U7 adds
+      only fixtures, no behaviour code. Hand-authored **test fixtures** (not the production roster):
+      `petrel.json` (attack_run + burst-magazine `spinal_lance`), `falchion.json` (line + sustained
+      heavy spinal), `DefaultShipDesignLoader` registry entries, scenarios under
+      `tools/sim-runner/scenarios/`. Spinal stories validated: Petrel×3 vs heavy 96–98% W (RUN→BREAK
+      loop confirmed from the trajectory stream); screens counter bombers (82% under random, soft 56%
+      under scripted); Falchion spinal-aim 77–90% W taking zero pen damage. **Deferred (tech-debt):**
+      U4 gates (a)/(b)/(c) need a recorder schema-v3 telemetry pass (facet + shooter-speed +
+      rounds-fired) — deferred not weakened, backed by loop-trajectory + unit tests + outcome sweeps;
+      petrel-vs-screen hard-counter tuning (min-range floor); the real §4.1-scale fleet-catalog data
+      pass. Report: `docs/playtest-notes/2026-07-07-spinal-weapons-u7-validation.md`.)*
 
 ### U1 — Arc enforcement in `Turret` (R1)
 

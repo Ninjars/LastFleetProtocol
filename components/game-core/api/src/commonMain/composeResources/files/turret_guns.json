@@ -86,5 +86,27 @@
     "shotsPerBurst" : 2,
     "burstCycleMilliseconds" : 500,
     "cycleMilliseconds" : 6000
+  },
+  "spinal_lance" : {
+    "projectileStats" : {
+      "damage" : 90.0,
+      "armourPiercing" : 14.0,
+      "toHitModifier" : 0.10,
+      "speed" : 750.0,
+      "lifetimeMs" : 30000,
+      "dragK" : 0.26,
+      "expirationVelocityFraction" : 0.3,
+      "ammoType" : "AP",
+      "burstRadius" : 8.0,
+      "burstDamage" : 100.0,
+      "apDepthCoefficient" : 0.08,
+      "apOverpenCutoff" : 12.0
+    },
+    "aimTolerance" : 0.004363537,
+    "magazineCapacity" : 6,
+    "reloadMilliseconds" : 9000,
+    "shotsPerBurst" : 6,
+    "burstCycleMilliseconds" : 250,
+    "cycleMilliseconds" : 250
   }
 }

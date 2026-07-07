@@ -121,6 +121,21 @@ coverage (combined arms is a composition property, since there is no mid-combat 
   explicit posture on its squadron. (Spinal-Weapons U5; the "effective" orbit band is `0.65 × R`,
   inside the 50–75% design band where same-tier AP is at least marginal.)
 
+- **Spinal weapons are hull-aimed (the ship is the mount).** A `mountType: "spinal"` weapon has only
+  a ±2.5° micro-arc, so its ship's AI must point the *hull* at the firing solution. Two behaviours,
+  authored per keel via `combatBehaviour` (Spinal-Weapons U3/U4):
+  - **`"line"`** (default) — the ship holds normal posture but, while committed and in range,
+    steers its desired heading onto the spinal lead-aim bearing (translation still solves the range
+    band; lateral thrust pays the aiming tax). Line spinals carry *sustained* guns. Gun destroyers
+    (Falchion) and siege monitors (Basilisk) fight this way.
+  - **`"attack_run"`** — light craft (Petrel bomber) that fight in a REPOSITION→RUN→BREAK loop timed
+    to a **burst-magazine** spinal: empty the magazine on the run, break past a min-range floor, rearm
+    on the way out, repeat. Evasion is their armour — they never stall to hold aim. Hard-countered by
+    PDC screens; escorted by interceptors.
+
+  Validated end-to-end in `docs/playtest-notes/2026-07-07-spinal-weapons-u7-validation.md` (raiders
+  silence a heavy; screens counter bombers; spinal-aim wins a duel).
+
 ## Slot-Based Authoring
 
 Ship design JSON format v4 uses slot assignments for runtime systems instead of free-placed modules

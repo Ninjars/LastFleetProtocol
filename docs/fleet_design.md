@@ -142,7 +142,19 @@ Ammo-archetype parameters:
 | `ap_superheavy` | 16 | depthCoeff 0.02, overpenCutoff 14 | — |
 
 Turret masses: L 8, M 25, H 90, SH 200; `lance_light` fixed mount 15. Spinal mounts author
-`minArc/maxArc = ∓2.5°` about `defaultFacing` (the §4 micro-traverse).
+`minArc/maxArc = ∓2.5°` about `defaultFacing` (the §4 micro-traverse), `mountType: "spinal"`.
+
+> **Attack-run spinals are burst-magazine weapons (decision 2026-07-06, validated U7).** The
+> `lance_light` row above is a single-shot 5 s cycle — geometrically unusable for the attack-run
+> loop (the ≥80%-utilisation gate is unreachable at a 5 s cadence vs a ~35 s loop). Superseded by
+> the **burst-magazine** model: a magazine of N rounds emptied across the RUN at a short intra-burst
+> interval, then a long rearm begun on BREAK (unspent rounds never block the next pass). The U7
+> validation fixture `spinal_lance` (6 rounds @ 250 ms, 9 s rearm) is authored against the *current*
+> pre-rebalance `turret_guns.json` scale, not this §4.1 design scale; re-fit both when the
+> fleet-catalog data pass puts the roster on the §4.1 numbers. **Line** spinal ships (Falchion,
+> Basilisk — §7.5) keep a *sustained* spinal gun (e.g. `ap_heavy`), not a burst magazine: U7 found
+> a burst lance on a station-holding line ship is catastrophic sustained DPS. See
+> `docs/playtest-notes/2026-07-07-spinal-weapons-u7-validation.md`.
 
 ### 4.2 The toHit ladder is the anti-light axis
 
@@ -418,6 +430,18 @@ nothing, so practical TTK runs ~1.5–2× the naive number; DC repair extends fu
 Run these as scripted scenario pairs at implementation (see §11) and tune toward the bands:
 the first knobs to reach for are **toHit spread** (anti-light axis), **weaken rates** (opening
 tempo), and **fire cycles** (raw DPS) — in that order, because they're the most isolated.
+
+> **Spinal-behaviour matchups validated (U7, 2026-07-07)** — proxy fixtures on the current
+> validation-fleet scale (not §4.1), 100-seed sweeps:
+> - **Petrel flight (×3) vs heavy** — raiders win 96–98%, silencing the heavy in ~2 concentrated
+>   passes (the RUN→BREAK→REPOSITION loop is confirmed executing from the trajectory stream). ✓
+> - **Petrel flight vs PDC screen** — screens counter on balance (82% under random) but only
+>   *softly* under aggressive scripted play (56%). The "bombers need escorts / hard-countered by
+>   screens" intent holds directionally; min-range-floor tuning tracked in `docs/tech-debt.md`.
+> - **Falchion (spinal-aim line ship) vs frigate** — wins 77–90% taking zero penetrating damage,
+>   once its spinal is a *sustained* heavy gun (not the bomber's burst lance). Spinal-aim viable. ✓
+>
+> Full report: `docs/playtest-notes/2026-07-07-spinal-weapons-u7-validation.md`.
 
 ---
 
