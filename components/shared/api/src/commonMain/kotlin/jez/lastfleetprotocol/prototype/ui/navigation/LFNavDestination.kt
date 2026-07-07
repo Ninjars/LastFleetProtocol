@@ -7,4 +7,5 @@ object LFNavDestination {
     const val SETTINGS = "settings"
     const val SHIP_BUILDER = "ship_builder"
     const val SCENARIO_BUILDER = "scenario_builder"
+    const val SCENARIO_LAUNCHER = "scenario_launcher"
 }

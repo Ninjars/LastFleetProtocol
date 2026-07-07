@@ -128,6 +128,18 @@
     <string name="scenario_minimap_empty">Add slots to position ships.</string>
     <string name="scenario_name_label">Scenario Name</string>
 
+    <!-- Test-scenario launcher (dev tools) -->
+    <string name="test_scenarios_landing_link">Test Scenarios (dev)</string>
+    <string name="scenario_launcher_title">Test Scenarios</string>
+    <string name="scenario_launcher_player_admiral">Player admiral</string>
+    <string name="scenario_launcher_enemy_admiral">Enemy admiral</string>
+    <string name="scenario_launcher_launch">Launch</string>
+    <string name="scenario_launcher_back">Back</string>
+    <string name="admiral_auto">Auto</string>
+    <string name="admiral_passive">Passive</string>
+    <string name="admiral_random">Random</string>
+    <string name="admiral_scripted">Scripted</string>
+
     <!-- Squadron command bar (fleet-relative command model) -->
     <string name="command_order_ready">Ready</string>
     <string name="command_order_assault">Assault</string>

@@ -122,6 +122,16 @@ import lastfleetprotocol.components.design.generated.resources.scenario_load_dia
 import lastfleetprotocol.components.design.generated.resources.scenario_minimap_empty
 import lastfleetprotocol.components.design.generated.resources.scenario_name_label
 import lastfleetprotocol.components.design.generated.resources.scenario_no_saved_scenarios
+import lastfleetprotocol.components.design.generated.resources.test_scenarios_landing_link
+import lastfleetprotocol.components.design.generated.resources.scenario_launcher_title
+import lastfleetprotocol.components.design.generated.resources.scenario_launcher_player_admiral
+import lastfleetprotocol.components.design.generated.resources.scenario_launcher_enemy_admiral
+import lastfleetprotocol.components.design.generated.resources.scenario_launcher_launch
+import lastfleetprotocol.components.design.generated.resources.scenario_launcher_back
+import lastfleetprotocol.components.design.generated.resources.admiral_auto
+import lastfleetprotocol.components.design.generated.resources.admiral_passive
+import lastfleetprotocol.components.design.generated.resources.admiral_random
+import lastfleetprotocol.components.design.generated.resources.admiral_scripted
 import lastfleetprotocol.components.design.generated.resources.scenario_overwrite_confirm_message
 import lastfleetprotocol.components.design.generated.resources.scenario_overwrite_confirm_title
 import lastfleetprotocol.components.design.generated.resources.scenario_player_team
@@ -318,6 +328,16 @@ object LFRes {
         val scenario_overwrite_confirm_message: StringResource = Res.string.scenario_overwrite_confirm_message
         val scenario_minimap_empty: StringResource = Res.string.scenario_minimap_empty
         val scenario_name_label: StringResource = Res.string.scenario_name_label
+        val test_scenarios_landing_link: StringResource = Res.string.test_scenarios_landing_link
+        val scenario_launcher_title: StringResource = Res.string.scenario_launcher_title
+        val scenario_launcher_player_admiral: StringResource = Res.string.scenario_launcher_player_admiral
+        val scenario_launcher_enemy_admiral: StringResource = Res.string.scenario_launcher_enemy_admiral
+        val scenario_launcher_launch: StringResource = Res.string.scenario_launcher_launch
+        val scenario_launcher_back: StringResource = Res.string.scenario_launcher_back
+        val admiral_auto: StringResource = Res.string.admiral_auto
+        val admiral_passive: StringResource = Res.string.admiral_passive
+        val admiral_random: StringResource = Res.string.admiral_random
+        val admiral_scripted: StringResource = Res.string.admiral_scripted
 
         // Squadron command bar (fleet-relative command model)
         val command_order_ready: StringResource = Res.string.command_order_ready

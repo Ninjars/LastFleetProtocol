@@ -3,23 +3,28 @@
     "slots": [
         {
             "designName": "enemy_medium",
-            "position": { "x": 0.0, "y": 0.0 },
+            "position": {
+                "x": 0.0,
+                "y": 0.0
+            },
             "teamId": "enemy",
             "withAI": true,
-            "drawOrder": 5.0,
+            "drawOrder": 20.0,
             "squadronId": "enemy-line",
-            "squadronRole": "line ship",
-            "rotationDegrees": 0.0
+            "squadronRole": "line ship"
         },
         {
             "designName": "falchion",
-            "position": { "x": 2400.0, "y": 400.0 },
+            "position": {
+                "x": 2400.0,
+                "y": 400.0
+            },
             "teamId": "player",
             "withAI": true,
             "drawOrder": 10.0,
+            "rotationDegrees": 200.0,
             "squadronId": "player-gun-destroyer",
-            "squadronRole": "gun destroyer",
-            "rotationDegrees": 200.0
+            "squadronRole": "gun destroyer"
         }
     ]
 }

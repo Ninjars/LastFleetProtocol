@@ -1,7 +1,7 @@
 package jez.lastfleetprotocol.prototype.components.game.harness
 
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
-import jez.lastfleetprotocol.prototype.components.game.squadron.AdmiralKind
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.AdmiralKind
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.DemoScenarioPreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.resetMain

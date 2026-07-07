@@ -22,6 +22,83 @@ object ScenarioPresets {
     val HEAVY_MIRROR: Scenario =
         Scenario(name = "heavy-mirror", slots = HeavyMirrorPreset.SLOTS)
 
+    /** Spinal-Weapons U7: a bomber flight silences a heavy in a few attack runs. */
+    val PETREL_VS_HEAVY: Scenario =
+        Scenario(name = "petrel-vs-heavy", slots = PetrelVsHeavyPreset.SLOTS)
+
+    /** Spinal-Weapons U7: a PDC screen hard-counters an unescorted bomber flight. */
+    val PETREL_VS_SCREEN: Scenario =
+        Scenario(name = "petrel-vs-screen", slots = PetrelVsScreenPreset.SLOTS)
+
+    /** Spinal-Weapons U7: a spinal-aim gun destroyer duels a line frigate. */
+    val FALCHION_DUEL: Scenario =
+        Scenario(name = "falchion-duel", slots = FalchionDuelPreset.SLOTS)
+
     /** Every built-in preset, in corpus order. */
-    val ALL: List<Scenario> = listOf(DEMO, COMMAND_PHASE_2, HEAVY_MIRROR)
+    val ALL: List<Scenario> = listOf(
+        DEMO,
+        COMMAND_PHASE_2,
+        HEAVY_MIRROR,
+        PETREL_VS_HEAVY,
+        PETREL_VS_SCREEN,
+        FALCHION_DUEL,
+    )
+}
+
+/**
+ * A [Scenario] dressed with human-readable text for the in-game test-scenario launcher, plus the
+ * admiral pairing that best shows the matchup off. This is *data* (a catalog entry), not composable
+ * UI text — the launcher screen renders [label]/[description] from here rather than hardcoding
+ * strings, the same way a ship's name is data.
+ *
+ * [defaultPlayerAdmiral] / [defaultEnemyAdmiral] pre-select the pairing the U7 validation used
+ * (e.g. the attack-run and spinal matchups need a non-passive player admiral to issue the
+ * `Committed` orders those behaviours run under); the launcher lets the viewer override both.
+ */
+data class ScenarioChoice(
+    val scenario: Scenario,
+    val label: String,
+    val description: String,
+    val defaultPlayerAdmiral: AdmiralKind = AdmiralKind.RANDOM,
+    val defaultEnemyAdmiral: AdmiralKind = AdmiralKind.RANDOM,
+)
+
+/**
+ * The matchups offered by the in-game test-scenario launcher (dev-tools gated). Ordered
+ * fleet-battles first, then the U7 spinal stories.
+ */
+object ScenarioCatalog {
+    val PICKABLE: List<ScenarioChoice> = listOf(
+        ScenarioChoice(
+            scenario = ScenarioPresets.DEMO,
+            label = "Demo — 9 v 9 mixed line",
+            description = "Symmetric mixed-class fleet battle. Watch the retuned engagement ranges " +
+                "and target-suitability picks play out at scale.",
+        ),
+        ScenarioChoice(
+            scenario = ScenarioPresets.HEAVY_MIRROR,
+            label = "Heavy mirror — 4 v 4 cruisers",
+            description = "All-heavy symmetric brawl. Post-retune this is a decisive result, not the " +
+                "old mutual-annihilation stalemate.",
+        ),
+        ScenarioChoice(
+            scenario = ScenarioPresets.PETREL_VS_HEAVY,
+            label = "Petrel flight vs heavy",
+            description = "Three attack-run bombers (burst-magazine spinal lance) silence a cruiser " +
+                "in a few passes — watch the REPOSITION → RUN → BREAK loop.",
+        ),
+        ScenarioChoice(
+            scenario = ScenarioPresets.PETREL_VS_SCREEN,
+            label = "Petrel flight vs PDC screen",
+            description = "The same bombers against a point-defence screen — the screen should " +
+                "hard-counter them. Bombers need escorts.",
+            defaultEnemyAdmiral = AdmiralKind.PASSIVE,
+        ),
+        ScenarioChoice(
+            scenario = ScenarioPresets.FALCHION_DUEL,
+            label = "Falchion duel — spinal aim",
+            description = "A gun destroyer with a hull-aimed heavy spinal points its nose at a " +
+                "maneuvering frigate and lands the shot. Spinal-aim viability.",
+        ),
+    )
 }

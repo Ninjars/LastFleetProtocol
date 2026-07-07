@@ -263,7 +263,8 @@ shifts — recorded in the battleplans brainstorm, D4).
       only fixtures, no behaviour code. Hand-authored **test fixtures** (not the production roster):
       `petrel.json` (attack_run + burst-magazine `spinal_lance`), `falchion.json` (line + sustained
       heavy spinal), `DefaultShipDesignLoader` registry entries, scenarios under
-      `tools/sim-runner/scenarios/`. Spinal stories validated: Petrel×3 vs heavy 96–98% W (RUN→BREAK
+      `ScenarioPresets` (`SpinalScenarioPresets`, run by name / from the in-game Test Scenarios menu).
+      Spinal stories validated: Petrel×3 vs heavy 96–98% W (RUN→BREAK
       loop confirmed from the trajectory stream); screens counter bombers (82% under random, soft 56%
       under scripted); Falchion spinal-aim 77–90% W taking zero pen damage. **Deferred (tech-debt):**
       U4 gates (a)/(b)/(c) need a recorder schema-v3 telemetry pass (facet + shooter-speed +

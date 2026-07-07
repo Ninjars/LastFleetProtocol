@@ -29,7 +29,7 @@ import jez.lastfleetprotocol.prototype.components.game.input.InputController
 import jez.lastfleetprotocol.prototype.components.game.render.radar.RadarOverlay
 import jez.lastfleetprotocol.prototype.components.game.render.radar.SquadronCommandSnapshot
 import jez.lastfleetprotocol.prototype.components.game.squadron.Admiral
-import jez.lastfleetprotocol.prototype.components.game.squadron.AdmiralKind
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.AdmiralKind
 import jez.lastfleetprotocol.prototype.components.game.squadron.CombatState
 import jez.lastfleetprotocol.prototype.components.game.squadron.OrbitDirection
 import jez.lastfleetprotocol.prototype.components.game.squadron.PassiveAdmiral
@@ -959,7 +959,11 @@ class GameStateManager(
      *
      * Held as a field so [clearScene] can drop it; rebuilt in [startScene].
      */
-    private var enemyAdmiral: RandomAdmiral = RandomAdmiral(mode = Phase2AblationConfig.ADMIRAL_MODE)
+    // Typed [Admiral] (not [RandomAdmiral]) so the scenario launcher can pick a passive or scripted
+    // enemy too. The default is still a [RandomAdmiral], and the tick site keeps its richer
+    // anchors-based `tick` path for that case (byte-identical to before), falling back to the plain
+    // `Admiral.command` for passive/scripted enemies.
+    private var enemyAdmiral: Admiral = RandomAdmiral(mode = Phase2AblationConfig.ADMIRAL_MODE)
 
     /**
      * The **player**-side admiral (harness plan U6, agency delta). The shipped game leaves this
@@ -1066,6 +1070,7 @@ class GameStateManager(
         slots: List<SpawnSlotConfig>,
         masterSeed: Long? = null,
         playerAdmiral: AdmiralKind = AdmiralKind.PASSIVE,
+        enemyAdmiral: AdmiralKind = AdmiralKind.RANDOM,
     ) {
         stateManager.updateIsRunning(true)
 
@@ -1246,12 +1251,18 @@ class GameStateManager(
         // Harness master seed (U2, R2): when supplied, the admiral draws from a sub-seed decorrelated
         // from the combat stream, so different master seeds vary the enemy order stream too. With no
         // master seed it keeps RandomAdmiral's own default seed unchanged (R7).
-        enemyAdmiral = RandomAdmiral(
-            random = masterSeed
-                ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.ENEMY_ADMIRAL)) }
-                ?: Random(RandomAdmiral.DEFAULT_SEED),
-            mode = Phase2AblationConfig.ADMIRAL_MODE,
-        )
+        // Default RANDOM keeps the exact prior seeding/behaviour (R7 byte-identical); the launcher
+        // can pick PASSIVE (a quiet enemy — good for isolating the player's behaviour) or SCRIPTED.
+        this.enemyAdmiral = when (enemyAdmiral) {
+            AdmiralKind.PASSIVE -> PassiveAdmiral
+            AdmiralKind.RANDOM -> RandomAdmiral(
+                random = masterSeed
+                    ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.ENEMY_ADMIRAL)) }
+                    ?: Random(RandomAdmiral.DEFAULT_SEED),
+                mode = Phase2AblationConfig.ADMIRAL_MODE,
+            )
+            AdmiralKind.SCRIPTED -> ScriptedAdmiral()
+        }
 
         // Player-side admiral (harness plan U6, agency delta). PASSIVE (the default) is the shipped
         // behaviour — the player side runs on human input, so a no-op admiral is a behaviour-neutral
@@ -1385,11 +1396,20 @@ class GameStateManager(
         // Enemy admiral first (Unit 6): produce this frame's enemy orders BEFORE the squadron tick
         // executes them, so a freshly-issued order takes effect the same frame (no one-frame lag).
         // The player squadron anchors are the "forward" reference the admiral skews movement toward.
-        enemyAdmiral.tick(
-            squadrons = activeEnemySquadrons,
-            opposingAnchors = playerBindings.mapNotNull { it.squadron.anchor() },
-            deltaMs = deltaTimeInMilliseconds,
-        )
+        when (val ea = enemyAdmiral) {
+            // RandomAdmiral keeps its richer anchors-based tick (the shipped enemy path, unchanged).
+            is RandomAdmiral -> ea.tick(
+                squadrons = activeEnemySquadrons,
+                opposingAnchors = playerBindings.mapNotNull { it.squadron.anchor() },
+                deltaMs = deltaTimeInMilliseconds,
+            )
+            // Passive/scripted enemies (launcher-selected) use the plain Admiral.command path.
+            else -> ea.command(
+                ownSquadrons = activeEnemySquadrons,
+                opposingSquadrons = activePlayerSquadrons,
+                deltaMs = deltaTimeInMilliseconds,
+            )
+        }
         // Player admiral (harness U6). PassiveAdmiral (the shipped default) is a no-op, so this line
         // adds nothing to a normal frame (R7); the harness swaps in a real admiral to drive the
         // player side. Ticked here for the same reason as the enemy admiral — orders it produces

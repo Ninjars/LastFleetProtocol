@@ -35,7 +35,9 @@ U1–U6 built the spinal machinery but no ship used it. U7 hand-authored **minim
 (not the production roster — see §11 fleet-catalog note): the **Petrel** bomber
 (`combatBehaviour: attack_run`, light, evasion 0.75, one `spinal_lance` burst-magazine mount,
 ±2.5° micro-arc) and the **Falchion** gun destroyer (`line`, medium, one sustained heavy spinal +
-a PDC). Foils are the existing validation fleet. Scenarios: `tools/sim-runner/scenarios/*.json`.
+a PDC). Foils are the existing validation fleet. Scenarios are Kotlin `ScenarioPresets`
+(`petrel-vs-heavy`, `petrel-vs-screen`, `falchion-duel`) — run headless by name
+(`--scenario petrel-vs-heavy`) or launched live from the in-game Test Scenarios menu.
 
 | Scenario (100 seeds) | scripted | random | Verdict |
 |---|---|---|---|

@@ -50,6 +50,8 @@ fun LandingScreen(
             is LandingSideEffect.GoToShipBuilder -> navController.navigate(LFNavDestination.SHIP_BUILDER)
             is LandingSideEffect.GoToScenarioBuilder ->
                 navController.navigate(LFNavDestination.SCENARIO_BUILDER)
+            is LandingSideEffect.GoToScenarioLauncher ->
+                navController.navigate(LFNavDestination.SCENARIO_LAUNCHER)
         }
     }
 
@@ -137,6 +139,13 @@ private fun LandingScreenContent(
                 textRes = LFRes.String.scenario_builder_landing_link,
             ) {
                 eventHandler.accept(LandingIntent.ScenarioBuilderClicked)
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            LFTextButton(
+                textRes = LFRes.String.test_scenarios_landing_link,
+            ) {
+                eventHandler.accept(LandingIntent.TestScenariosClicked)
             }
         }
 

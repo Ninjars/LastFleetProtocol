@@ -37,6 +37,8 @@ import jez.lastfleetprotocol.prototype.components.shipbuilder.data.FileItemLibra
 import jez.lastfleetprotocol.prototype.components.shipbuilder.data.FileShipDesignRepository
 import jez.lastfleetprotocol.prototype.components.shipbuilder.ui.ShipBuilderScreen
 import jez.lastfleetprotocol.prototype.components.landingscreen.ui.LandingScreen
+import jez.lastfleetprotocol.prototype.components.landingscreen.ScenarioLauncherScreenEntry
+import jez.lastfleetprotocol.prototype.components.landingscreen.ui.ScenarioLauncherScreen
 import jez.lastfleetprotocol.prototype.components.preferences.SetMusicEnabled
 import jez.lastfleetprotocol.prototype.components.preferences.SetSoundEffectsEnabled
 import jez.lastfleetprotocol.prototype.components.preferences.UserPreferences
@@ -81,6 +83,9 @@ abstract class AppComponent(
 
     @Provides
     protected fun scenarioBuilderScreenEntry(scenarioBuilderScreen: ScenarioBuilderScreen): ScenarioBuilderScreenEntry = scenarioBuilderScreen
+
+    @Provides
+    protected fun scenarioLauncherScreenEntry(scenarioLauncherScreen: ScenarioLauncherScreen): ScenarioLauncherScreenEntry = scenarioLauncherScreen
 
     @Provides
     protected fun shipDesignRepository(fileRepo: FileShipDesignRepository): ShipDesignRepository = fileRepo
