@@ -45,8 +45,14 @@ class AdmiralSeamTest {
          * passive-driven (order-less) squadron now fights on each ship's *authored default* posture
          * instead of the old hardcoded Orbit/Effective@0.8. Both changes shift the passive battle. The
          * value is measured by running this test and reading the printed `[u6/r7]` digest.
+         *
+         * **Re-pinned for Spinal-Weapons U6 (R6): `f92f68eb0053` → `3ffeb1d0e480`** (143 impacts / 11
+         * lost → 120 / 10). Also deliberate: U6 replaced blind nearest-target fire control with a
+         * suitability score (`hitChance × expectedDamage`), so ships now redirect fire onto enemies
+         * their shells can actually damage. Fewer wasted (no-fuse) impacts is the intended effect. The
+         * scorer is pure/RNG-free, so same-seed determinism (the assertions below) still holds.
          */
-        const val PASSIVE_GOLDEN_5EED = "f92f68eb0053"
+        const val PASSIVE_GOLDEN_5EED = "3ffeb1d0e480"
     }
 
     private fun run(kind: AdmiralKind) =

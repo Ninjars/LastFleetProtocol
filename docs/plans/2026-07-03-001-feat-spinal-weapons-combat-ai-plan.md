@@ -237,7 +237,23 @@ shifts — recorded in the battleplans brainstorm, D4).
       DRAW — the retune + authored `close` cruiser makes it a deterministic decisive result
       (`BattleOutcomeTest` repurposed to pin the terminal outcome); re-establish the heavy-mirror TTK
       and passive/random agency-delta baselines on 100-seed sweeps in U7.)*
-- [ ] U6 — Turret target suitability
+- [x] U6 — Turret target suitability
+      *(Execution note 2026-07-07: `updateFireControl` now calls `mostSuitableTarget` instead of
+      `nearestValidTarget` (the latter still serves the attack-run REPOSITION pick). Pure scorer
+      `TargetSuitability.score = hitChance(evasion − toHit) × expectedDamage`, where `expectedDamage`
+      is a **mean-value, RNG-free proxy** of `KineticImpactResolver`'s AP/HE branches (reuses its
+      published shaping constants, so it can't drift from the real model); drag decay uses the
+      closed-form `effAP = AP × (1 − dragK·d/speed)`. New AI-visibility accessors: `Turret.projectileStats`,
+      `Ship.expectedArmourToward(source)` (belt armour resolved via `ArmourStats.forNormal` toward the
+      shooter — so AP hunters prefer softer facings) + cached `beltArmour`, `Ship.evasionModifier`.
+      **Tie-break (R7):** score desc, then nearer, then list order — flat suitability (incl. all-zero /
+      out-of-range) degenerates to today's nearest, so behaviour is preserved wherever the score can't
+      distinguish. New `TargetSuitabilityTests` (PDC→interceptor / Ram→cruiser over a nearer wrong
+      target, focus-fire lock still constrains, flat→nearest, order-independence). `PASSIVE_GOLDEN_5EED`
+      deliberately re-pinned `f92f68eb0053` → `3ffeb1d0e480` (143 impacts/11 lost → 120/10 — fewer
+      wasted no-fuse shots is the intended effect); harness determinism assertions still green.
+      **Carried to U7:** measure the suitability effect on a mixed-arms sweep (does the PDC-shoots-
+      interceptor redirect actually change TTK / screen survival?).)*
 - [ ] U7 — Validation sweeps & fold-back
 
 ### U1 — Arc enforcement in `Turret` (R1)

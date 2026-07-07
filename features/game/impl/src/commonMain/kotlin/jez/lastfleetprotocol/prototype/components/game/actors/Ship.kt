@@ -34,6 +34,7 @@ import jez.lastfleetprotocol.prototype.components.game.physics.ShipPhysics
 import jez.lastfleetprotocol.prototype.components.game.render.literal.NoOpShipRenderer
 import jez.lastfleetprotocol.prototype.components.game.render.literal.ShipRenderer
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
+import jez.lastfleetprotocol.prototype.components.gamecore.data.ArmourStats
 import jez.lastfleetprotocol.prototype.components.gamecore.data.GunData
 import jez.lastfleetprotocol.prototype.components.gamecore.data.TurretConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.data.effectiveRangeM
@@ -791,6 +792,31 @@ class Ship(
         armourSegments.nearestExternal(worldToCanonicalLocal(world))
 
     /**
+     * The ship's representative belt armour (U6, R6): the highest-hardness authored hull armour —
+     * the belt a shell must defeat. Cached at construction (hull roster is fixed). Null for hull-less
+     * fixtures, which the suitability scorer reads as "no armour" (everything fuses).
+     */
+    private val beltArmour: ArmourStats? = spec.hulls.maxByOrNull { it.armour.hardness }?.armour
+
+    /** This ship's evasion contribution to an incoming shell's miss chance (U6 scorer reads a target's). */
+    internal val evasionModifier: Float get() = spec.combatStats.evasionModifier
+
+    /**
+     * The target's **expected facing armour** as seen from [source] (U6, R6): the [beltArmour]
+     * resolved for the facing a shot fired from [source] would strike. Uses authored base armour,
+     * not the live weakened segments — a stable, pre-fire estimate for turret target selection, so
+     * an AP hunter prefers the softer flank/rear and a PDC avoids belts it cannot fuse. Hull-less
+     * fixtures return zero armour (hardness/density 0 ⇒ everything penetrates).
+     */
+    internal fun expectedArmourToward(source: SceneOffset): ArmourStats {
+        val belt = beltArmour ?: return ZERO_ARMOUR
+        // In the canonical ship-local frame the ship centre is the origin, so the source's mapped
+        // position is exactly the outward normal of the facing pointing at it (forNormal normalises).
+        val local = worldToCanonicalLocal(source)
+        return belt.forNormal(local.x.raw, local.y.raw)
+    }
+
+    /**
      * Find the forward-most hull vertex (+X in ship-local space) and return it
      * as a SceneOffset from the ship's pivot. Used to position the [HeadingIndicator].
      */
@@ -849,6 +875,9 @@ class Ship(
          * track within ~250ms — well under typical engagement timescales.
          */
         private const val ACCELERATION_EMA_ALPHA = 0.05f
+
+        /** Facing armour for a hull-less fixture (U6): no armour ⇒ every shell fuses. */
+        private val ZERO_ARMOUR = ArmourStats(hardness = 0f, density = 0f)
     }
 }
 

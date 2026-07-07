@@ -147,7 +147,7 @@ class BasicAI(
         if (retargetTimerMs <= 0) {
             retargetTimerMs = retargetIntervalMs
             if (ship.shipSystems.hasFireControl()) {
-                currentTarget = nearestValidTarget(ship, targets)
+                currentTarget = mostSuitableTarget(ship, targets)
             }
         }
 
@@ -378,4 +378,37 @@ internal fun nearestValidTarget(ship: Ship, candidates: List<Ship>): Ship? {
         }
     }
     return nearest
+}
+
+/**
+ * The most *suitable* fire-control target among [candidates] for [ship] (Spinal-Weapons U6, R6):
+ * the enemy with the highest [TargetSuitability] score, honouring the ship's focus-fire
+ * [Ship.targetFilter] exactly as [nearestValidTarget] does. Distinct from that function — which the
+ * attack-run REPOSITION pick still uses for run geometry — this drives which enemy the turrets shoot.
+ *
+ * **Tie-break (deterministic, R7):** primary key is the suitability score; ties break to the *nearer*
+ * candidate, and exact score-and-distance ties to the first in [candidates] order (the stable
+ * targetProvider ordering). This keeps the plan's list-order stability while preserving today's
+ * nearest-target behaviour whenever suitability is flat — including when no candidate is damageable
+ * (all score 0), so a ship with nothing it can hurt still closes on the nearest to change that.
+ * Allocation- and RNG-free in the loop.
+ */
+internal fun mostSuitableTarget(ship: Ship, candidates: List<Ship>): Ship? {
+    val filter = ship.targetFilter
+    var best: Ship? = null
+    var bestScore = -1f
+    var bestDistSq = Float.MAX_VALUE
+    for (candidate in candidates) {
+        if (!candidate.isValidTarget()) continue
+        if (!filter.allows(candidate)) continue
+        val score = TargetSuitability.score(ship, candidate)
+        val delta = candidate.body.position - ship.body.position
+        val distSq = delta.length().raw.let { it * it }
+        if (score > bestScore || (score == bestScore && distSq < bestDistSq)) {
+            bestScore = score
+            bestDistSq = distSq
+            best = candidate
+        }
+    }
+    return best
 }

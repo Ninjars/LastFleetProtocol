@@ -106,6 +106,13 @@ class Turret(
     internal val effectiveRangeM: Float = gunData.projectileStats.effectiveRangeM()
 
     /**
+     * The mounted weapon's projectile stats (damage, AP, ammo type, drag), `internal` for the U6
+     * target-suitability scorer (`TargetSuitability`) — a ship reads its own turrets' shell profiles
+     * to prefer targets each weapon can actually damage. External callers should not read this.
+     */
+    internal val projectileStats get() = gunData.projectileStats
+
+    /**
      * When false, [update] short-circuits: target is dropped, aim angle is cleared,
      * and the gun stops firing. Set by the parent [Ship] synchronously at the
      * lifecycle transition out of `Active` — avoids the ActorManager child-update
