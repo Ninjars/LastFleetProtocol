@@ -17,6 +17,13 @@ data class ShipConfig(
      * constructions stay valid; blank/unknown values fall back to a generic icon.
      */
     val shipClass: String = "",
+    /**
+     * Spinal-Weapons U4 (R4, C4): the ship's authored combat-manoeuvring behaviour. `"line"`
+     * (default) is the existing orbit/chase line ship; `"attack_run"` is a light spinal craft that
+     * fights in a REPOSITION→RUN→BREAK loop. Sourced from the keel's `KeelAttributes.combatBehaviour`;
+     * the runtime maps it via [CombatBehaviour]. Behaviour is authored data, never class-sniffed (C4).
+     */
+    val combatBehaviour: String = CombatBehaviour.LINE,
 ) {
     /**
      * Total mass derived from all hulls, armour contributions, and internal systems.
@@ -28,6 +35,12 @@ data class ShipConfig(
             }.toFloat()
             return hullMass + internalSystems.sumOf { it.mass.toDouble() }.toFloat()
         }
+}
+
+/** Canonical [ShipConfig.combatBehaviour] values. Plain constants so authored JSON stays terse. */
+object CombatBehaviour {
+    const val LINE = "line"
+    const val ATTACK_RUN = "attack_run"
 }
 
 /**

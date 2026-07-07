@@ -142,6 +142,9 @@ class Turret(
     internal val remainingRearmMs: Int get() = gun.remainingRearmMs
     internal fun beginRearm() = gun.beginPrematureRearm()
 
+    /** Whether the backing weapon module is currently operational (U4: attack runs hold if offline). */
+    internal fun isOperational(): Boolean = weaponModuleOperational()
+
     private val gun: Gun by lazy {
         Gun(
             // Spawn from the turret's mount point itself — the old forward

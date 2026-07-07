@@ -216,7 +216,12 @@ shifts — recorded in the battleplans brainstorm, D4).
       `magazineSize`/`burstIntervalMs`/`rearmMs`, so no schema fields were added. U4a added the
       two genuinely-missing pieces: **premature rearm** + AI-visible accessors, and extracted the
       ammo bookkeeping into a pure `Magazine` for testability.)*
-- [ ] U4 — Attack-run state machine
+- [x] U4 — Attack-run state machine
+      *(Execution note 2026-07-06: structure landed — REPOSITION→RUN→BREAK with C2 transition
+      rules, `combatBehaviour: "attack_run"` schema field, per-ship state in `BasicAI`. Geometry +
+      timing in pure `AttackRunGeometry`; state machine in `AttackRunBehaviour`. Per-pass gates
+      (a)–(c) [≥80% magazine, ≥70% rear hits, speed≥70%] are physics/authoring-dependent and
+      deferred to U7 harness sweeps, per the plan's own "re-pinnable, U7-validated" note.)*
 - [ ] U5 — Engagement-range audit & retune
 - [ ] U6 — Turret target suitability
 - [ ] U7 — Validation sweeps & fold-back

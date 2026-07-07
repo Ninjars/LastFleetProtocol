@@ -293,10 +293,7 @@ class ShipNavigator(
     private fun computeTurnRate(
         movementConfig: MovementConfig,
         mass: Float,
-    ): Float {
-        if (mass <= 0f) return 0f
-        return movementConfig.angularThrust / mass * TURN_RATE_SCALE
-    }
+    ): Float = ShipTurnRate.degreesPerSecond(movementConfig, mass)
 
     private fun normalizeAngle(
         rawDelta: AngleRadians,
@@ -331,15 +328,5 @@ class ShipNavigator(
         private const val MIN_SCORE_DT = 0.016f
         private const val THRUST_ALIGNMENT_THRESHOLD = 0.1f
         private const val LATERAL_THRUST_ALIGNMENT_THRESHOLD = 0.28f
-
-        /**
-         * Multiplier on `angularThrust / mass` to produce a turn rate in
-         * degrees-per-second. Bumped from 50 (~4°/s on the standard cruiser —
-         * a 90° turn took 21s, sluggish for combat) to 250 (~22°/s, ~4s for
-         * 90°). The formula has no physical units, so the constant is purely
-         * a feel-tuning lever; cruisers stay clearly slower than corvettes
-         * via their lower angularThrust:mass ratio.
-         */
-        private const val TURN_RATE_SCALE = 250f
     }
 }

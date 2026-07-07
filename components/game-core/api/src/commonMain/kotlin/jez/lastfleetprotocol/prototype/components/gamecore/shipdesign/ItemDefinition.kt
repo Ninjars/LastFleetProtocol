@@ -145,6 +145,13 @@ sealed interface ItemAttributes {
         val lift: Float = 0f,
         val shipClass: String = "",
         /**
+         * Spinal-Weapons U4 (R4, C4): authored combat behaviour — `"line"` (default) or
+         * `"attack_run"` (light spinal craft that fights in a REPOSITION→RUN→BREAK loop). Scopes the
+         * whole ship, so it lives on the keel alongside [shipClass]. Threads to
+         * `ShipConfig.combatBehaviour` → `ShipSpec`. Default `"line"` keeps existing ships unchanged.
+         */
+        val combatBehaviour: String = "line",
+        /**
          * Per-ship evasion (Phase 3 / U10 + U11, R15) — the focus-fire disperser fed to the resolver's
          * to-hit check via [jez.lastfleetprotocol.prototype.components.gamecore.data.CombatStats]. Sits
          * on the keel because it scopes the whole hull. Higher = harder to hit (a fast light fighter),

@@ -6,6 +6,7 @@ import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.actors.ShipSpec
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
+import jez.lastfleetprotocol.prototype.components.gamecore.data.CombatBehaviour
 import jez.lastfleetprotocol.prototype.components.gamecore.data.CombatStats
 import jez.lastfleetprotocol.prototype.components.gamecore.data.GunData
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemSpec
@@ -98,6 +99,42 @@ object BasicAITestShips {
         targetProvider: () -> List<Ship> = { emptyList() },
     ): Ship = Ship(
         spec = makeSpec(),
+        initialPosition = position,
+        teamId = teamId,
+        targetProvider = targetProvider,
+        shipSystems = systems,
+        turretsConfig = listOf(
+            TurretConfig(
+                offsetX = 0f, offsetY = 0f, pivotX = 0f, pivotY = 0f,
+                gunData = standardGun,
+                defaultFacing = 0f, minArc = -0.0436f, maxArc = 0.0436f,
+                isSpinal = true,
+            ),
+        ),
+    )
+
+    /**
+     * A light spinal craft (`combatBehaviour = "attack_run"`, U4) with one spinal mount and a real
+     * turn rate (non-zero angularThrust/mass) so the attack-run turn-in predicate is exercisable.
+     */
+    fun attackRunShip(
+        position: SceneOffset = SceneOffset.Zero,
+        teamId: String = Ship.TEAM_PLAYER,
+        systems: ShipSystems = makeSystems(),
+        targetProvider: () -> List<Ship> = { emptyList() },
+    ): Ship = Ship(
+        spec = ShipSpec(
+            totalMass = 100f,
+            movementConfig = MovementConfig(
+                forwardThrust = 1000f,
+                lateralThrust = 500f,
+                reverseThrust = 500f,
+                angularThrust = 100f, // turnRate = 100/100 * 250 = 250 °/s
+            ),
+            combatStats = CombatStats(evasionModifier = 1f),
+            hulls = emptyList(),
+            combatBehaviour = CombatBehaviour.ATTACK_RUN,
+        ),
         initialPosition = position,
         teamId = teamId,
         targetProvider = targetProvider,

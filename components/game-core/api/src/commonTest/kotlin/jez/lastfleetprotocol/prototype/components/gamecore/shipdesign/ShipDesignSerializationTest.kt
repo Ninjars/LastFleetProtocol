@@ -404,6 +404,7 @@ class ShipDesignSerializationTest {
                 maxHp = 150f,
                 lift = 250f,
                 shipClass = "fighter",
+                combatBehaviour = "attack_run",
             ),
         )
 
@@ -422,6 +423,8 @@ class ShipDesignSerializationTest {
         assertEquals(150f, attrs.maxHp)
         assertEquals(250f, attrs.lift)
         assertEquals("fighter", attrs.shipClass)
+        // Spinal-Weapons U4 (C4): authored combat behaviour round-trips.
+        assertEquals("attack_run", attrs.combatBehaviour)
     }
 
     @Test
@@ -448,6 +451,7 @@ class ShipDesignSerializationTest {
         assertEquals(100f, attrs.maxHp)
         assertEquals(0f, attrs.lift)
         assertEquals("", attrs.shipClass)
+        assertEquals("line", attrs.combatBehaviour, "un-authored keels default to the line behaviour")
     }
 
     @Test

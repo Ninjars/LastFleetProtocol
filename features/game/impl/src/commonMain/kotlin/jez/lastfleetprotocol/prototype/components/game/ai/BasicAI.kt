@@ -6,6 +6,7 @@ import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
 import com.pandulapeter.kubriko.types.AngleRadians
 import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
+import jez.lastfleetprotocol.prototype.components.gamecore.data.CombatBehaviour
 import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture
 import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementRange
 import jez.lastfleetprotocol.prototype.components.game.squadron.MovementBehaviour
@@ -65,6 +66,13 @@ class BasicAI(
     private var spinalAiming: Boolean = false
 
     /**
+     * The attack-run state machine (U4), created lazily since only `combatBehaviour = "attack_run"`
+     * ships use it. Per-`BasicAI` (hence per-ship) so its phase/latched-target state dies with the
+     * actor — no cross-battle leakage, no injected manager (per the game-state dual-instance doc).
+     */
+    private val attackRun: AttackRunBehaviour by lazy { AttackRunBehaviour() }
+
+    /**
      * The squadron command this AI consumes each frame. **Set externally by the squadron tick
      * (Unit 4) before [update] runs.** Defaults to [SquadronCommand.HoldAndFire] — the defensive
      * baseline: fire freely but never auto-commit / never move-to-engage on its own. Modelled as a
@@ -83,6 +91,13 @@ class BasicAI(
     }
 
     override fun update(ship: Ship, deltaMs: Int) {
+        // U4 (R4/C4): attack-run ships hand movement, heading, targeting, and rearm to their own
+        // REPOSITION→RUN→BREAK state machine. Line ships keep the orbit/chase + spinal-aim path.
+        if (ship.combatBehaviour == CombatBehaviour.ATTACK_RUN) {
+            attackRun.update(ship, command)
+            return
+        }
+
         val target = updateFireControl(ship, deltaMs)
 
         // Move-to-engage is gated on Committed ONLY (R12). Held/Idle/Repositioning never run the
@@ -132,7 +147,7 @@ class BasicAI(
         if (retargetTimerMs <= 0) {
             retargetTimerMs = retargetIntervalMs
             if (ship.shipSystems.hasFireControl()) {
-                currentTarget = findNearestValidTarget(ship, targets)
+                currentTarget = nearestValidTarget(ship, targets)
             }
         }
 
@@ -190,30 +205,6 @@ class BasicAI(
         } else {
             fallbackWeaponRange
         }
-    }
-
-    private fun findNearestValidTarget(
-        ship: Ship,
-        targets: List<Ship>,
-    ): Ship? {
-        var nearest: Ship? = null
-        var nearestDistSq = Float.MAX_VALUE
-
-        // Squadron-scoped focus-fire constraint (Unit 5, R7). Read once per selection; the default
-        // TargetFilter.All admits everything, so autonomous globally-nearest (R10) is unchanged.
-        // Allocation-free in the loop: `allows` is a membership test, not a new list/lambda.
-        val filter = ship.targetFilter
-        for (candidate in targets) {
-            if (!candidate.isValidTarget()) continue
-            if (!filter.allows(candidate)) continue
-            val delta = candidate.body.position - ship.body.position
-            val distSq = delta.length().raw.let { it * it }
-            if (distSq < nearestDistSq) {
-                nearestDistSq = distSq
-                nearest = candidate
-            }
-        }
-        return nearest
     }
 
     private fun calculateEngagementPosition(
@@ -352,4 +343,26 @@ internal object SpinalAim {
         val fraction = if (currentlyAiming) EXIT_FRACTION else ENTER_FRACTION
         return distance <= range * fraction
     }
+}
+
+/**
+ * Nearest valid target among [candidates] for [ship], honouring its focus-fire [Ship.targetFilter]
+ * (default [Ship.TargetFilter.All] admits everything → globally-nearest, R10). Shared by [BasicAI]'s
+ * fire-control and the attack-run behaviour's REPOSITION target pick. Allocation-free in the loop.
+ */
+internal fun nearestValidTarget(ship: Ship, candidates: List<Ship>): Ship? {
+    var nearest: Ship? = null
+    var nearestDistSq = Float.MAX_VALUE
+    val filter = ship.targetFilter
+    for (candidate in candidates) {
+        if (!candidate.isValidTarget()) continue
+        if (!filter.allows(candidate)) continue
+        val delta = candidate.body.position - ship.body.position
+        val distSq = delta.length().raw.let { it * it }
+        if (distSq < nearestDistSq) {
+            nearestDistSq = distSq
+            nearest = candidate
+        }
+    }
+    return nearest
 }

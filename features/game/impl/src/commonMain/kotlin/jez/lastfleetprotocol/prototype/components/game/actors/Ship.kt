@@ -28,6 +28,7 @@ import jez.lastfleetprotocol.prototype.components.game.combat.systemStateChangeE
 import jez.lastfleetprotocol.prototype.components.game.systems.ArmourSegment
 import jez.lastfleetprotocol.prototype.components.game.systems.ArmourSegments
 import jez.lastfleetprotocol.prototype.components.game.navigation.ShipNavigator
+import jez.lastfleetprotocol.prototype.components.game.navigation.ShipTurnRate
 import jez.lastfleetprotocol.prototype.components.game.physics.ShipPhysics
 import jez.lastfleetprotocol.prototype.components.game.render.literal.NoOpShipRenderer
 import jez.lastfleetprotocol.prototype.components.game.render.literal.ShipRenderer
@@ -231,6 +232,19 @@ class Ship(
     fun beginPrimarySpinalRearm() {
         primarySpinal?.turret?.beginRearm()
     }
+
+    /** True iff the ship has a primary spinal mount and its weapon module is operational (U4). */
+    fun isPrimarySpinalOnline(): Boolean = primarySpinal?.turret?.isOperational() == true
+
+    /** Authored combat behaviour ("line" / "attack_run"), Spinal-Weapons U4 (C4). */
+    val combatBehaviour: String get() = spec.combatBehaviour
+
+    /**
+     * Effective turn rate (degrees/second) under the shared [ShipTurnRate] model — the same rate the
+     * navigator rotates at. The attack-run AI (U4) uses it to budget alignment time in its turn-in
+     * predicate. Re-derived each call because Phase-3 damage changes mass mid-battle.
+     */
+    fun turnRateDegPerSec(): Float = ShipTurnRate.degreesPerSecond(spec.movementConfig, physics.mass)
 
     override val actors: List<Actor> = hullColliders + turrets + headingIndicator
 
