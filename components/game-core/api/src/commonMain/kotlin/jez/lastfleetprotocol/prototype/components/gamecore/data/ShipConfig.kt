@@ -24,6 +24,16 @@ data class ShipConfig(
      * the runtime maps it via [CombatBehaviour]. Behaviour is authored data, never class-sniffed (C4).
      */
     val combatBehaviour: String = CombatBehaviour.LINE,
+    /**
+     * Spinal-Weapons U5 (R5): the ship's authored **default engagement posture** — its
+     * ammunition-doctrine self-knowledge (`docs/ship.md`: HE screens stand off, AP hunters close
+     * for penetration margin). `"standoff"` (default) is the historical Orbit + Effective line;
+     * `"close"` is Chase + Close. Sourced from the keel's `KeelAttributes.combatPosture`; consumed
+     * only when no admiral posture is in force (the bottom of the precedence chain
+     * *manual order > plan directive > authored default*). Behaviour is authored data, never
+     * class-sniffed (C4). The runtime maps the string via [CombatPosture].
+     */
+    val combatPosture: String = CombatPosture.STANDOFF,
 ) {
     /**
      * Total mass derived from all hulls, armour contributions, and internal systems.
@@ -41,6 +51,18 @@ data class ShipConfig(
 object CombatBehaviour {
     const val LINE = "line"
     const val ATTACK_RUN = "attack_run"
+}
+
+/**
+ * Canonical [ShipConfig.combatPosture] values (Spinal-Weapons U5, R5). Plain constants so authored
+ * JSON stays terse; the runtime (`ShipSpec.fromConfig`) maps each to an `EngagementPosture`.
+ * [STANDOFF] = Orbit + Effective (HE/screen doctrine, and the historical default); [CLOSE] =
+ * Chase + Close (AP-hunter doctrine — close for penetration margin). Extensible to further named
+ * doctrines later; an unknown string maps to [STANDOFF] (safe default).
+ */
+object CombatPosture {
+    const val STANDOFF = "standoff"
+    const val CLOSE = "close"
 }
 
 /**

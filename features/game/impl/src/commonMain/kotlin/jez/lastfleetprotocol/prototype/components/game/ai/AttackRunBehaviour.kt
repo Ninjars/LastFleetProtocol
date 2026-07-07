@@ -87,7 +87,7 @@ class AttackRunBehaviour {
             targetVelocity = target.velocity,
             shipPos = ship.body.position,
         )
-        val fraction = AttackRunGeometry.runStartFraction(committed.posture.range)
+        val fraction = AttackRunGeometry.runStartFraction(committed.resolvedPosture(ship).range)
         val runStart = AttackRunGeometry.runStartPoint(
             targetPos = target.body.position,
             approachDir = approach,

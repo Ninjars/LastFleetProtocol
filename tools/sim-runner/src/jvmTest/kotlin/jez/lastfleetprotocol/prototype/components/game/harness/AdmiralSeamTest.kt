@@ -36,13 +36,17 @@ class AdmiralSeamTest {
         const val SEED = 0x5EEDL
 
         /**
-         * The seed-`0x5EED` impact digest at [MAX_TICKS] on the pre-seam tree (137 impacts / 10
-         * lost), measured by stashing this unit's changes and running `MasterSeedDeterminismTest`.
-         * A PASSIVE player admiral must still reproduce it exactly — the R7 regression tripwire for
-         * the combat + enemy-admiral path. (The U2 note's `74002f80409d` is stale: it predates the
-         * U3/U4/U5 event-emission changes, which shifted the digest while combat stayed identical.)
+         * The seed-`0x5EED` impact digest at [MAX_TICKS] with a PASSIVE player admiral — the R7
+         * regression tripwire for the combat + enemy-admiral path.
+         *
+         * **Re-pinned for Spinal-Weapons U5 (R5): `55fbca6294f0` → `f92f68eb0053`** (was 137 impacts /
+         * 10 lost, now 143 / 11). This is a *deliberate, behaviour-changing* re-pin, not a regression:
+         * U5 retuned `ORBIT_RANGE_FRACTION` 0.8 → 0.65 and made `Committed.posture` optional, so a
+         * passive-driven (order-less) squadron now fights on each ship's *authored default* posture
+         * instead of the old hardcoded Orbit/Effective@0.8. Both changes shift the passive battle. The
+         * value is measured by running this test and reading the printed `[u6/r7]` digest.
          */
-        const val PASSIVE_GOLDEN_5EED = "55fbca6294f0"
+        const val PASSIVE_GOLDEN_5EED = "f92f68eb0053"
     }
 
     private fun run(kind: AdmiralKind) =

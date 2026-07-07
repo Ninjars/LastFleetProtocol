@@ -1,6 +1,7 @@
 package jez.lastfleetprotocol.prototype.components.game.managers
 
 import com.pandulapeter.kubriko.types.SceneOffset
+import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture
 import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementRange
 import jez.lastfleetprotocol.prototype.components.game.squadron.MovementBehaviour
 import jez.lastfleetprotocol.prototype.components.game.squadron.OrbitDirection
@@ -123,7 +124,9 @@ class SquadronCommandManager(
      */
     fun togglePosture(axis: PostureAxis) {
         val sq = selected() ?: return
-        val current = sq.posture
+        // A player toggle always produces an *explicit* posture (the top of the precedence chain). If
+        // the squadron was unspecified (U5), start from the displayed Default and flip from there.
+        val current = sq.posture ?: EngagementPosture.Default
         val next = when (axis) {
             PostureAxis.Movement -> current.copy(
                 movement = if (current.movement == MovementBehaviour.Orbit) {

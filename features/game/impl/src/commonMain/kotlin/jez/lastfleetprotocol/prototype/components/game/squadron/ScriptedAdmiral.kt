@@ -21,9 +21,15 @@ package jez.lastfleetprotocol.prototype.components.game.squadron
  *
  * @param cadenceMs how often the admiral re-evaluates and re-issues (default ~3 s — brisk enough to
  *   chase a collapsing wing, slow enough that a manoeuvre develops before the next order).
+ * @param pressPosture whether to impose the aggressive [PRESS_POSTURE] (Spinal-Weapons U5, R5).
+ *   `true` (default) presses in with Chase/Close. `false` is the **authored-default variant**:
+ *   concentrate force on the weak wing but leave posture *unspecified*, so each ship fights at its
+ *   authored range/movement — lets a U7 sweep contrast directed command with and without an imposed
+ *   posture.
  */
 class ScriptedAdmiral(
     private val cadenceMs: Int = DEFAULT_CADENCE_MS,
+    private val pressPosture: Boolean = true,
 ) : Admiral {
 
     /** Sim-time accumulated toward the next decision beat. Pre-armed so the first tick decides. */
@@ -49,7 +55,8 @@ class ScriptedAdmiral(
             squadron.designateFocusFire(focus)
             // A fresh standing order would break an engaged squadron's lock; leave it committed.
             if (squadron.isEngaged) continue
-            squadron.setPosture(PRESS_POSTURE)
+            // U5: press in explicitly, or (authored-default variant) leave posture unspecified.
+            squadron.setPosture(if (pressPosture) PRESS_POSTURE else null)
             squadron.issue(StandingOrder.Assault)
         }
     }

@@ -44,6 +44,7 @@
                 "maxHp": 150.0,
                 "lift": 200.0,
                 "shipClass": "fighter",
+                "combatPosture": "standoff",
                 "evasionModifier": 0.30,
                 "damageControlTeams": 2,
                 "repairRatePerSecond": 5.0,

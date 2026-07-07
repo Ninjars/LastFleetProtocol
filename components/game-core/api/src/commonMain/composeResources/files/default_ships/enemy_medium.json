@@ -44,6 +44,7 @@
                 "maxHp": 130.0,
                 "lift": 180.0,
                 "shipClass": "frigate",
+                "combatPosture": "standoff",
                 "evasionModifier": 0.15,
                 "damageControlTeams": 2,
                 "repairRatePerSecond": 4.0,

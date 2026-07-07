@@ -28,6 +28,7 @@ import jez.lastfleetprotocol.prototype.components.game.combat.systemStateChangeE
 import jez.lastfleetprotocol.prototype.components.game.systems.ArmourSegment
 import jez.lastfleetprotocol.prototype.components.game.systems.ArmourSegments
 import jez.lastfleetprotocol.prototype.components.game.navigation.ShipNavigator
+import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture
 import jez.lastfleetprotocol.prototype.components.game.navigation.ShipTurnRate
 import jez.lastfleetprotocol.prototype.components.game.physics.ShipPhysics
 import jez.lastfleetprotocol.prototype.components.game.render.literal.NoOpShipRenderer
@@ -238,6 +239,13 @@ class Ship(
 
     /** Authored combat behaviour ("line" / "attack_run"), Spinal-Weapons U4 (C4). */
     val combatBehaviour: String get() = spec.combatBehaviour
+
+    /**
+     * Authored **default engagement posture** (Spinal-Weapons U5, R5) — this ship's ammunition-doctrine
+     * fallback, used by the AI when no admiral posture is in force (bottom of the precedence chain
+     * *manual order > plan directive > authored default*).
+     */
+    val defaultCombatPosture: EngagementPosture get() = spec.defaultCombatPosture
 
     /**
      * Effective turn rate (degrees/second) under the shared [ShipTurnRate] model — the same rate the

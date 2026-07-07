@@ -5,6 +5,7 @@ import com.pandulapeter.kubriko.types.SceneOffset
 import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.actors.ShipSpec
+import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
 import jez.lastfleetprotocol.prototype.components.gamecore.data.CombatBehaviour
 import jez.lastfleetprotocol.prototype.components.gamecore.data.CombatStats
@@ -54,7 +55,9 @@ object BasicAITestShips {
         ),
     )
 
-    private fun makeSpec(): ShipSpec = ShipSpec(
+    private fun makeSpec(
+        defaultCombatPosture: EngagementPosture = EngagementPosture.Default,
+    ): ShipSpec = ShipSpec(
         totalMass = 100f,
         movementConfig = MovementConfig(
             forwardThrust = 0f,
@@ -64,6 +67,7 @@ object BasicAITestShips {
         ),
         combatStats = CombatStats(evasionModifier = 1f),
         hulls = emptyList(),
+        defaultCombatPosture = defaultCombatPosture,
     )
 
     /**
@@ -75,9 +79,10 @@ object BasicAITestShips {
         position: SceneOffset = SceneOffset.Zero,
         teamId: String = Ship.TEAM_PLAYER,
         systems: ShipSystems = makeSystems(),
+        defaultCombatPosture: EngagementPosture = EngagementPosture.Default,
         targetProvider: () -> List<Ship> = { emptyList() },
     ): Ship = Ship(
-        spec = makeSpec(),
+        spec = makeSpec(defaultCombatPosture),
         initialPosition = position,
         teamId = teamId,
         targetProvider = targetProvider,

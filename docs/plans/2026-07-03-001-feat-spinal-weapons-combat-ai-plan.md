@@ -222,7 +222,21 @@ shifts — recorded in the battleplans brainstorm, D4).
       timing in pure `AttackRunGeometry`; state machine in `AttackRunBehaviour`. Per-pass gates
       (a)–(c) [≥80% magazine, ≥70% rear hits, speed≥70%] are physics/authoring-dependent and
       deferred to U7 harness sweeps, per the plan's own "re-pinnable, U7-validated" note.)*
-- [ ] U5 — Engagement-range audit & retune
+- [x] U5 — Engagement-range audit & retune
+      *(Execution note 2026-07-07: `ORBIT_RANGE_FRACTION` 0.8 → 0.65 (single RHO constant; mirrors in
+      `DebugVisualiser`/`DemoScenarioPreset` moved with it). `Committed.posture` made **optional** with
+      the fallback chain landed: authored per-ship `combatPosture` (`"standoff"`/`"close"`) on the keel
+      → `ShipConfig` → `ShipSpec.defaultCombatPosture` → `Ship`; `Squadron.posture` is now nullable
+      (spawns unspecified), `stateRecord()` displays `Default` so the command bar/UI is untouched;
+      `Committed.resolvedPosture(ship)` picks explicit-order-else-authored-default. `RandomAdmiral`
+      (`setsPosture`) + `ScriptedAdmiral` (`pressPosture`) gained the authored-default variant. Default
+      ships authored (cruiser `close`, screens `standoff`). Characterization goldens updated to 0.65;
+      new `BasicAIPostureFallbackTests` (heterogeneous fallback + explicit override) + admiral-variant
+      tests. `PASSIVE_GOLDEN_5EED` deliberately re-pinned `55fbca6294f0` → `f92f68eb0053`. Sanity sweep
+      healthy (no stalemates). **Carried to U7:** heavy-mirror is no longer a ~5 s mutual-annihilation
+      DRAW — the retune + authored `close` cruiser makes it a deterministic decisive result
+      (`BattleOutcomeTest` repurposed to pin the terminal outcome); re-establish the heavy-mirror TTK
+      and passive/random agency-delta baselines on 100-seed sweeps in U7.)*
 - [ ] U6 — Turret target suitability
 - [ ] U7 — Validation sweeps & fold-back
 

@@ -105,7 +105,7 @@ class BasicAI(
         // repositioning ship's destination is owned by the squadron tick (Unit 4), not BasicAI.
         when (val c = command) {
             is SquadronCommand.Committed ->
-                if (target != null) moveToEngage(ship, target, c.posture, c.orbitDirection)
+                if (target != null) moveToEngage(ship, target, c.resolvedPosture(ship), c.orbitDirection)
             SquadronCommand.HoldAndFire,
             SquadronCommand.Repositioning -> Unit // fire-control only; no move-to-engage here.
         }
@@ -255,11 +255,17 @@ class BasicAI(
 
     private companion object {
         /**
-         * Orbit fraction of the ship's largest turret effective range. Invariant:
-         * `ORBIT_RANGE_FRACTION < 1.0f` — the AI orbits inside firing range, so
-         * its turrets can actually shoot the target it's pursuing.
+         * Orbit fraction of the ship's largest turret effective range (the **Effective** posture
+         * band). Invariant: `ORBIT_RANGE_FRACTION < 1.0f` — the AI orbits inside firing range, so its
+         * turrets can actually shoot the target it's pursuing.
+         *
+         * **Spinal-Weapons U5 (R5) retune: 0.8 → 0.65.** The drag model puts shell arrival speed at
+         * `1 − 0.7 × (d/R)` of muzzle, so AP effectiveness collapses at long range: at 0.8×R shells
+         * land at 44% muzzle (AP effectively dead), at 0.65×R at ~55% — inside the `fleet_design.md`
+         * §5 "effective" band (50–75%) where same-tier AP is at least marginal. This is the single
+         * named orbit constant (RHO pattern); its debug mirror is `DebugVisualiser.RANGE_RING_ORBIT_FRACTION`.
          */
-        const val ORBIT_RANGE_FRACTION = 0.8f
+        const val ORBIT_RANGE_FRACTION = 0.65f
 
         /**
          * Engagement fraction for the **Close** range posture — nearer the target than the
@@ -311,14 +317,21 @@ sealed interface SquadronCommand {
 
     /**
      * Engaged — release the target-relative orbit and close on the locked target. [posture] is the
-     * standing engagement posture (range + Orbit/Chase); [orbitDirection] is the latched sweep
+     * standing engagement posture (range + Orbit/Chase) **or `null`** when the admiral has issued no
+     * explicit posture (Spinal-Weapons U5, R5) — the ship then falls back to its *authored default*
+     * ([Ship.defaultCombatPosture]), the bottom of the precedence chain
+     * *manual order > plan directive > authored default*. [orbitDirection] is the latched sweep
      * direction (CW/CCW per the squadron's side of the inter-fleet axis), applied to the Orbit
-     * perpendicular offset. Default posture + CounterClockwise reproduces the exact Phase-1 orbit.
+     * perpendicular offset. Explicit default posture + CounterClockwise reproduces the Phase-1 orbit
+     * (at the U5 range fraction).
      */
     data class Committed(
-        val posture: EngagementPosture = EngagementPosture.Default,
+        val posture: EngagementPosture? = null,
         val orbitDirection: OrbitDirection = OrbitDirection.CounterClockwise,
-    ) : SquadronCommand
+    ) : SquadronCommand {
+        /** The posture to fight with: the explicit admiral order if any, else [ship]'s authored default. */
+        fun resolvedPosture(ship: Ship): EngagementPosture = posture ?: ship.defaultCombatPosture
+    }
 }
 
 /**

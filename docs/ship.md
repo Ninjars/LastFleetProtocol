@@ -110,6 +110,17 @@ across contrasting roles: an evasive HE light fighter, a combined-arms frigate, 
 deep-critical cruiser. The fleet-authoring invariant: any force meant to beat thick armour fields HE
 coverage (combined arms is a composition property, since there is no mid-combat ammo switching).
 
+- **Engagement range is ammunition doctrine.** Shell arrival speed decays with range (drag model:
+  `1 − 0.7 × d/R` of muzzle), and AP penetration scales with arrival speed — so *where a ship chooses
+  to fight is a weapon decision, not just a positioning one*. HE ships **stand off** (HE is
+  range-insensitive; hold the outer band and stay safe), while AP hunters **close** for the arrival
+  speed their penetration needs. Each keel authors a default `combatPosture` (`"standoff"` = Orbit +
+  Effective, the default; `"close"` = Chase + Close) encoding this self-knowledge. It is the *authored
+  default* at the bottom of the command precedence chain **manual admiral order > (future) battleplan
+  directive > authored default**: a ship fights on its own doctrine until an admiral imposes an
+  explicit posture on its squadron. (Spinal-Weapons U5; the "effective" orbit band is `0.65 × R`,
+  inside the 50–75% design band where same-tier AP is at least marginal.)
+
 ## Slot-Based Authoring
 
 Ship design JSON format v4 uses slot assignments for runtime systems instead of free-placed modules

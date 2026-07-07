@@ -5,6 +5,7 @@ import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.ai.BasicAITestShips.armedShip
 import jez.lastfleetprotocol.prototype.components.game.ai.BasicAITestShips.makeSystems
 import jez.lastfleetprotocol.prototype.components.game.ai.BasicAITestShips.point
+import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType
 import kotlin.math.sqrt
 import kotlin.test.Test
@@ -40,18 +41,23 @@ class BasicAICharacterizationTests {
     /** Float tolerance for orbit geometry (scene units carry float rounding). */
     private val tol = 0.5f
 
-    /** A committed AI with default posture — the seam Unit 4 drives; equals Phase-1 behaviour. */
+    /**
+     * A committed AI with an **explicit** default posture (Orbit + Effective) — the seam Unit 4
+     * drives. This pins the explicit-posture orbit geometry; the authored-default *fallback* path
+     * (`Committed()` with no posture) is covered separately in [BasicAIPostureFallbackTests].
+     */
     private fun committed(retargetIntervalMs: Int = 500): BasicAI =
         BasicAI(retargetIntervalMs = retargetIntervalMs).apply {
-            setCommand(SquadronCommand.Committed())
+            setCommand(SquadronCommand.Committed(EngagementPosture.Default))
         }
 
     /**
-     * Golden orbit position, recomputed independently from the documented Phase-1 formula:
-     * orbit range = 0.8 × maxTurretEffectiveRangeM; position = target − range·dir + perp·(range·0.3).
+     * Golden orbit position, recomputed independently from the documented orbit formula:
+     * orbit range = 0.65 × maxTurretEffectiveRangeM (Spinal-Weapons U5 retune, was 0.8);
+     * position = target − range·dir + perp·(range·0.3). The 0.3 side fraction is unchanged.
      */
     private fun expectedEngagementPosition(shooter: Ship, target: Ship): SceneOffset {
-        val orbitRange = shooter.maxTurretEffectiveRangeM() * 0.8f
+        val orbitRange = shooter.maxTurretEffectiveRangeM() * 0.65f
         val sx = shooter.body.position.x.raw
         val sy = shooter.body.position.y.raw
         val tx = target.body.position.x.raw

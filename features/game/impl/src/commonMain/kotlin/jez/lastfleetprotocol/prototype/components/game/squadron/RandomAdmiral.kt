@@ -44,12 +44,19 @@ import kotlin.random.Random
  * @param intervalRangeMs the `[min, max]` order-cadence band per squadron. **Tunable.**
  * @param weights the aggression-weighted order distribution. **Tunable.**
  * @param mode pure-random vs aggression-weighted picking — the U10 ablation lever (cheap seam).
+ * @param setsPosture whether this admiral issues an explicit engagement posture (Spinal-Weapons U5,
+ *   R5). `true` (default) is the historical behaviour — it rolls and sets a posture. `false` is the
+ *   **authored-default variant**: the admiral commands orders but leaves posture *unspecified*, so
+ *   each ship fights on its own authored default doctrine. Lets a U7 sweep exercise both paths of the
+ *   precedence chain under an active admiral. When `false` the posture RNG draw is skipped entirely,
+ *   so the `true` path's order stream stays byte-identical to before U5.
  */
 class RandomAdmiral(
     private val random: Random = Random(DEFAULT_SEED),
     private val intervalRangeMs: IntervalRangeMs = IntervalRangeMs.Default,
     private val weights: OrderWeights = OrderWeights.Aggressive,
     private val mode: Mode = Mode.AGGRESSION_WEIGHTED,
+    private val setsPosture: Boolean = true,
 ) : Admiral {
 
     /**
@@ -176,7 +183,9 @@ class RandomAdmiral(
      */
     @Suppress("UNUSED_PARAMETER")
     private fun issueOrderFor(squadron: Squadron, opposingCentroid: SceneOffset?) {
-        squadron.setPosture(pickPosture())
+        // U5 authored-default variant: when not setting a posture, skip the draw entirely (keeps the
+        // order stream byte-identical to the posture-setting path) and leave the squadron unspecified.
+        if (setsPosture) squadron.setPosture(pickPosture()) else squadron.setPosture(null)
         squadron.issue(pickOrder())
     }
 

@@ -8,13 +8,20 @@ import kotlinx.coroutines.test.resetMain
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * The DRAW instrumentation fix (harness plan U6 follow-up): the sim scores a mutual wipe as a
  * player [GameResult.DEFEAT], which is misleading for symmetric AI-vs-AI sweeps. [classifyBattleOutcome]
- * reclassifies a both-sides-empty DEFEAT as [BattleOutcome.DRAW]. This pins the pure mapping and the
- * end-to-end path (a `heavy-mirror` battle, which is a deterministic mutual annihilation, must record
- * `outcome=DRAW` even though the sim's `result=DEFEAT`).
+ * reclassifies a both-sides-empty DEFEAT as [BattleOutcome.DRAW]. The pure DEFEAT+0/0 → DRAW mapping is
+ * pinned below; the end-to-end test pins the harness → recorder → summary → outcome path on a real
+ * battle.
+ *
+ * **Spinal-Weapons U5 note:** heavy-mirror used to mutually annihilate in ~5 s (a DRAW), but that TTK
+ * baseline is explicitly *invalidated by U5* (see the plan) — the range retune + authored per-ship
+ * posture (the passive player's cruisers now close on their authored `"close"` doctrine while the
+ * RandomAdmiral enemy varies) turned it into a deterministic decisive result. The end-to-end test now
+ * pins that decisive terminal outcome; U7 re-establishes the TTK/annihilation baselines.
  */
 class BattleOutcomeTest {
 
@@ -37,18 +44,24 @@ class BattleOutcomeTest {
         assertEquals(BattleOutcome.UNDECIDED, classifyBattleOutcome(null, 5, 5))
     }
 
-    /** End-to-end: the all-heavy mirror mutually annihilates, so its summary must read DRAW, not DEFEAT. */
+    /**
+     * End-to-end: the harness → recorder → summary → outcome path on a real battle. Post-U5 the
+     * heavy-mirror resolves *decisively* (see the class note) rather than mutually annihilating, and
+     * does so deterministically for a fixed seed. We pin that terminal outcome is classified and
+     * serialized; the DRAW mapping itself is proven by the pure classifier test above.
+     */
     @Test
-    fun `heavy-mirror battle is recorded as a draw`() {
+    fun `heavy-mirror battle records its decisive terminal outcome end-to-end`() {
         val recorder = BattleRecorder(scenarioName = "heavy-mirror", seed = 0L)
         HeadlessBattleHarness.run(HeavyMirrorPreset.SLOTS, maxTicks = 6_000, masterSeed = 0L, recorder = recorder)
         val summary = requireNotNull(recorder.summary) { "onBattleEnd must have produced a summary" }
 
-        assertEquals(0, summary.playerSurvivors, "heavy-mirror should end in mutual annihilation")
-        assertEquals(0, summary.enemySurvivors, "heavy-mirror should end in mutual annihilation")
-        assertEquals(GameResult.DEFEAT, summary.result, "the sim scores a double-KO as DEFEAT")
-        assertEquals(BattleOutcome.DRAW, summary.outcome, "the harness must reclassify the double-KO as a DRAW")
+        // Post-U5 the passive side's authored-close cruisers win the mirror decisively (deterministic).
+        assertEquals(GameResult.VICTORY, summary.result, "post-U5 heavy-mirror resolves to a decisive result")
+        assertEquals(BattleOutcome.VICTORY, summary.outcome, "a decisive result maps straight through")
+        assertEquals(0, summary.enemySurvivors, "the losing side is wiped")
+        assertTrue(summary.playerSurvivors > 0, "the winning side keeps survivors")
         // And it must be serialized into the JSONL summary row.
-        assertEquals(true, recorder.summaryLine().contains("\"outcome\":\"DRAW\""), "outcome must be in the summary JSON")
+        assertEquals(true, recorder.summaryLine().contains("\"outcome\":\"VICTORY\""), "outcome must be in the summary JSON")
     }
 }

@@ -152,6 +152,15 @@ sealed interface ItemAttributes {
          */
         val combatBehaviour: String = "line",
         /**
+         * Spinal-Weapons U5 (R5): authored **default engagement posture** — the ship's
+         * ammunition-doctrine self-knowledge. `"standoff"` (default) = Orbit + Effective (HE
+         * screens stand off); `"close"` = Chase + Close (AP hunters close for penetration margin).
+         * Scopes the whole ship, so it lives on the keel alongside [shipClass]/[combatBehaviour].
+         * Threads to `ShipConfig.combatPosture` → `ShipSpec.defaultCombatPosture`; consumed only
+         * when no admiral posture is in force. Default `"standoff"` keeps existing ships unchanged.
+         */
+        val combatPosture: String = "standoff",
+        /**
          * Per-ship evasion (Phase 3 / U10 + U11, R15) — the focus-fire disperser fed to the resolver's
          * to-hit check via [jez.lastfleetprotocol.prototype.components.gamecore.data.CombatStats]. Sits
          * on the keel because it scopes the whole hull. Higher = harder to hit (a fast light fighter),
