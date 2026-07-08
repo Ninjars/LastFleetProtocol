@@ -38,6 +38,7 @@ import jez.lastfleetprotocol.prototype.components.game.squadron.ScriptedAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
 import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronController
 import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
+import jez.lastfleetprotocol.prototype.components.game.squadron.UnderFire
 import jez.lastfleetprotocol.prototype.components.game.squadron.asSquadronMember
 import jez.lastfleetprotocol.prototype.components.game.ai.SquadronCommand
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
@@ -258,8 +259,17 @@ internal fun movementTargetFor(
     nearestEnemyAnchor: SceneOffset?,
     flankReached: Boolean = false,
     flankSide: OrbitDirection = OrbitDirection.CounterClockwise,
+    underFire: Boolean = false,
 ): SceneOffset? = when (order) {
-    StandingOrder.Ready, StandingOrder.Hold -> null
+    // The under-fire reflex: a Ready squadron halts by default (no intent), but once it is taking
+    // rounds it advances to contact — closing on the nearest enemy so an out-of-range attacker is
+    // brought into its own weapon range instead of picking it apart while it sits still. This is a
+    // *default* reaction, not a fixed rule: any explicit order overrides it (a battleplan/admiral
+    // that wants a wider flank issues AttackFlank; one preserving a screen issues Hold/Withdraw —
+    // doctrine parameterises the reflex, never suppresses it). Hold stays a hard halt: it is the
+    // deliberate "hold regardless" order, so the reflex must NOT fire under it.
+    StandingOrder.Ready -> if (underFire) nearestEnemyAnchor ?: geometry.enemyCenter else null
+    StandingOrder.Hold -> null
 
     StandingOrder.Assault -> geometry.enemyCenter
 
@@ -377,6 +387,7 @@ internal fun applySquadronTick(
         }
         moveTarget = movementTargetFor(
             squadron.order, anchor, geometry, nearestEnemyAnchor, squadron.flankReached, flankSide,
+            underFire = squadron.underFire is UnderFire.Taking,
         )
         filter = TargetFilter.All
         command = if (moveTarget != null) SquadronCommand.Repositioning else SquadronCommand.HoldAndFire
@@ -489,6 +500,28 @@ internal fun findContactSquadron(
         }
     }
     return bestSquadronId
+}
+
+/**
+ * Drain every member ship's accumulated incoming fire and aggregate it into one [Squadron.IncomingFire]
+ * for the frame (summed hit count + summed per-round bearings toward the shooters), or `null` when no
+ * member took a round since the last drain. Mutates the ships (drain resets each), so it runs exactly
+ * once per squadron per frame — the single point the per-ship tally feeds the squadron under-fire
+ * signal. Member order is stable, so the aggregate is deterministic.
+ */
+internal fun drainSquadronIncomingFire(binding: SquadronBinding): Squadron.IncomingFire? {
+    var hits = 0
+    var bearingSumX = 0f
+    var bearingSumY = 0f
+    var shooterTeamId = ""
+    for (ship in binding.ships) {
+        val sample = ship?.drainIncomingFire() ?: continue
+        hits += sample.hitCount
+        bearingSumX += sample.bearingSumX
+        bearingSumY += sample.bearingSumY
+        if (sample.shooterTeamId.isNotEmpty()) shooterTeamId = sample.shooterTeamId
+    }
+    return if (hits == 0) null else Squadron.IncomingFire(hits, bearingSumX, bearingSumY, shooterTeamId)
 }
 
 /**
@@ -1431,6 +1464,17 @@ class GameStateManager(
         val enemyUnits = buildFlankUnits(enemyBindings)
         val playerGeometry = FleetGeometry(playerCenter, enemyCenter, enemyUnits = enemyUnits)
         val enemyGeometry = FleetGeometry(enemyCenter, playerCenter, enemyUnits = playerUnits)
+
+        // Under-fire signal: drain each squadron's members' incoming-fire tallies and age the decay
+        // window BEFORE the squadron tick, so the reflex (a Ready squadron under fire closes to
+        // contact) reads this frame's signal with no one-frame lag. Runs for both sides every frame,
+        // including squadrons with no fire (so the window decays back to None).
+        for (binding in playerBindings) {
+            binding.squadron.updateUnderFire(deltaTimeInMilliseconds, drainSquadronIncomingFire(binding))
+        }
+        for (binding in enemyBindings) {
+            binding.squadron.updateUnderFire(deltaTimeInMilliseconds, drainSquadronIncomingFire(binding))
+        }
 
         // The opposing side's bindings are passed so each squadron can lock onto the enemy squadron
         // its members make contact with, and filter its members' targets to that squadron's ships.

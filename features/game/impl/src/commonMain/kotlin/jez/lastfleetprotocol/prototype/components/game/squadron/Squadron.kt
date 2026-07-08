@@ -9,6 +9,8 @@ import jez.lastfleetprotocol.prototype.components.game.actors.ShipLifecycle
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.EngagementChanged
 import jez.lastfleetprotocol.prototype.components.game.combat.OrderIssued
+import jez.lastfleetprotocol.prototype.components.game.combat.UnderFireChanged
+import kotlin.math.sqrt
 
 /**
  * The minimum a [Squadron] reads off a member to derive anchor/heading/survivor-count.
@@ -94,6 +96,17 @@ class Squadron(
 
     /** The reactive combat state (lock-on). Default [CombatState.Unengaged]. */
     var combatState: CombatState = CombatState.Unengaged
+        private set
+
+    /**
+     * The reactive **under-fire** signal (is this squadron currently taking rounds, and from where).
+     * Default [UnderFire.None]; driven each tick by [updateUnderFire] from rounds arriving at member
+     * ships, decayed over [UNDER_FIRE_WINDOW_MS]. Read by the squadron reflex (a Ready squadron under
+     * fire closes to contact instead of halting) and by the admiral layer (re-task a wing coming
+     * under fire). Independent of [combatState]: a squadron can be under fire from beyond its own
+     * weapon range while still [CombatState.Unengaged] — exactly the case the reflex exists for.
+     */
+    var underFire: UnderFire = UnderFire.None
         private set
 
     /**
@@ -253,6 +266,53 @@ class Squadron(
         if (previousState is CombatState.Unengaged) return // already unengaged — no-op, no event
         combatState = CombatState.Unengaged
         BattleEvents.emit(EngagementChanged(teamId, squadronId, combatState, previousState, anchor()))
+    }
+
+    /**
+     * Aggregated incoming fire for one squadron tick — the sum across the squadron's members of the
+     * per-ship [jez.lastfleetprotocol.prototype.components.game.actors.IncomingFireSample]s drained
+     * this frame. Plain input to [updateUnderFire]; `null` (no member took a round) is passed as no
+     * fire this frame.
+     */
+    class IncomingFire(
+        val hitCount: Int,
+        val bearingSumX: Float,
+        val bearingSumY: Float,
+        val shooterTeamId: String,
+    )
+
+    /**
+     * Advance the under-fire signal one tick (fleet-relative command model). [incoming] is this
+     * frame's aggregated member fire, or `null` for a frame with no rounds arriving; [deltaMs] ages
+     * the decay window. A frame with fire refreshes to [UnderFire.Taking] (window reset, mean threat
+     * bearing recomputed from the accumulated per-round bearings); a frame without ages the existing
+     * state and decays it to [UnderFire.None] once past [UNDER_FIRE_WINDOW_MS]. Emits a single
+     * [UnderFireChanged] on the taking↔not-taking flip (never per-frame while sustained), the tactical
+     * seam an admiral latches onto. Deterministic: integer/float maths only, member-order stable.
+     */
+    internal fun updateUnderFire(deltaMs: Int, incoming: IncomingFire?) {
+        val wasTaking = underFire is UnderFire.Taking
+        underFire = if (incoming != null && incoming.hitCount > 0) {
+            val len = sqrt(incoming.bearingSumX * incoming.bearingSumX + incoming.bearingSumY * incoming.bearingSumY)
+            val dirX = if (len > 1e-3f) incoming.bearingSumX / len else 0f
+            val dirY = if (len > 1e-3f) incoming.bearingSumY / len else 0f
+            UnderFire.Taking(
+                msSinceLastHit = 0,
+                threatDirX = dirX,
+                threatDirY = dirY,
+                shooterTeamId = incoming.shooterTeamId,
+            )
+        } else when (val current = underFire) {
+            is UnderFire.None -> UnderFire.None
+            is UnderFire.Taking -> {
+                val aged = current.msSinceLastHit + deltaMs
+                if (aged >= UNDER_FIRE_WINDOW_MS) UnderFire.None else current.copy(msSinceLastHit = aged)
+            }
+        }
+        val nowTaking = underFire is UnderFire.Taking
+        if (wasTaking != nowTaking) {
+            BattleEvents.emit(UnderFireChanged(teamId, squadronId, nowTaking, anchor()))
+        }
     }
 
     /**

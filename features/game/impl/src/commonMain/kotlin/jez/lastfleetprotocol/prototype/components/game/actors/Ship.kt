@@ -44,6 +44,19 @@ import kotlin.math.min
 import kotlin.random.Random
 
 /**
+ * One ship's tally of incoming fire accumulated between squadron-tick drains ([Ship.drainIncomingFire]).
+ * Plain, additive data: [hitCount] rounds arrived, and [bearingSumX]/[bearingSumY] is the sum of the
+ * per-round unit bearings pointing from the ship toward each shooter (normalise for a mean threat
+ * direction). Feeds the squadron's under-fire signal.
+ */
+data class IncomingFireSample(
+    val hitCount: Int,
+    val bearingSumX: Float,
+    val bearingSumY: Float,
+    val shooterTeamId: String,
+)
+
+/**
  * A ship in the game world. Can be player-controlled or AI-controlled depending
  * on the [aiModules] provided. Team membership is identified by [teamId], which
  * is propagated to projectiles to prevent friendly fire.
@@ -737,6 +750,49 @@ class Ship(
 
     fun setDesiredHeading(heading: AngleRadians?) {
         desiredHeading = heading
+    }
+
+    // ---- Incoming-fire accumulator (squadron under-fire signal) --------------
+    // Transient per-ship tally of rounds that have arrived since the squadron layer last drained it.
+    // Additive within a frame (several bullets on one frame all add), read + reset once per frame by
+    // the squadron tick — so it is independent of actor-update ordering and adds no wall-clock/RNG.
+    private var incomingHitCount: Int = 0
+    private var incomingBearingSumX: Float = 0f
+    private var incomingBearingSumY: Float = 0f
+    private var incomingShooterTeamId: String = ""
+
+    /**
+     * Record that a round from [shooterTeamId] arrived at this ship, travelling in world-space unit
+     * direction ([travelDirX], [travelDirY]). Called from `Bullet` at impact resolution (any outcome
+     * — a landed round is incoming fire whether or not it penetrated). The **bearing toward the
+     * shooter** is the opposite of the round's travel direction, so we accumulate `-travelDir`; the
+     * squadron normalises the sum into a mean threat bearing.
+     */
+    fun markIncomingFire(shooterTeamId: String, travelDirX: Float, travelDirY: Float) {
+        incomingHitCount++
+        incomingBearingSumX -= travelDirX
+        incomingBearingSumY -= travelDirY
+        incomingShooterTeamId = shooterTeamId
+    }
+
+    /**
+     * Drain and reset the accumulated incoming fire since the last call, or `null` if none arrived.
+     * The squadron layer calls this once per frame per member and aggregates the samples into the
+     * squadron's [jez.lastfleetprotocol.prototype.components.game.squadron.UnderFire] state.
+     */
+    fun drainIncomingFire(): IncomingFireSample? {
+        if (incomingHitCount == 0) return null
+        val sample = IncomingFireSample(
+            hitCount = incomingHitCount,
+            bearingSumX = incomingBearingSumX,
+            bearingSumY = incomingBearingSumY,
+            shooterTeamId = incomingShooterTeamId,
+        )
+        incomingHitCount = 0
+        incomingBearingSumX = 0f
+        incomingBearingSumY = 0f
+        incomingShooterTeamId = ""
+        return sample
     }
 
     /** Test whether a scene-space point is inside any of this ship's hull polygons. */

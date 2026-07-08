@@ -222,6 +222,18 @@ internal class Bullet(
                 struckTeamId = ship.teamId,
             )?.let(BattleEvents::emit)
 
+            // Feed the struck ship's incoming-fire tally (the squadron under-fire signal): a round
+            // that reached the hull is incoming fire regardless of outcome (even a Miss means the
+            // enemy is shooting at you). The bearing toward the shooter is the round's travel
+            // direction; the squadron normalises the accumulated bearings into a mean threat vector.
+            run {
+                val vx = velocity.x.raw
+                val vy = velocity.y.raw
+                val len = sqrt(vx * vx + vy * vy)
+                if (len > 1e-6f) ship.markIncomingFire(teamId, vx / len, vy / len)
+                else ship.markIncomingFire(teamId, 0f, 0f)
+            }
+
             when (outcome) {
                 is ImpactOutcome.Miss -> {
                     // Rolled and missed: latch this ship out of future frames so it's never re-rolled,

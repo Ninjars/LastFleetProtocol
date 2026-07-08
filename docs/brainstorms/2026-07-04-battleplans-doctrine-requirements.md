@@ -88,6 +88,32 @@ orders balance against squadron/ship behaviour"):
 Player override is L4 and beats everything: **detach** a squadron (manual Phase 2 control;
 the plan flows around the gap) / **release** it back. Detached state is explicit in the UI.
 
+**Implemented ahead of this phase (2026-07-08) — the under-fire seam.** The first concrete piece
+of blocker #3 + P2 + P3 now exists on `main`'s squadron/ship layer, built as a foundation the
+admiral/battleplan layer latches onto rather than as battleplan scope:
+
+- **L1 signal.** `Squadron.underFire: UnderFire` (None / Taking with a mean threat bearing +
+  shooter side), derived from rounds actually arriving at member ships
+  (`Ship.markIncomingFire`/`drainIncomingFire`), aggregated per tick and decayed over
+  `UNDER_FIRE_WINDOW_MS`. It is *orthogonal to lock-on*: a squadron can read Taking while still
+  `Unengaged`, which is exactly the case that used to go unseen — being hit from **beyond own
+  weapon range** (`findContactSquadron` only ever saw in-range threats).
+- **L0/L1 reflex.** A `Ready` squadron under fire advances to contact instead of halting
+  (`movementTargetFor`) — the P2 model in miniature: it is the *default no-intent reaction*, and
+  any explicit order overrides it (AttackFlank to swing wide off the ship engaging you; Hold/Withdraw
+  to preserve a screen out of a heavy's reach). `Hold` stays a hard halt, so "hold regardless" is
+  still expressible. When the admiral layer arrives it parameterizes this reflex (P2), it does not
+  replace it.
+- **P3 macro event.** `UnderFireChanged` rides the `BattleEvents` bus on the taking↔clear flip
+  (once per transition, not per frame) — the discrete "element coming under fire / flank being
+  engaged" signal the future AI admiral consumes to re-task around pressure. Already recorded by the
+  headless harness (`underFire` JSONL line + `underFireTransitions` summary metric, schema v3) so a
+  sweep can correlate fire pressure with outcomes.
+
+Deferred for the admiral layer to build on top: fire *intensity* (hit rate, to tell a graze from a
+heavy hammering) and shooter-*class* identification (to pick "flank wider vs pull the screen back"
+per the ship engaging) — the bearing + side are the v1 seed for that reasoning.
+
 ## Requirements
 
 **Battleplan model**
