@@ -24,7 +24,8 @@ import com.pandulapeter.kubriko.types.SceneOffset
  *
  * **Layout** (1 SU = 1 m): each side is a column centred on x = ±2500 m (5 km
  * apart — beyond every class's orbit-engagement distance, largest is the cruiser
- * at ≈2.66 km = ORBIT_RANGE_FRACTION 0.8 × turret_heavy effective range 3321 m,
+ * at ≈2.16 km = ORBIT_RANGE_FRACTION 0.65 × turret_heavy effective range 3321 m
+ * (Spinal-Weapons U5 retune, was 0.8 ⇒ 2.66 km — still well inside the 5 km gap),
  * so all ships approach and engage on scene start). The core (frigate / cruiser
  * / frigate) sits on the column at y = -300 / 0 / +300; each gunship wing is an
  * isosceles triangle centred at y = ±1000 with its apex pushed 200 m toward the

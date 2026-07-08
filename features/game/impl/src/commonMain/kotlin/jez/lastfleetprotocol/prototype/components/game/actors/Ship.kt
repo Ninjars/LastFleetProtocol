@@ -7,6 +7,7 @@ import com.pandulapeter.kubriko.Kubriko
 import com.pandulapeter.kubriko.actor.Actor
 import com.pandulapeter.kubriko.actor.body.BoxBody
 import com.pandulapeter.kubriko.actor.traits.Dynamic
+import com.pandulapeter.kubriko.helpers.extensions.angleTowards
 import com.pandulapeter.kubriko.helpers.extensions.cos
 import com.pandulapeter.kubriko.helpers.extensions.get
 import com.pandulapeter.kubriko.helpers.extensions.length
@@ -19,6 +20,7 @@ import com.pandulapeter.kubriko.types.SceneOffset
 import com.pandulapeter.kubriko.types.SceneSize
 import jez.lastfleetprotocol.prototype.components.game.ai.AIModule
 import jez.lastfleetprotocol.prototype.components.game.combat.AreaBurst
+import jez.lastfleetprotocol.prototype.components.game.combat.LeadAim
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.Geometry2D
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
@@ -26,11 +28,16 @@ import jez.lastfleetprotocol.prototype.components.game.combat.systemStateChangeE
 import jez.lastfleetprotocol.prototype.components.game.systems.ArmourSegment
 import jez.lastfleetprotocol.prototype.components.game.systems.ArmourSegments
 import jez.lastfleetprotocol.prototype.components.game.navigation.ShipNavigator
+import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture
+import jez.lastfleetprotocol.prototype.components.game.navigation.ShipTurnRate
 import jez.lastfleetprotocol.prototype.components.game.physics.ShipPhysics
 import jez.lastfleetprotocol.prototype.components.game.render.literal.NoOpShipRenderer
 import jez.lastfleetprotocol.prototype.components.game.render.literal.ShipRenderer
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
+import jez.lastfleetprotocol.prototype.components.gamecore.data.ArmourStats
+import jez.lastfleetprotocol.prototype.components.gamecore.data.GunData
 import jez.lastfleetprotocol.prototype.components.gamecore.data.TurretConfig
+import jez.lastfleetprotocol.prototype.components.gamecore.data.effectiveRangeM
 import jez.lastfleetprotocol.prototype.components.gamecore.data.hullBoundsForClass
 import kotlin.math.max
 import kotlin.math.min
@@ -149,6 +156,11 @@ class Ship(
             // module silences this turret (and only this one).
             weaponModuleOperational = { isWeaponModuleOperational(tc.systemId) },
             nextProjectileRandom = nextProjectileRandom,
+            // Spinal-Weapons U1 (R1): the mount's firing arc (radians, hull-relative). Null arcs =
+            // free 360° traverse (default fleet), so turrets stay behaviour-identical.
+            defaultFacing = tc.defaultFacing,
+            minArc = tc.minArc,
+            maxArc = tc.maxArc,
         )
     }
 
@@ -169,6 +181,79 @@ class Ship(
      */
     fun maxTurretEffectiveRangeM(): Float =
         turrets.maxOfOrNull { it.effectiveRangeM } ?: 0f
+
+    /**
+     * The ship's *primary* spinal weapon (Spinal-Weapons U3, R3/C4): the authored `mountType`
+     * `"spinal"` mount with the greatest effective range, ties broken by slot order (the stable
+     * first-maximal from `maxByOrNull`). Null for line ships with no spinal mount. Cached at
+     * construction — the turret roster is fixed for the ship's life.
+     */
+    private val primarySpinal: PrimarySpinal? = turrets
+        .mapIndexedNotNull { i, turret ->
+            val tc = turretsConfig[i]
+            if (tc.isSpinal) PrimarySpinal(turret, tc.gunData, turret.effectiveRangeM) else null
+        }
+        .maxByOrNull { it.effectiveRangeM }
+
+    /** Effective range (m) of the [primarySpinal], or 0 for a ship with no spinal mount. */
+    fun primarySpinalEffectiveRangeM(): Float = primarySpinal?.effectiveRangeM ?: 0f
+
+    /**
+     * U3 (R3): the lead-aim solution bearing for the [primarySpinal] against the current
+     * [combatTarget] — the heading the hull must hold to bring the fixed spinal onto target.
+     * Null when the ship has no spinal, no valid target, or (implicitly) no firing solution.
+     * Uses the same [LeadAim] solver the turrets fire with, so the hull aims where the shot lands.
+     */
+    fun primarySpinalAimBearing(): AngleRadians? {
+        val spinal = primarySpinal ?: return null
+        val target = combatTarget ?: return null
+        if (!target.isValidTarget()) return null
+        val aimPoint = LeadAim.computeAimPoint(
+            turretPos = body.position,
+            shooterVelocity = velocity,
+            targetPos = target.body.position,
+            targetVelocity = target.velocity,
+            targetAcceleration = target.smoothedAcceleration,
+            muzzleSpeed = spinal.gunData.projectileStats.speed,
+            dragK = spinal.gunData.projectileStats.dragK,
+            maxReachM = spinal.effectiveRangeM,
+        )
+        return body.position.angleTowards(aimPoint)
+    }
+
+    /**
+     * Spinal-Weapons U4a (R4): primary-spinal magazine/rearm state for the attack-run timing
+     * predicate (U4). [primarySpinalRoundsRemaining] = rounds left (0 if no spinal);
+     * [primarySpinalRemainingRearmMs] = ms left on an in-progress rearm (0 if not rearming / none).
+     * [beginPrimarySpinalRearm] commands a premature rearm on the primary spinal (no-op if none).
+     */
+    fun primarySpinalRoundsRemaining(): Int = primarySpinal?.turret?.roundsRemaining ?: 0
+
+    fun primarySpinalRemainingRearmMs(): Int = primarySpinal?.turret?.remainingRearmMs ?: 0
+
+    fun beginPrimarySpinalRearm() {
+        primarySpinal?.turret?.beginRearm()
+    }
+
+    /** True iff the ship has a primary spinal mount and its weapon module is operational (U4). */
+    fun isPrimarySpinalOnline(): Boolean = primarySpinal?.turret?.isOperational() == true
+
+    /** Authored combat behaviour ("line" / "attack_run"), Spinal-Weapons U4 (C4). */
+    val combatBehaviour: String get() = spec.combatBehaviour
+
+    /**
+     * Authored **default engagement posture** (Spinal-Weapons U5, R5) — this ship's ammunition-doctrine
+     * fallback, used by the AI when no admiral posture is in force (bottom of the precedence chain
+     * *manual order > plan directive > authored default*).
+     */
+    val defaultCombatPosture: EngagementPosture get() = spec.defaultCombatPosture
+
+    /**
+     * Effective turn rate (degrees/second) under the shared [ShipTurnRate] model — the same rate the
+     * navigator rotates at. The attack-run AI (U4) uses it to budget alignment time in its turn-in
+     * predicate. Re-derived each call because Phase-3 damage changes mass mid-battle.
+     */
+    fun turnRateDegPerSec(): Float = ShipTurnRate.degreesPerSecond(spec.movementConfig, physics.mass)
 
     override val actors: List<Actor> = hullColliders + turrets + headingIndicator
 
@@ -325,6 +410,7 @@ class Ship(
                     combatTarget = combatTarget,
                     destination = destination,
                     deltaMs = deltaTimeInMilliseconds,
+                    desiredHeading = desiredHeading,
                 )
                 val result = physics.integrate(deltaTimeInMilliseconds)
                 body.position += result.positionDelta
@@ -640,6 +726,19 @@ class Ship(
         this.destination = destination
     }
 
+    /**
+     * The heading the AI wants the hull to hold independent of travel (Spinal-Weapons U2/U3, R2/R3):
+     * set by [AIModule.update] each frame *before* [update] runs navigation, consumed by
+     * [ShipNavigator.navigate] as its sole rotation target while thrust still solves position.
+     * Null (a line ship, or a spinal ship outside its aim envelope) → normal heading derivation.
+     */
+    var desiredHeading: AngleRadians? = null
+        private set
+
+    fun setDesiredHeading(heading: AngleRadians?) {
+        desiredHeading = heading
+    }
+
     /** Test whether a scene-space point is inside any of this ship's hull polygons. */
     fun isPointInHull(point: SceneOffset): Boolean =
         hullColliders.any { it.collisionMask.isSceneOffsetInside(point) }
@@ -691,6 +790,31 @@ class Ship(
      */
     fun struckSegmentFor(world: SceneOffset): ArmourSegment? =
         armourSegments.nearestExternal(worldToCanonicalLocal(world))
+
+    /**
+     * The ship's representative belt armour (U6, R6): the highest-hardness authored hull armour —
+     * the belt a shell must defeat. Cached at construction (hull roster is fixed). Null for hull-less
+     * fixtures, which the suitability scorer reads as "no armour" (everything fuses).
+     */
+    private val beltArmour: ArmourStats? = spec.hulls.maxByOrNull { it.armour.hardness }?.armour
+
+    /** This ship's evasion contribution to an incoming shell's miss chance (U6 scorer reads a target's). */
+    internal val evasionModifier: Float get() = spec.combatStats.evasionModifier
+
+    /**
+     * The target's **expected facing armour** as seen from [source] (U6, R6): the [beltArmour]
+     * resolved for the facing a shot fired from [source] would strike. Uses authored base armour,
+     * not the live weakened segments — a stable, pre-fire estimate for turret target selection, so
+     * an AP hunter prefers the softer flank/rear and a PDC avoids belts it cannot fuse. Hull-less
+     * fixtures return zero armour (hardness/density 0 ⇒ everything penetrates).
+     */
+    internal fun expectedArmourToward(source: SceneOffset): ArmourStats {
+        val belt = beltArmour ?: return ZERO_ARMOUR
+        // In the canonical ship-local frame the ship centre is the origin, so the source's mapped
+        // position is exactly the outward normal of the facing pointing at it (forNormal normalises).
+        val local = worldToCanonicalLocal(source)
+        return belt.forNormal(local.x.raw, local.y.raw)
+    }
 
     /**
      * Find the forward-most hull vertex (+X in ship-local space) and return it
@@ -751,6 +875,9 @@ class Ship(
          * track within ~250ms — well under typical engagement timescales.
          */
         private const val ACCELERATION_EMA_ALPHA = 0.05f
+
+        /** Facing armour for a hull-less fixture (U6): no armour ⇒ every shell fuses. */
+        private val ZERO_ARMOUR = ArmourStats(hardness = 0f, density = 0f)
     }
 }
 
@@ -787,3 +914,14 @@ sealed interface TargetFilter {
         override fun allows(candidate: Ship): Boolean = candidate in allowed
     }
 }
+
+/**
+ * The resolved primary spinal weapon for a [Ship] (Spinal-Weapons U3): its gun data (for the
+ * lead-aim solve) and cached effective range (for the spinal-aim envelope). Constructed once per
+ * ship; not on any hot path.
+ */
+private class PrimarySpinal(
+    val turret: Turret,
+    val gunData: GunData,
+    val effectiveRangeM: Float,
+)

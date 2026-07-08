@@ -5,6 +5,7 @@ import jez.lastfleetprotocol.prototype.components.game.squadron.FakeSquadronMemb
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -191,6 +192,17 @@ class RandomAdmiralTests {
         val frozen = sq.order
         repeat(30) { admiral.tick(listOf(sq), playerAnchors(), deltaMs = 100) }
         assertEquals(frozen, sq.order)
+    }
+
+    @Test
+    fun authoredDefaultVariant_issuesOrdersButLeavesPostureUnspecified() {
+        // Spinal-Weapons U5 (R5): setsPosture=false still commands orders (forward pressure preserved)
+        // but never imposes a posture — each ship falls back to its authored default doctrine.
+        val sq = squadron("e", x = 0f, y = 0f)
+        val admiral = RandomAdmiral(random = Random(7), intervalRangeMs = fixedInterval(500), setsPosture = false)
+        repeat(20) { admiral.tick(listOf(sq), playerAnchors(), deltaMs = 100) }
+        assertTrue((admiral.ordersIssued["e"] ?: 0) > 0, "variant must still issue orders")
+        assertNull(sq.posture, "authored-default variant must leave posture unspecified")
     }
 
     @Test

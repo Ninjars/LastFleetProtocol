@@ -2,6 +2,7 @@ package jez.lastfleetprotocol.prototype.components.game.squadron
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -27,9 +28,11 @@ class AdmiralTests {
         repeat(100) { PassiveAdmiral.command(own, enemy, deltaMs = 100) }
 
         // Everything stays at the freshly-spawned defaults — the "no orders after spawn" baseline.
+        // Since U5 the freshly-spawned posture is *unspecified* (null) — the passive admiral must not
+        // impose one, so each ship keeps fighting on its own authored default.
         for (sq in own) {
             assertEquals(StandingOrder.Ready, sq.order, "${sq.squadronId} order changed")
-            assertEquals(EngagementPosture.Default, sq.posture, "${sq.squadronId} posture changed")
+            assertNull(sq.posture, "${sq.squadronId} posture changed (should stay unspecified)")
             assertSame(FocusFire.None, sq.focusFire, "${sq.squadronId} focus changed")
         }
     }
@@ -48,6 +51,22 @@ class AdmiralTests {
         for (sq in own) {
             assertEquals(StandingOrder.Assault, sq.order, "${sq.squadronId} not pressing")
             assertEquals(ScriptedAdmiral.PRESS_POSTURE, sq.posture, "${sq.squadronId} posture")
+            assertEquals(FocusFire.Squadron("enemy-weak"), sq.focusFire, "${sq.squadronId} focus target")
+        }
+    }
+
+    @Test
+    fun `scripted admiral authored-default variant concentrates force but leaves posture unspecified`() {
+        // Spinal-Weapons U5 (R5): pressPosture=false still concentrates the assault + focus fire on the
+        // weak wing, but imposes NO posture — each ship fights on its authored default doctrine.
+        val own = listOf(squadron("player-a", count = 3), squadron("player-b", count = 2))
+        val enemy = listOf(squadron("enemy-weak", count = 1, x = 5_000f))
+
+        ScriptedAdmiral(pressPosture = false).command(own, enemy, deltaMs = ScriptedAdmiral.DEFAULT_CADENCE_MS)
+
+        for (sq in own) {
+            assertEquals(StandingOrder.Assault, sq.order, "${sq.squadronId} should still press the weak wing")
+            assertNull(sq.posture, "${sq.squadronId} posture must stay unspecified (authored-default variant)")
             assertEquals(FocusFire.Squadron("enemy-weak"), sq.focusFire, "${sq.squadronId} focus target")
         }
     }

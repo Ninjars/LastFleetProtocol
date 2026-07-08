@@ -3,8 +3,10 @@ package jez.lastfleetprotocol.prototype.components.game.ai
 import com.pandulapeter.kubriko.helpers.extensions.length
 import com.pandulapeter.kubriko.helpers.extensions.normalized
 import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
+import com.pandulapeter.kubriko.types.AngleRadians
 import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
+import jez.lastfleetprotocol.prototype.components.gamecore.data.CombatBehaviour
 import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture
 import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementRange
 import jez.lastfleetprotocol.prototype.components.game.squadron.MovementBehaviour
@@ -56,6 +58,21 @@ class BasicAI(
     private var currentTarget: Ship? = null
 
     /**
+     * Spinal-aim hysteresis latch (U3, R3, C3). True while the ship is holding its hull on the
+     * primary spinal's firing solution; the enter (1.2×) / exit (1.35×) range fractions differ, so
+     * this remembers which side of the band we were on and prevents the heading source flip-flopping
+     * for a ship translating near the boundary. Per-ship state, dies with the actor.
+     */
+    private var spinalAiming: Boolean = false
+
+    /**
+     * The attack-run state machine (U4), created lazily since only `combatBehaviour = "attack_run"`
+     * ships use it. Per-`BasicAI` (hence per-ship) so its phase/latched-target state dies with the
+     * actor — no cross-battle leakage, no injected manager (per the game-state dual-instance doc).
+     */
+    private val attackRun: AttackRunBehaviour by lazy { AttackRunBehaviour() }
+
+    /**
      * The squadron command this AI consumes each frame. **Set externally by the squadron tick
      * (Unit 4) before [update] runs.** Defaults to [SquadronCommand.HoldAndFire] — the defensive
      * baseline: fire freely but never auto-commit / never move-to-engage on its own. Modelled as a
@@ -74,6 +91,13 @@ class BasicAI(
     }
 
     override fun update(ship: Ship, deltaMs: Int) {
+        // U4 (R4/C4): attack-run ships hand movement, heading, targeting, and rearm to their own
+        // REPOSITION→RUN→BREAK state machine. Line ships keep the orbit/chase + spinal-aim path.
+        if (ship.combatBehaviour == CombatBehaviour.ATTACK_RUN) {
+            attackRun.update(ship, command)
+            return
+        }
+
         val target = updateFireControl(ship, deltaMs)
 
         // Move-to-engage is gated on Committed ONLY (R12). Held/Idle/Repositioning never run the
@@ -81,10 +105,32 @@ class BasicAI(
         // repositioning ship's destination is owned by the squadron tick (Unit 4), not BasicAI.
         when (val c = command) {
             is SquadronCommand.Committed ->
-                if (target != null) moveToEngage(ship, target, c.posture, c.orbitDirection)
+                if (target != null) moveToEngage(ship, target, c.resolvedPosture(ship), c.orbitDirection)
             SquadronCommand.HoldAndFire,
             SquadronCommand.Repositioning -> Unit // fire-control only; no move-to-engage here.
         }
+
+        // U3 (R3): a ship with a primary spinal weapon, committed and inside the C3 envelope, holds
+        // its hull on the spinal's firing solution (translation still solves the range band — the
+        // designed lateral-thrust tax). Everyone else gets null → unchanged heading derivation.
+        ship.setDesiredHeading(resolveSpinalAim(ship, target))
+    }
+
+    /**
+     * The spinal-aim heading for this frame, or null when the ship should navigate normally. Spinal
+     * aim is **Committed-only** (C3): outside Committed — or with no target, or no spinal mount — the
+     * hull steers by travel/target as before. Within Committed it engages on a hysteretic range
+     * envelope ([SpinalAim]) so the heading source doesn't flip-flop at the boundary.
+     */
+    private fun resolveSpinalAim(ship: Ship, target: Ship?): AngleRadians? {
+        if (command !is SquadronCommand.Committed || target == null) {
+            spinalAiming = false
+            return null
+        }
+        val range = ship.primarySpinalEffectiveRangeM()
+        val distance = (target.body.position - ship.body.position).length().raw
+        spinalAiming = SpinalAim.shouldAim(spinalAiming, distance, range)
+        return if (spinalAiming) ship.primarySpinalAimBearing() else null
     }
 
     /**
@@ -101,7 +147,7 @@ class BasicAI(
         if (retargetTimerMs <= 0) {
             retargetTimerMs = retargetIntervalMs
             if (ship.shipSystems.hasFireControl()) {
-                currentTarget = findNearestValidTarget(ship, targets)
+                currentTarget = mostSuitableTarget(ship, targets)
             }
         }
 
@@ -161,30 +207,6 @@ class BasicAI(
         }
     }
 
-    private fun findNearestValidTarget(
-        ship: Ship,
-        targets: List<Ship>,
-    ): Ship? {
-        var nearest: Ship? = null
-        var nearestDistSq = Float.MAX_VALUE
-
-        // Squadron-scoped focus-fire constraint (Unit 5, R7). Read once per selection; the default
-        // TargetFilter.All admits everything, so autonomous globally-nearest (R10) is unchanged.
-        // Allocation-free in the loop: `allows` is a membership test, not a new list/lambda.
-        val filter = ship.targetFilter
-        for (candidate in targets) {
-            if (!candidate.isValidTarget()) continue
-            if (!filter.allows(candidate)) continue
-            val delta = candidate.body.position - ship.body.position
-            val distSq = delta.length().raw.let { it * it }
-            if (distSq < nearestDistSq) {
-                nearestDistSq = distSq
-                nearest = candidate
-            }
-        }
-        return nearest
-    }
-
     private fun calculateEngagementPosition(
         ship: Ship,
         target: Ship,
@@ -233,11 +255,17 @@ class BasicAI(
 
     private companion object {
         /**
-         * Orbit fraction of the ship's largest turret effective range. Invariant:
-         * `ORBIT_RANGE_FRACTION < 1.0f` — the AI orbits inside firing range, so
-         * its turrets can actually shoot the target it's pursuing.
+         * Orbit fraction of the ship's largest turret effective range (the **Effective** posture
+         * band). Invariant: `ORBIT_RANGE_FRACTION < 1.0f` — the AI orbits inside firing range, so its
+         * turrets can actually shoot the target it's pursuing.
+         *
+         * **Spinal-Weapons U5 (R5) retune: 0.8 → 0.65.** The drag model puts shell arrival speed at
+         * `1 − 0.7 × (d/R)` of muzzle, so AP effectiveness collapses at long range: at 0.8×R shells
+         * land at 44% muzzle (AP effectively dead), at 0.65×R at ~55% — inside the `fleet_design.md`
+         * §5 "effective" band (50–75%) where same-tier AP is at least marginal. This is the single
+         * named orbit constant (RHO pattern); its debug mirror is `DebugVisualiser.RANGE_RING_ORBIT_FRACTION`.
          */
-        const val ORBIT_RANGE_FRACTION = 0.8f
+        const val ORBIT_RANGE_FRACTION = 0.65f
 
         /**
          * Engagement fraction for the **Close** range posture — nearer the target than the
@@ -289,12 +317,98 @@ sealed interface SquadronCommand {
 
     /**
      * Engaged — release the target-relative orbit and close on the locked target. [posture] is the
-     * standing engagement posture (range + Orbit/Chase); [orbitDirection] is the latched sweep
+     * standing engagement posture (range + Orbit/Chase) **or `null`** when the admiral has issued no
+     * explicit posture (Spinal-Weapons U5, R5) — the ship then falls back to its *authored default*
+     * ([Ship.defaultCombatPosture]), the bottom of the precedence chain
+     * *manual order > plan directive > authored default*. [orbitDirection] is the latched sweep
      * direction (CW/CCW per the squadron's side of the inter-fleet axis), applied to the Orbit
-     * perpendicular offset. Default posture + CounterClockwise reproduces the exact Phase-1 orbit.
+     * perpendicular offset. Explicit default posture + CounterClockwise reproduces the Phase-1 orbit
+     * (at the U5 range fraction).
      */
     data class Committed(
-        val posture: EngagementPosture = EngagementPosture.Default,
+        val posture: EngagementPosture? = null,
         val orbitDirection: OrbitDirection = OrbitDirection.CounterClockwise,
-    ) : SquadronCommand
+    ) : SquadronCommand {
+        /** The posture to fight with: the explicit admiral order if any, else [ship]'s authored default. */
+        fun resolvedPosture(ship: Ship): EngagementPosture = posture ?: ship.defaultCombatPosture
+    }
+}
+
+/**
+ * Pure spinal-aim envelope logic (Spinal-Weapons U3, R3, C3), factored out of [BasicAI] so the
+ * hysteresis is unit-testable without a ship. A spinal ship holds its hull on the firing solution
+ * while its target is inside the envelope; the enter/exit fractions differ so a ship translating
+ * near the boundary keeps one heading source rather than flip-flopping frame to frame.
+ */
+internal object SpinalAim {
+    /** Enter spinal-aim when the target is within this multiple of the spinal's effective range. */
+    const val ENTER_FRACTION = 1.2f
+
+    /** Once aiming, keep aiming out to this (wider) multiple — the hysteresis band. */
+    const val EXIT_FRACTION = 1.35f
+
+    /**
+     * Whether to hold spinal aim this frame. [currentlyAiming] carries the latch; [distance] is the
+     * range to the target and [range] the spinal's effective range (≤ 0 ⇒ no spinal ⇒ never aim).
+     */
+    fun shouldAim(currentlyAiming: Boolean, distance: Float, range: Float): Boolean {
+        if (range <= 0f) return false
+        val fraction = if (currentlyAiming) EXIT_FRACTION else ENTER_FRACTION
+        return distance <= range * fraction
+    }
+}
+
+/**
+ * Nearest valid target among [candidates] for [ship], honouring its focus-fire [Ship.targetFilter]
+ * (default [Ship.TargetFilter.All] admits everything → globally-nearest, R10). Shared by [BasicAI]'s
+ * fire-control and the attack-run behaviour's REPOSITION target pick. Allocation-free in the loop.
+ */
+internal fun nearestValidTarget(ship: Ship, candidates: List<Ship>): Ship? {
+    var nearest: Ship? = null
+    var nearestDistSq = Float.MAX_VALUE
+    val filter = ship.targetFilter
+    for (candidate in candidates) {
+        if (!candidate.isValidTarget()) continue
+        if (!filter.allows(candidate)) continue
+        val delta = candidate.body.position - ship.body.position
+        val distSq = delta.length().raw.let { it * it }
+        if (distSq < nearestDistSq) {
+            nearestDistSq = distSq
+            nearest = candidate
+        }
+    }
+    return nearest
+}
+
+/**
+ * The most *suitable* fire-control target among [candidates] for [ship] (Spinal-Weapons U6, R6):
+ * the enemy with the highest [TargetSuitability] score, honouring the ship's focus-fire
+ * [Ship.targetFilter] exactly as [nearestValidTarget] does. Distinct from that function — which the
+ * attack-run REPOSITION pick still uses for run geometry — this drives which enemy the turrets shoot.
+ *
+ * **Tie-break (deterministic, R7):** primary key is the suitability score; ties break to the *nearer*
+ * candidate, and exact score-and-distance ties to the first in [candidates] order (the stable
+ * targetProvider ordering). This keeps the plan's list-order stability while preserving today's
+ * nearest-target behaviour whenever suitability is flat — including when no candidate is damageable
+ * (all score 0), so a ship with nothing it can hurt still closes on the nearest to change that.
+ * Allocation- and RNG-free in the loop.
+ */
+internal fun mostSuitableTarget(ship: Ship, candidates: List<Ship>): Ship? {
+    val filter = ship.targetFilter
+    var best: Ship? = null
+    var bestScore = -1f
+    var bestDistSq = Float.MAX_VALUE
+    for (candidate in candidates) {
+        if (!candidate.isValidTarget()) continue
+        if (!filter.allows(candidate)) continue
+        val score = TargetSuitability.score(ship, candidate)
+        val delta = candidate.body.position - ship.body.position
+        val distSq = delta.length().raw.let { it * it }
+        if (score > bestScore || (score == bestScore && distSq < bestDistSq)) {
+            bestScore = score
+            bestDistSq = distSq
+            best = candidate
+        }
+    }
+    return best
 }

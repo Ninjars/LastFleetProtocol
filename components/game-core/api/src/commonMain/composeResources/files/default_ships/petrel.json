@@ -1,0 +1,198 @@
+{
+    "name": "petrel",
+    "formatVersion": 4,
+    "itemDefinitions": [
+        {
+            "id": "keel_petrel_0",
+            "name": "Keel",
+            "vertices": [
+                { "x": 30.0, "y": 0.0 },
+                { "x": 26.0, "y": 6.0 },
+                { "x": 2.0, "y": 10.0 },
+                { "x": -28.0, "y": 7.0 },
+                { "x": -28.0, "y": -7.0 },
+                { "x": 2.0, "y": -10.0 },
+                { "x": 26.0, "y": -6.0 }
+            ],
+            "attributes": {
+                "type": "keel",
+                "armour": {
+                    "hardness": 3.0,
+                    "density": 2.0,
+                    "frontMultiplier": 2.0,
+                    "sideMultiplier": 0.9,
+                    "rearMultiplier": 0.7
+                },
+                "sizeCategory": "small",
+                "mass": 32.0,
+                "forwardDragModifier": 0.8,
+                "lateralDragModifier": 0.9,
+                "reverseDragModifier": 0.9,
+                "maxHp": 90.0,
+                "lift": 130.0,
+                "shipClass": "bomber",
+                "combatBehaviour": "attack_run",
+                "combatPosture": "close",
+                "evasionModifier": 0.75,
+                "damageControlTeams": 1,
+                "repairRatePerSecond": 3.0,
+                "slots": [
+                    {
+                        "id": "keel_power",
+                        "name": "Power",
+                        "category": "POWER",
+                        "vertices": [
+                            { "x": -8.0, "y": -6.0 },
+                            { "x": 4.0, "y": -6.0 },
+                            { "x": 4.0, "y": 6.0 },
+                            { "x": -8.0, "y": 6.0 }
+                        ]
+                    },
+                    {
+                        "id": "keel_propulsion",
+                        "name": "Propulsion",
+                        "category": "PROPULSION",
+                        "vertices": [
+                            { "x": -26.0, "y": -6.0 },
+                            { "x": -12.0, "y": -6.0 },
+                            { "x": -12.0, "y": 6.0 },
+                            { "x": -26.0, "y": 6.0 }
+                        ]
+                    },
+                    {
+                        "id": "keel_command",
+                        "name": "Command",
+                        "category": "COMMAND",
+                        "vertices": [
+                            { "x": 8.0, "y": -5.0 },
+                            { "x": 18.0, "y": -5.0 },
+                            { "x": 18.0, "y": 5.0 },
+                            { "x": 8.0, "y": 5.0 }
+                        ]
+                    },
+                    {
+                        "id": "keel_weapon_0",
+                        "name": "Lance",
+                        "category": "WEAPON",
+                        "vertices": [
+                            { "x": 20.0, "y": -5.0 },
+                            { "x": 30.0, "y": -5.0 },
+                            { "x": 30.0, "y": 5.0 },
+                            { "x": 20.0, "y": 5.0 }
+                        ],
+                        "weaponMount": {
+                            "mountPoint": { "x": 30.0, "y": 0.0 },
+                            "defaultFacing": 0.0,
+                            "minArc": -0.0436,
+                            "maxArc": 0.0436,
+                            "mountType": "spinal"
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "id": "module_petrel_reactor",
+            "name": "REACTOR",
+            "vertices": [],
+            "attributes": {
+                "type": "module",
+                "systemType": "REACTOR",
+                "maxHp": 55.0,
+                "density": 5.0,
+                "mass": 9.0,
+                "repairPriority": 100,
+                "volatile": {
+                    "radius": 35.0,
+                    "strength": 120.0
+                }
+            }
+        },
+        {
+            "id": "module_petrel_main_engine",
+            "name": "MAIN_ENGINE",
+            "vertices": [],
+            "attributes": {
+                "type": "module",
+                "systemType": "MAIN_ENGINE",
+                "maxHp": 50.0,
+                "density": 3.0,
+                "mass": 8.0,
+                "forwardThrust": 1100.0,
+                "lateralThrust": 260.0,
+                "reverseThrust": 380.0,
+                "angularThrust": 210.0,
+                "repairPriority": 60
+            }
+        },
+        {
+            "id": "module_petrel_bridge",
+            "name": "BRIDGE",
+            "vertices": [],
+            "attributes": {
+                "type": "module",
+                "systemType": "BRIDGE",
+                "maxHp": 40.0,
+                "density": 2.0,
+                "mass": 5.0,
+                "repairPriority": 80
+            }
+        },
+        {
+            "id": "turret_petrel_lance",
+            "name": "Lance",
+            "vertices": [
+                { "x": 12.0, "y": 0.0 },
+                { "x": -6.0, "y": -5.0 },
+                { "x": -6.0, "y": 5.0 }
+            ],
+            "attributes": {
+                "type": "turret",
+                "mass": 15.0,
+                "sizeCategory": "Medium"
+            }
+        }
+    ],
+    "placedKeel": {
+        "id": "placed_keel_0",
+        "itemDefinitionId": "keel_petrel_0",
+        "position": { "x": 0.0, "y": 0.0 },
+        "rotation": 0.0
+    },
+    "placedModules": [],
+    "placedTurrets": [],
+    "slotAssignments": [
+        {
+            "id": "assign_power",
+            "parentPlacedItemId": "placed_keel_0",
+            "slotId": "keel_power",
+            "mountedItemDefinitionId": "module_petrel_reactor",
+            "mountedKind": "MODULE",
+            "systemType": "REACTOR"
+        },
+        {
+            "id": "assign_propulsion",
+            "parentPlacedItemId": "placed_keel_0",
+            "slotId": "keel_propulsion",
+            "mountedItemDefinitionId": "module_petrel_main_engine",
+            "mountedKind": "MODULE",
+            "systemType": "MAIN_ENGINE"
+        },
+        {
+            "id": "assign_command",
+            "parentPlacedItemId": "placed_keel_0",
+            "slotId": "keel_command",
+            "mountedItemDefinitionId": "module_petrel_bridge",
+            "mountedKind": "MODULE",
+            "systemType": "BRIDGE"
+        },
+        {
+            "id": "assign_weapon_0",
+            "parentPlacedItemId": "placed_keel_0",
+            "slotId": "keel_weapon_0",
+            "mountedItemDefinitionId": "turret_petrel_lance",
+            "mountedKind": "WEAPON",
+            "turretConfigId": "spinal_lance"
+        }
+    ]
+}

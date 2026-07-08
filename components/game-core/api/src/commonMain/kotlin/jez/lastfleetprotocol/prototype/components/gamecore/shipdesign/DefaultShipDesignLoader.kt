@@ -45,6 +45,10 @@ open class DefaultShipDesignLoader {
             "enemy_light",
             "enemy_medium",
             "enemy_heavy",
+            // Spinal-Weapons U7 validation fixtures (hand-authored test ships, not the
+            // production roster): an attack-run bomber and a spinal-aim gun destroyer.
+            "petrel",
+            "falchion",
         )
     }
 }

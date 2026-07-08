@@ -295,6 +295,11 @@ fun convertShipDesign(
                     )
                 val mountPoint = slot.weaponMount?.mountPoint?.let { transformVertex(it, parent.placed) }
                     ?: centroid(slotBounds)
+                // Spinal-Weapons U1 (R1): thread the firing arc through to the runtime turret,
+                // transforming the facing (and arc edges) by the same parent placement as the mount
+                // point so mirrored slots aim correctly. Null arcs stay null → free 360° traverse.
+                val transformedFacing = slot.weaponMount?.let { transformFacing(it.defaultFacing, parent.placed) } ?: 0f
+                val (transformedMinArc, transformedMaxArc) = transformArc(slot.weaponMount, parent.placed)
                 // U6 (R6): the turret is also a damageable WEAPON module. Emit an InternalSystemSpec
                 // sharing the assignment id, with the slot polygon (in the canonical class frame,
                 // like every other module) as its bounds, and link the TurretConfig to it via
@@ -321,6 +326,10 @@ fun convertShipDesign(
                         pivotY = computeTurretPivotY(mountedItemDef),
                         gunData = gunData,
                         systemId = assignment.id,
+                        defaultFacing = transformedFacing,
+                        minArc = transformedMinArc,
+                        maxArc = transformedMaxArc,
+                        isSpinal = slot.weaponMount?.mountType == MountType.SPINAL,
                     )
                 )
             }
@@ -376,6 +385,8 @@ fun convertShipDesign(
             internalSystems = internalSystems,
             turretConfigs = turretConfigs,
             shipClass = keelAttrs.shipClass,
+            combatBehaviour = keelAttrs.combatBehaviour,
+            combatPosture = keelAttrs.combatPosture,
         )
     )
 }
@@ -462,6 +473,46 @@ private fun transformVertex(vertex: SceneOffset, placed: PlacedItem): SceneOffse
         (rotX + placed.position.x.raw).sceneUnit,
         (rotY + placed.position.y.raw).sceneUnit,
     )
+}
+
+private val PI_F = kotlin.math.PI.toFloat()
+
+/** Normalize an angle (radians) to (−π, π]. */
+private fun normalizeToPi(angle: Float): Float {
+    var a = angle % (2f * PI_F)
+    if (a > PI_F) a -= 2f * PI_F
+    if (a <= -PI_F) a += 2f * PI_F
+    return a
+}
+
+/**
+ * Transform a facing angle (radians, item-local frame) by a placed item's mirror + rotation —
+ * the same transform [transformVertex] applies to a point, restricted to orientation (translation
+ * doesn't affect a direction). A mirror reflects orientation (mirrorX: θ → π−θ, mirrorY: θ → −θ);
+ * the placement rotation is then added. Result normalized to (−π, π].
+ */
+private fun transformFacing(facingRad: Float, placed: PlacedItem): Float {
+    var a = facingRad
+    if (placed.mirrorX) a = PI_F - a
+    if (placed.mirrorY) a = -a
+    a += placed.rotation.normalized
+    return normalizeToPi(a)
+}
+
+/**
+ * Transform a mount's arc — [WeaponMountDefinition.minArc]/[maxArc] are signed offsets about
+ * `defaultFacing` — through a placement, returning offsets about the *transformed* facing. A mirror
+ * reverses arc orientation (edges swap and negate), so we transform each edge as an absolute
+ * direction, re-derive its offset from the transformed facing, and re-order min ≤ max. A null mount
+ * or either-null arc yields `null to null` → unrestricted traverse.
+ */
+private fun transformArc(mount: WeaponMountDefinition?, placed: PlacedItem): Pair<Float?, Float?> {
+    val minArc = mount?.minArc ?: return null to null
+    val maxArc = mount.maxArc ?: return null to null
+    val facing = transformFacing(mount.defaultFacing, placed)
+    val offLo = normalizeToPi(transformFacing(mount.defaultFacing + minArc, placed) - facing)
+    val offHi = normalizeToPi(transformFacing(mount.defaultFacing + maxArc, placed) - facing)
+    return minOf(offLo, offHi) to maxOf(offLo, offHi)
 }
 
 /**

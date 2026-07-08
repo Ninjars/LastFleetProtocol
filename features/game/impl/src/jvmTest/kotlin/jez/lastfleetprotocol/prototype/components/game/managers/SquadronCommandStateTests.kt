@@ -95,9 +95,10 @@ class SquadronCommandStateTests {
         val orderBefore = sq.order
 
         mgr.togglePosture(PostureAxis.Movement)
-        assertEquals(MovementBehaviour.Chase, sq.posture.movement)
+        // A player toggle produces an explicit posture (U5) — non-null from here.
+        assertEquals(MovementBehaviour.Chase, sq.posture!!.movement)
         mgr.togglePosture(PostureAxis.Range)
-        assertEquals(EngagementRange.Close, sq.posture.range)
+        assertEquals(EngagementRange.Close, sq.posture!!.range)
         assertEquals(orderBefore, sq.order, "posture toggle must not change the standing order")
     }
 
@@ -192,7 +193,8 @@ class SquadronCommandStateTests {
         mgr.togglePosture(PostureAxis.Movement)
 
         assertEquals(StandingOrder.Ready, sq.order)
-        assertEquals(MovementBehaviour.Orbit, sq.posture.movement)
+        // No selection ⇒ togglePosture is a no-op ⇒ posture stays unspecified (U5 spawn default).
+        assertNull(sq.posture, "no selection ⇒ posture unchanged (still unspecified)")
         assertNull(mgr.state.value.selectedSquadronId)
         assertEquals(CommandMode.Idle, mgr.state.value.mode)
     }

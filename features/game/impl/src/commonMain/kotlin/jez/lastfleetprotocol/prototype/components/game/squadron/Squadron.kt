@@ -45,7 +45,10 @@ fun Ship.asSquadronMember(id: String): SquadronMember = object : SquadronMember 
  *
  * @property order the persistent player-set [StandingOrder].
  * @property combatState the reactive [CombatState] (Unengaged / Engaged(lockedTarget, direction)).
- * @property posture the standing/active engagement posture.
+ * @property posture the standing/active engagement posture for display. When the squadron has no
+ *   explicit posture (U5 — members fight on their authored defaults) this reports
+ *   [EngagementPosture.Default], the historical display value, so the command bar stays unchanged
+ *   until the player sets an explicit posture.
  * @property survivingMemberCount Active + Withdrawing members (0 ⇒ eliminated).
  * @property eliminated whether no Active *or* Withdrawing members remain.
  */
@@ -81,7 +84,7 @@ class Squadron(
     val role: String,
     val members: List<SquadronMember>,
     val teamId: String = "",
-    initialPosture: EngagementPosture = EngagementPosture.Default,
+    initialPosture: EngagementPosture? = null,
     initialOrder: StandingOrder = StandingOrder.Ready,
 ) {
 
@@ -93,7 +96,14 @@ class Squadron(
     var combatState: CombatState = CombatState.Unengaged
         private set
 
-    var posture: EngagementPosture = initialPosture
+    /**
+     * The squadron's **explicit** standing engagement posture, or `null` when unspecified
+     * (Spinal-Weapons U5, R5). `null` means "no admiral posture in force" → each member ship fights
+     * with its own [jez.lastfleetprotocol.prototype.components.game.actors.Ship.defaultCombatPosture]
+     * (authored ammunition doctrine). An explicit posture (player toggle / admiral order) wins for the
+     * whole squadron while it stands. Freshly-spawned squadrons start unspecified.
+     */
+    var posture: EngagementPosture? = initialPosture
         private set
 
     /**
@@ -245,8 +255,13 @@ class Squadron(
         BattleEvents.emit(EngagementChanged(teamId, squadronId, combatState, previousState, anchor()))
     }
 
-    /** Posture toggle (R6): changes posture only; order/combat-state/focus untouched. No-op if eliminated. */
-    fun setPosture(newPosture: EngagementPosture) {
+    /**
+     * Posture set/clear (R6; nullable since Spinal-Weapons U5). A non-null value is an explicit
+     * standing posture for the whole squadron; `null` clears back to unspecified (members fall back to
+     * their authored defaults). Changes posture only; order/combat-state/focus untouched. No-op if
+     * eliminated.
+     */
+    fun setPosture(newPosture: EngagementPosture?) {
         if (isEliminated()) return
         posture = newPosture
     }
@@ -268,7 +283,8 @@ class Squadron(
             squadronId = squadronId,
             order = order,
             combatState = combatState,
-            posture = posture,
+            // Unspecified posture displays as the historical Default (see [SquadronStateRecord.posture]).
+            posture = posture ?: EngagementPosture.Default,
             survivingMemberCount = surviving,
             eliminated = surviving == 0,
             flankOverride = flankOverride,

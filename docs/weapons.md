@@ -154,3 +154,11 @@ The same calculation drives `ProjectileStats.effectiveRangeM()`, used by AI to d
 ### Velocity-aware penetration
 
 `Bullet` computes `currentPenetration = armourPiercing * (currentSpeed / muzzleSpeed)` each frame and threads it into `KineticImpactResolver.resolve(...)`. At the muzzle, penetration equals the weapon's stated `armourPiercing`; at long range, it has decayed proportionally to current velocity. The penetration formula is linear; item E may revise the curve as a coordinated C+E change.
+
+## Mount type — turret vs spinal (Spinal-Weapons U1/U4a)
+
+A `WeaponMountDefinition.mountType` discriminates `"turret"` (default, free 360° traverse unless the mount authors `minArc/maxArc`) from `"spinal"` (a hull-aimed fixed mount with a ±2.5° micro-arc about `defaultFacing`, all in radians). Arc enforcement is real at runtime: a turret slews only within its arc and its fire gate suppresses shots whose lead-aim solution falls outside the arc — widened by the target's angular half-extent (the **hull-tolerant gate**, so a shot that would still clip the hull is taken at the clamped arc edge). The ship-builder arc/facing sliders are therefore live; a persisted custom design with authored arcs will hold fire where it once free-traversed.
+
+### Burst magazines
+
+A `Gun`'s cycle is `magazineCapacity` rounds fired in bursts of `shotsPerBurst` (`burstCycleMilliseconds` between rounds in a burst, `cycleMilliseconds` between bursts within a magazine), auto-reloading over `reloadMilliseconds` when empty. Setting `shotsPerBurst = magazineCapacity` gives the **attack-run** profile: the whole magazine empties as one continuous burst, then a long rearm. The AI can command a **premature rearm** with a partial magazine (duration proportional to rounds spent; unspent rounds are kept and never block the refill) — this is what lets the bomber rearm on the outbound BREAK. A weapon with an effectively-infinite `magazineCapacity` behaves as a normal sustained gun. The U7 fixture `spinal_lance` (AP, 6 rounds @ 250 ms, 9 s rearm, ~2 000 m) is the reference burst-magazine spinal; `fleet_design.md` §4.1's single-shot `lance_light` row is superseded by this model. Sustained line spinals (Falchion, Basilisk) mount a normal sustained gun as their spinal, not a burst magazine.

@@ -1,0 +1,235 @@
+{
+    "name": "falchion",
+    "formatVersion": 4,
+    "itemDefinitions": [
+        {
+            "id": "keel_falchion_0",
+            "name": "Keel",
+            "vertices": [
+                { "x": 58.0, "y": 0.0 },
+                { "x": 30.0, "y": 12.0 },
+                { "x": -38.0, "y": 10.0 },
+                { "x": -55.0, "y": 5.0 },
+                { "x": -55.0, "y": -5.0 },
+                { "x": -38.0, "y": -10.0 },
+                { "x": 30.0, "y": -12.0 }
+            ],
+            "attributes": {
+                "type": "keel",
+                "armour": {
+                    "hardness": 6.0,
+                    "density": 3.0,
+                    "frontMultiplier": 1.3,
+                    "sideMultiplier": 1.0,
+                    "rearMultiplier": 0.7
+                },
+                "sizeCategory": "medium",
+                "mass": 60.0,
+                "forwardDragModifier": 1.0,
+                "lateralDragModifier": 1.2,
+                "reverseDragModifier": 1.2,
+                "maxHp": 150.0,
+                "lift": 200.0,
+                "shipClass": "destroyer",
+                "combatBehaviour": "line",
+                "combatPosture": "close",
+                "evasionModifier": 0.30,
+                "damageControlTeams": 2,
+                "repairRatePerSecond": 4.0,
+                "slots": [
+                    {
+                        "id": "keel_power",
+                        "name": "Power",
+                        "category": "POWER",
+                        "vertices": [
+                            { "x": -8.0, "y": -8.0 },
+                            { "x": 8.0, "y": -8.0 },
+                            { "x": 8.0, "y": 8.0 },
+                            { "x": -8.0, "y": 8.0 }
+                        ]
+                    },
+                    {
+                        "id": "keel_propulsion",
+                        "name": "Propulsion",
+                        "category": "PROPULSION",
+                        "vertices": [
+                            { "x": -34.0, "y": -7.0 },
+                            { "x": -18.0, "y": -7.0 },
+                            { "x": -18.0, "y": 7.0 },
+                            { "x": -34.0, "y": 7.0 }
+                        ]
+                    },
+                    {
+                        "id": "keel_command",
+                        "name": "Command",
+                        "category": "COMMAND",
+                        "vertices": [
+                            { "x": 14.0, "y": -6.0 },
+                            { "x": 26.0, "y": -6.0 },
+                            { "x": 26.0, "y": 6.0 },
+                            { "x": 14.0, "y": 6.0 }
+                        ]
+                    },
+                    {
+                        "id": "keel_weapon_0",
+                        "name": "Spinal",
+                        "category": "WEAPON",
+                        "vertices": [
+                            { "x": 40.0, "y": -5.0 },
+                            { "x": 52.0, "y": -5.0 },
+                            { "x": 52.0, "y": 5.0 },
+                            { "x": 40.0, "y": 5.0 }
+                        ],
+                        "weaponMount": {
+                            "mountPoint": { "x": 62.0, "y": 0.0 },
+                            "defaultFacing": 0.0,
+                            "minArc": -0.0436,
+                            "maxArc": 0.0436,
+                            "mountType": "spinal"
+                        }
+                    },
+                    {
+                        "id": "keel_weapon_1",
+                        "name": "PDC",
+                        "category": "WEAPON",
+                        "vertices": [
+                            { "x": -6.0, "y": -12.0 },
+                            { "x": 6.0, "y": -12.0 },
+                            { "x": 6.0, "y": 12.0 },
+                            { "x": -6.0, "y": 12.0 }
+                        ],
+                        "weaponMount": {
+                            "mountPoint": { "x": -10.0, "y": 0.0 },
+                            "defaultFacing": 0.0
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "id": "module_falchion_reactor",
+            "name": "REACTOR",
+            "vertices": [],
+            "attributes": {
+                "type": "module",
+                "systemType": "REACTOR",
+                "maxHp": 90.0,
+                "density": 6.0,
+                "mass": 12.0,
+                "repairPriority": 100,
+                "volatile": {
+                    "radius": 45.0,
+                    "strength": 180.0
+                }
+            }
+        },
+        {
+            "id": "module_falchion_main_engine",
+            "name": "MAIN_ENGINE",
+            "vertices": [],
+            "attributes": {
+                "type": "module",
+                "systemType": "MAIN_ENGINE",
+                "maxHp": 70.0,
+                "density": 4.0,
+                "mass": 10.0,
+                "forwardThrust": 1400.0,
+                "lateralThrust": 420.0,
+                "reverseThrust": 600.0,
+                "angularThrust": 260.0,
+                "repairPriority": 60
+            }
+        },
+        {
+            "id": "module_falchion_bridge",
+            "name": "BRIDGE",
+            "vertices": [],
+            "attributes": {
+                "type": "module",
+                "systemType": "BRIDGE",
+                "maxHp": 60.0,
+                "density": 3.0,
+                "mass": 6.0,
+                "repairPriority": 80
+            }
+        },
+        {
+            "id": "turret_falchion_spinal",
+            "name": "Spinal",
+            "vertices": [
+                { "x": 14.0, "y": 0.0 },
+                { "x": -7.0, "y": -6.0 },
+                { "x": -7.0, "y": 6.0 }
+            ],
+            "attributes": {
+                "type": "turret",
+                "mass": 15.0,
+                "sizeCategory": "Medium"
+            }
+        },
+        {
+            "id": "turret_falchion_pdc",
+            "name": "PDC",
+            "vertices": [
+                { "x": 10.0, "y": 0.0 },
+                { "x": -6.0, "y": -6.0 },
+                { "x": -6.0, "y": 6.0 }
+            ],
+            "attributes": {
+                "type": "turret",
+                "mass": 8.0,
+                "sizeCategory": "Medium"
+            }
+        }
+    ],
+    "placedKeel": {
+        "id": "placed_keel_0",
+        "itemDefinitionId": "keel_falchion_0",
+        "position": { "x": 0.0, "y": 0.0 },
+        "rotation": 0.0
+    },
+    "placedModules": [],
+    "placedTurrets": [],
+    "slotAssignments": [
+        {
+            "id": "assign_power",
+            "parentPlacedItemId": "placed_keel_0",
+            "slotId": "keel_power",
+            "mountedItemDefinitionId": "module_falchion_reactor",
+            "mountedKind": "MODULE",
+            "systemType": "REACTOR"
+        },
+        {
+            "id": "assign_propulsion",
+            "parentPlacedItemId": "placed_keel_0",
+            "slotId": "keel_propulsion",
+            "mountedItemDefinitionId": "module_falchion_main_engine",
+            "mountedKind": "MODULE",
+            "systemType": "MAIN_ENGINE"
+        },
+        {
+            "id": "assign_command",
+            "parentPlacedItemId": "placed_keel_0",
+            "slotId": "keel_command",
+            "mountedItemDefinitionId": "module_falchion_bridge",
+            "mountedKind": "MODULE",
+            "systemType": "BRIDGE"
+        },
+        {
+            "id": "assign_weapon_0",
+            "parentPlacedItemId": "placed_keel_0",
+            "slotId": "keel_weapon_0",
+            "mountedItemDefinitionId": "turret_falchion_spinal",
+            "mountedKind": "WEAPON",
+            "turretConfigId": "turret_heavy"
+        },
+        {
+            "id": "assign_weapon_1",
+            "parentPlacedItemId": "placed_keel_0",
+            "slotId": "keel_weapon_1",
+            "mountedItemDefinitionId": "turret_falchion_pdc",
+            "mountedKind": "WEAPON",
+            "turretConfigId": "turret_light"
+        }
+    ]
+}

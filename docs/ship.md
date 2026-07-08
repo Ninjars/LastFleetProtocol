@@ -110,6 +110,32 @@ across contrasting roles: an evasive HE light fighter, a combined-arms frigate, 
 deep-critical cruiser. The fleet-authoring invariant: any force meant to beat thick armour fields HE
 coverage (combined arms is a composition property, since there is no mid-combat ammo switching).
 
+- **Engagement range is ammunition doctrine.** Shell arrival speed decays with range (drag model:
+  `1 − 0.7 × d/R` of muzzle), and AP penetration scales with arrival speed — so *where a ship chooses
+  to fight is a weapon decision, not just a positioning one*. HE ships **stand off** (HE is
+  range-insensitive; hold the outer band and stay safe), while AP hunters **close** for the arrival
+  speed their penetration needs. Each keel authors a default `combatPosture` (`"standoff"` = Orbit +
+  Effective, the default; `"close"` = Chase + Close) encoding this self-knowledge. It is the *authored
+  default* at the bottom of the command precedence chain **manual admiral order > (future) battleplan
+  directive > authored default**: a ship fights on its own doctrine until an admiral imposes an
+  explicit posture on its squadron. (Spinal-Weapons U5; the "effective" orbit band is `0.65 × R`,
+  inside the 50–75% design band where same-tier AP is at least marginal.)
+
+- **Spinal weapons are hull-aimed (the ship is the mount).** A `mountType: "spinal"` weapon has only
+  a ±2.5° micro-arc, so its ship's AI must point the *hull* at the firing solution. Two behaviours,
+  authored per keel via `combatBehaviour` (Spinal-Weapons U3/U4):
+  - **`"line"`** (default) — the ship holds normal posture but, while committed and in range,
+    steers its desired heading onto the spinal lead-aim bearing (translation still solves the range
+    band; lateral thrust pays the aiming tax). Line spinals carry *sustained* guns. Gun destroyers
+    (Falchion) and siege monitors (Basilisk) fight this way.
+  - **`"attack_run"`** — light craft (Petrel bomber) that fight in a REPOSITION→RUN→BREAK loop timed
+    to a **burst-magazine** spinal: empty the magazine on the run, break past a min-range floor, rearm
+    on the way out, repeat. Evasion is their armour — they never stall to hold aim. Hard-countered by
+    PDC screens; escorted by interceptors.
+
+  Validated end-to-end in `docs/playtest-notes/2026-07-07-spinal-weapons-u7-validation.md` (raiders
+  silence a heavy; screens counter bombers; spinal-aim wins a duel).
+
 ## Slot-Based Authoring
 
 Ship design JSON format v4 uses slot assignments for runtime systems instead of free-placed modules

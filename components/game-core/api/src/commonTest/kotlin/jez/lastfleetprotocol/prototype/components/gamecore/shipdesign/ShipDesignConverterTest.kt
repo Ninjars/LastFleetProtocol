@@ -705,6 +705,51 @@ class ShipDesignConverterTest {
         assertEquals("assign_weapon", config.turretConfigs.first().systemId)
         assertEquals(25f, config.turretConfigs.first().offsetX, 0.01f)
         assertEquals(0f, config.turretConfigs.first().offsetY, 0.01f)
+        // Spinal-Weapons U1 (R1): the authored arc threads through to the runtime TurretConfig.
+        // No mirror / no rotation on this hull placement → values pass through unchanged.
+        assertEquals(0f, config.turretConfigs.first().defaultFacing, 0.001f)
+        assertEquals(-0.5f, config.turretConfigs.first().minArc!!, 0.001f)
+        assertEquals(0.5f, config.turretConfigs.first().maxArc!!, 0.001f)
+    }
+
+    @Test
+    fun mirroredSlot_transformsFacingAndSwapsArcEdges() {
+        // Spinal-Weapons U1 (R1): a mirrored hull placement must reorient the mount's facing and
+        // arc the same way the mount point is transformed, or a mirrored weapon aims the wrong way.
+        // Use an *asymmetric* arc so the mirror's negate-and-swap is observable.
+        val powerSlot = rectSlot("keel_power", SlotCategory.POWER, 0f, 0f)
+        val engineSlot = rectSlot("hull_engine", SlotCategory.PROPULSION, 10f, 0f)
+        val weaponSlot = rectSlot(
+            id = "hull_weapon",
+            category = SlotCategory.WEAPON,
+            centerX = 20f,
+            centerY = 0f,
+            weaponMount = WeaponMountDefinition(
+                mountPoint = SceneOffset(25f.sceneUnit, 0f.sceneUnit),
+                defaultFacing = 0f,
+                minArc = -0.2f,
+                maxArc = 0.5f,
+            ),
+        )
+        val hullWithSlots = makeHullDef().copy(
+            attributes = (makeHullDef().attributes as ItemAttributes.HullAttributes).copy(
+                slots = listOf(engineSlot, weaponSlot),
+            ),
+        )
+        val design = minimalDesign(
+            hulls = listOf(PlacedHullPiece("ph1", "hull_def_1", SceneOffset.Zero, 0f.rad, mirrorX = true)),
+            itemDefs = listOf(hullWithSlots, makeKeelDef(slots = listOf(powerSlot)), makeReactorDef(), makeEngineDef(), makeTurretDef()),
+        )
+
+        val turret = convertShipDesign(design, turretGuns).getOrThrow().turretConfigs.first()
+
+        // mirrorX (x→−x) reflects a forward facing (0) to π; the arc edges swap and negate:
+        // [−0.2, 0.5] → [−0.5, 0.2].
+        assertEquals(kotlin.math.PI.toFloat(), turret.defaultFacing, 0.001f)
+        assertEquals(-0.5f, turret.minArc!!, 0.001f)
+        assertEquals(0.2f, turret.maxArc!!, 0.001f)
+        // The mount point mirrors too — proving facing and position share one transform.
+        assertEquals(-25f, turret.offsetX, 0.01f)
     }
 
     // --- Unit 4: coordinate-space reconciliation into the class-rectangle frame (KTD3) ---

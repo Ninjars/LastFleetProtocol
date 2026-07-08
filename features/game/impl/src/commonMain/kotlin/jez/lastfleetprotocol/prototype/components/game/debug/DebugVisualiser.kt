@@ -251,7 +251,7 @@ class DebugVisualiser : Visible, Dynamic {
         private const val VECTOR_LINE_LENGTH = 300f
         private const val MAX_DISPLAY_SPEED = 200f
         private const val MAX_DISPLAY_ACCEL = 25f
-        private const val RANGE_RING_ORBIT_FRACTION = 0.8f
+        private const val RANGE_RING_ORBIT_FRACTION = 0.65f
         private const val RANGE_RING_OUTER_ALPHA = 0.25f
         private const val RANGE_RING_INNER_ALPHA = 0.18f
         private val AIM_MARKER_COLOR = Color(0.85f, 0.85f, 0.85f, 1f)

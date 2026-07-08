@@ -5,7 +5,9 @@ import com.pandulapeter.kubriko.types.SceneOffset
 import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.actors.ShipSpec
+import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
+import jez.lastfleetprotocol.prototype.components.gamecore.data.CombatBehaviour
 import jez.lastfleetprotocol.prototype.components.gamecore.data.CombatStats
 import jez.lastfleetprotocol.prototype.components.gamecore.data.GunData
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemSpec
@@ -53,7 +55,9 @@ object BasicAITestShips {
         ),
     )
 
-    private fun makeSpec(): ShipSpec = ShipSpec(
+    private fun makeSpec(
+        defaultCombatPosture: EngagementPosture = EngagementPosture.Default,
+    ): ShipSpec = ShipSpec(
         totalMass = 100f,
         movementConfig = MovementConfig(
             forwardThrust = 0f,
@@ -63,6 +67,7 @@ object BasicAITestShips {
         ),
         combatStats = CombatStats(evasionModifier = 1f),
         hulls = emptyList(),
+        defaultCombatPosture = defaultCombatPosture,
     )
 
     /**
@@ -74,6 +79,28 @@ object BasicAITestShips {
         position: SceneOffset = SceneOffset.Zero,
         teamId: String = Ship.TEAM_PLAYER,
         systems: ShipSystems = makeSystems(),
+        defaultCombatPosture: EngagementPosture = EngagementPosture.Default,
+        targetProvider: () -> List<Ship> = { emptyList() },
+    ): Ship = Ship(
+        spec = makeSpec(defaultCombatPosture),
+        initialPosition = position,
+        teamId = teamId,
+        targetProvider = targetProvider,
+        shipSystems = systems,
+        turretsConfig = listOf(
+            TurretConfig(offsetX = 0f, offsetY = 0f, pivotX = 0f, pivotY = 0f, gunData = standardGun),
+        ),
+    )
+
+    /**
+     * A ship whose single mount is a *spinal* weapon (U3): fixed ∓2.5° micro-arc, `isSpinal = true`,
+     * so `primarySpinalEffectiveRangeM()` is non-zero and `BasicAI` drives spinal-aim. Same
+     * [standardGun] as [armedShip], so its effective range (800m) matches for range-envelope maths.
+     */
+    fun spinalShip(
+        position: SceneOffset = SceneOffset.Zero,
+        teamId: String = Ship.TEAM_PLAYER,
+        systems: ShipSystems = makeSystems(),
         targetProvider: () -> List<Ship> = { emptyList() },
     ): Ship = Ship(
         spec = makeSpec(),
@@ -82,7 +109,48 @@ object BasicAITestShips {
         targetProvider = targetProvider,
         shipSystems = systems,
         turretsConfig = listOf(
-            TurretConfig(offsetX = 0f, offsetY = 0f, pivotX = 0f, pivotY = 0f, gunData = standardGun),
+            TurretConfig(
+                offsetX = 0f, offsetY = 0f, pivotX = 0f, pivotY = 0f,
+                gunData = standardGun,
+                defaultFacing = 0f, minArc = -0.0436f, maxArc = 0.0436f,
+                isSpinal = true,
+            ),
+        ),
+    )
+
+    /**
+     * A light spinal craft (`combatBehaviour = "attack_run"`, U4) with one spinal mount and a real
+     * turn rate (non-zero angularThrust/mass) so the attack-run turn-in predicate is exercisable.
+     */
+    fun attackRunShip(
+        position: SceneOffset = SceneOffset.Zero,
+        teamId: String = Ship.TEAM_PLAYER,
+        systems: ShipSystems = makeSystems(),
+        targetProvider: () -> List<Ship> = { emptyList() },
+    ): Ship = Ship(
+        spec = ShipSpec(
+            totalMass = 100f,
+            movementConfig = MovementConfig(
+                forwardThrust = 1000f,
+                lateralThrust = 500f,
+                reverseThrust = 500f,
+                angularThrust = 100f, // turnRate = 100/100 * 250 = 250 °/s
+            ),
+            combatStats = CombatStats(evasionModifier = 1f),
+            hulls = emptyList(),
+            combatBehaviour = CombatBehaviour.ATTACK_RUN,
+        ),
+        initialPosition = position,
+        teamId = teamId,
+        targetProvider = targetProvider,
+        shipSystems = systems,
+        turretsConfig = listOf(
+            TurretConfig(
+                offsetX = 0f, offsetY = 0f, pivotX = 0f, pivotY = 0f,
+                gunData = standardGun,
+                defaultFacing = 0f, minArc = -0.0436f, maxArc = 0.0436f,
+                isSpinal = true,
+            ),
         ),
     )
 

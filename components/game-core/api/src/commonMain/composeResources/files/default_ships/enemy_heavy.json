@@ -44,6 +44,7 @@
                 "maxHp": 200.0,
                 "lift": 80000.0,
                 "shipClass": "cruiser",
+                "combatPosture": "close",
                 "evasionModifier": 0.05,
                 "damageControlTeams": 3,
                 "repairRatePerSecond": 5.0,

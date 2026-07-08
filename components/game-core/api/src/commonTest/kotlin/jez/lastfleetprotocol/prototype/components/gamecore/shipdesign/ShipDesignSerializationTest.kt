@@ -404,6 +404,8 @@ class ShipDesignSerializationTest {
                 maxHp = 150f,
                 lift = 250f,
                 shipClass = "fighter",
+                combatBehaviour = "attack_run",
+                combatPosture = "close",
             ),
         )
 
@@ -422,6 +424,10 @@ class ShipDesignSerializationTest {
         assertEquals(150f, attrs.maxHp)
         assertEquals(250f, attrs.lift)
         assertEquals("fighter", attrs.shipClass)
+        // Spinal-Weapons U4 (C4): authored combat behaviour round-trips.
+        assertEquals("attack_run", attrs.combatBehaviour)
+        // Spinal-Weapons U5 (R5): authored default posture round-trips.
+        assertEquals("close", attrs.combatPosture)
     }
 
     @Test
@@ -448,6 +454,8 @@ class ShipDesignSerializationTest {
         assertEquals(100f, attrs.maxHp)
         assertEquals(0f, attrs.lift)
         assertEquals("", attrs.shipClass)
+        assertEquals("line", attrs.combatBehaviour, "un-authored keels default to the line behaviour")
+        assertEquals("standoff", attrs.combatPosture, "un-authored keels default to the standoff posture")
     }
 
     @Test
@@ -558,6 +566,7 @@ class ShipDesignSerializationTest {
                 defaultFacing = 1.57f,
                 minArc = -0.5f,
                 maxArc = 0.5f,
+                mountType = MountType.SPINAL,
             ),
         )
 
@@ -570,7 +579,17 @@ class ShipDesignSerializationTest {
         assertEquals(1.57f, decoded.weaponMount?.defaultFacing)
         assertEquals(-0.5f, decoded.weaponMount?.minArc)
         assertEquals(0.5f, decoded.weaponMount?.maxArc)
+        // Spinal-Weapons U3/C4: the mountType discriminator round-trips.
+        assertEquals(MountType.SPINAL, decoded.weaponMount?.mountType)
         assertTrue(encoded.contains("\"category\":\"WEAPON\""))
+    }
+
+    @Test
+    fun weaponMountDefaultsToTurretMountType() {
+        // Legacy JSON without a mountType field decodes as a plain turret (default-compatible).
+        val legacy = """{"mountPoint":{"x":0.0,"y":0.0}}"""
+        val decoded = json.decodeFromString(WeaponMountDefinition.serializer(), legacy)
+        assertEquals(MountType.TURRET, decoded.mountType)
     }
 
     @Test
