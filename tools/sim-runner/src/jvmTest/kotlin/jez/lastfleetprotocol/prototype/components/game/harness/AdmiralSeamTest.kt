@@ -1,7 +1,7 @@
 package jez.lastfleetprotocol.prototype.components.game.harness
 
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
-import jez.lastfleetprotocol.prototype.components.game.squadron.AdmiralKind
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.AdmiralKind
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.DemoScenarioPreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.resetMain
@@ -51,8 +51,15 @@ class AdmiralSeamTest {
          * suitability score (`hitChance × expectedDamage`), so ships now redirect fire onto enemies
          * their shells can actually damage. Fewer wasted (no-fuse) impacts is the intended effect. The
          * scorer is pure/RNG-free, so same-seed determinism (the assertions below) still holds.
+         *
+         * **Re-pinned for the under-fire reflex: `3ffeb1d0e480` → `4e3bb3b97a98`** (120 impacts / 10
+         * lost → 164 / 14). Deliberate and the whole point of the change: a `Ready` squadron taking
+         * fire from beyond its own weapon range used to halt and be whittled down; it now closes to
+         * contact and fights, so a passive-driven battle resolves *more* combat. The signal + reflex
+         * are pure/RNG-free (integer/float maths over a stable member order), so same-seed determinism
+         * — asserted by the sibling test — is unchanged; only the trajectory shifted.
          */
-        const val PASSIVE_GOLDEN_5EED = "3ffeb1d0e480"
+        const val PASSIVE_GOLDEN_5EED = "4e3bb3b97a98"
     }
 
     private fun run(kind: AdmiralKind) =

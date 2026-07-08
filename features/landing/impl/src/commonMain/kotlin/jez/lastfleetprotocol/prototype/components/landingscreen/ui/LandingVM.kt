@@ -22,6 +22,7 @@ sealed interface LandingIntent {
     data object PlayClicked : LandingIntent
     data object ShipBuilderClicked : LandingIntent
     data object ScenarioBuilderClicked : LandingIntent
+    data object TestScenariosClicked : LandingIntent
 }
 
 data class LandingState(
@@ -42,6 +43,7 @@ sealed interface LandingSideEffect {
     data object GoToSettings : LandingSideEffect
     data object GoToShipBuilder : LandingSideEffect
     data object GoToScenarioBuilder : LandingSideEffect
+    data object GoToScenarioLauncher : LandingSideEffect
 }
 
 private data class InternalState(
@@ -105,6 +107,7 @@ class LandingVM(
                 is LandingIntent.ShowSettingsClicked -> sendSideEffect(LandingSideEffect.GoToSettings)
                 is LandingIntent.ShipBuilderClicked -> sendSideEffect(LandingSideEffect.GoToShipBuilder)
                 is LandingIntent.ScenarioBuilderClicked -> sendSideEffect(LandingSideEffect.GoToScenarioBuilder)
+                is LandingIntent.TestScenariosClicked -> sendSideEffect(LandingSideEffect.GoToScenarioLauncher)
                 is LandingIntent.ToggleMusicClicked -> setMusicEnabled(intent.setEnabled)
                 is LandingIntent.ToggleSoundEffectsClicked -> setSoundEffectsEnabled(intent.setEnabled)
             }

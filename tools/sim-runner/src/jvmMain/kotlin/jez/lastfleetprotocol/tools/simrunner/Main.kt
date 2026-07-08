@@ -5,7 +5,7 @@ import jez.lastfleetprotocol.prototype.components.game.harness.BattleOutcome
 import jez.lastfleetprotocol.prototype.components.game.harness.BattleRecorder
 import jez.lastfleetprotocol.prototype.components.game.harness.classifyBattleOutcome
 import jez.lastfleetprotocol.prototype.components.game.harness.HeadlessBattleHarness
-import jez.lastfleetprotocol.prototype.components.game.squadron.AdmiralKind
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.AdmiralKind
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Scenario
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.ScenarioJson
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.ScenarioPresets

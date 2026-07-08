@@ -31,8 +31,23 @@ class PendingScenarioTest {
     @Test
     fun consumeReturnsSetSlotsAndClears() {
         val pending = PendingScenario().apply { slots = sampleSlots }
-        assertEquals(sampleSlots, pending.consume())
+        assertEquals(sampleSlots, pending.consume()?.slots)
         assertNull(pending.slots, "consume must null slots so the next reader runs the demo path")
+    }
+
+    @Test
+    fun consumeCarriesAdmiralSelection() {
+        val pending = PendingScenario().apply {
+            slots = sampleSlots
+            playerAdmiral = AdmiralKind.SCRIPTED
+            enemyAdmiral = AdmiralKind.PASSIVE
+        }
+        val launch = pending.consume()
+        assertEquals(AdmiralKind.SCRIPTED, launch?.playerAdmiral)
+        assertEquals(AdmiralKind.PASSIVE, launch?.enemyAdmiral)
+        // Admiral fields reset to shipped defaults so a later builder launch isn't tainted.
+        assertEquals(AdmiralKind.PASSIVE, pending.playerAdmiral)
+        assertEquals(AdmiralKind.RANDOM, pending.enemyAdmiral)
     }
 
     @Test
@@ -47,6 +62,6 @@ class PendingScenarioTest {
         val pending = PendingScenario().apply { slots = sampleSlots }
         pending.consume()
         pending.slots = sampleSlots
-        assertEquals(sampleSlots, pending.consume())
+        assertEquals(sampleSlots, pending.consume()?.slots)
     }
 }

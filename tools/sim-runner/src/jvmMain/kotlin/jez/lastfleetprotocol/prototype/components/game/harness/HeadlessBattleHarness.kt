@@ -15,7 +15,7 @@ import jez.lastfleetprotocol.prototype.components.game.managers.AudioManager
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.GameResult
 import jez.lastfleetprotocol.prototype.components.game.render.radar.DefaultBattleTheme
-import jez.lastfleetprotocol.prototype.components.game.squadron.AdmiralKind
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.AdmiralKind
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Scenario
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.ScenarioJson
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.SpawnSlotConfig

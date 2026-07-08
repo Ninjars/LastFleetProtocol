@@ -29,7 +29,7 @@ import jez.lastfleetprotocol.prototype.components.game.input.InputController
 import jez.lastfleetprotocol.prototype.components.game.render.radar.RadarOverlay
 import jez.lastfleetprotocol.prototype.components.game.render.radar.SquadronCommandSnapshot
 import jez.lastfleetprotocol.prototype.components.game.squadron.Admiral
-import jez.lastfleetprotocol.prototype.components.game.squadron.AdmiralKind
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.AdmiralKind
 import jez.lastfleetprotocol.prototype.components.game.squadron.CombatState
 import jez.lastfleetprotocol.prototype.components.game.squadron.OrbitDirection
 import jez.lastfleetprotocol.prototype.components.game.squadron.PassiveAdmiral
@@ -38,6 +38,7 @@ import jez.lastfleetprotocol.prototype.components.game.squadron.ScriptedAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
 import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronController
 import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
+import jez.lastfleetprotocol.prototype.components.game.squadron.UnderFire
 import jez.lastfleetprotocol.prototype.components.game.squadron.asSquadronMember
 import jez.lastfleetprotocol.prototype.components.game.ai.SquadronCommand
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
@@ -258,8 +259,17 @@ internal fun movementTargetFor(
     nearestEnemyAnchor: SceneOffset?,
     flankReached: Boolean = false,
     flankSide: OrbitDirection = OrbitDirection.CounterClockwise,
+    underFire: Boolean = false,
 ): SceneOffset? = when (order) {
-    StandingOrder.Ready, StandingOrder.Hold -> null
+    // The under-fire reflex: a Ready squadron halts by default (no intent), but once it is taking
+    // rounds it advances to contact — closing on the nearest enemy so an out-of-range attacker is
+    // brought into its own weapon range instead of picking it apart while it sits still. This is a
+    // *default* reaction, not a fixed rule: any explicit order overrides it (a battleplan/admiral
+    // that wants a wider flank issues AttackFlank; one preserving a screen issues Hold/Withdraw —
+    // doctrine parameterises the reflex, never suppresses it). Hold stays a hard halt: it is the
+    // deliberate "hold regardless" order, so the reflex must NOT fire under it.
+    StandingOrder.Ready -> if (underFire) nearestEnemyAnchor ?: geometry.enemyCenter else null
+    StandingOrder.Hold -> null
 
     StandingOrder.Assault -> geometry.enemyCenter
 
@@ -377,6 +387,7 @@ internal fun applySquadronTick(
         }
         moveTarget = movementTargetFor(
             squadron.order, anchor, geometry, nearestEnemyAnchor, squadron.flankReached, flankSide,
+            underFire = squadron.underFire is UnderFire.Taking,
         )
         filter = TargetFilter.All
         command = if (moveTarget != null) SquadronCommand.Repositioning else SquadronCommand.HoldAndFire
@@ -489,6 +500,28 @@ internal fun findContactSquadron(
         }
     }
     return bestSquadronId
+}
+
+/**
+ * Drain every member ship's accumulated incoming fire and aggregate it into one [Squadron.IncomingFire]
+ * for the frame (summed hit count + summed per-round bearings toward the shooters), or `null` when no
+ * member took a round since the last drain. Mutates the ships (drain resets each), so it runs exactly
+ * once per squadron per frame — the single point the per-ship tally feeds the squadron under-fire
+ * signal. Member order is stable, so the aggregate is deterministic.
+ */
+internal fun drainSquadronIncomingFire(binding: SquadronBinding): Squadron.IncomingFire? {
+    var hits = 0
+    var bearingSumX = 0f
+    var bearingSumY = 0f
+    var shooterTeamId = ""
+    for (ship in binding.ships) {
+        val sample = ship?.drainIncomingFire() ?: continue
+        hits += sample.hitCount
+        bearingSumX += sample.bearingSumX
+        bearingSumY += sample.bearingSumY
+        if (sample.shooterTeamId.isNotEmpty()) shooterTeamId = sample.shooterTeamId
+    }
+    return if (hits == 0) null else Squadron.IncomingFire(hits, bearingSumX, bearingSumY, shooterTeamId)
 }
 
 /**
@@ -959,7 +992,11 @@ class GameStateManager(
      *
      * Held as a field so [clearScene] can drop it; rebuilt in [startScene].
      */
-    private var enemyAdmiral: RandomAdmiral = RandomAdmiral(mode = Phase2AblationConfig.ADMIRAL_MODE)
+    // Typed [Admiral] (not [RandomAdmiral]) so the scenario launcher can pick a passive or scripted
+    // enemy too. The default is still a [RandomAdmiral], and the tick site keeps its richer
+    // anchors-based `tick` path for that case (byte-identical to before), falling back to the plain
+    // `Admiral.command` for passive/scripted enemies.
+    private var enemyAdmiral: Admiral = RandomAdmiral(mode = Phase2AblationConfig.ADMIRAL_MODE)
 
     /**
      * The **player**-side admiral (harness plan U6, agency delta). The shipped game leaves this
@@ -1066,6 +1103,7 @@ class GameStateManager(
         slots: List<SpawnSlotConfig>,
         masterSeed: Long? = null,
         playerAdmiral: AdmiralKind = AdmiralKind.PASSIVE,
+        enemyAdmiral: AdmiralKind = AdmiralKind.RANDOM,
     ) {
         stateManager.updateIsRunning(true)
 
@@ -1246,12 +1284,18 @@ class GameStateManager(
         // Harness master seed (U2, R2): when supplied, the admiral draws from a sub-seed decorrelated
         // from the combat stream, so different master seeds vary the enemy order stream too. With no
         // master seed it keeps RandomAdmiral's own default seed unchanged (R7).
-        enemyAdmiral = RandomAdmiral(
-            random = masterSeed
-                ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.ENEMY_ADMIRAL)) }
-                ?: Random(RandomAdmiral.DEFAULT_SEED),
-            mode = Phase2AblationConfig.ADMIRAL_MODE,
-        )
+        // Default RANDOM keeps the exact prior seeding/behaviour (R7 byte-identical); the launcher
+        // can pick PASSIVE (a quiet enemy — good for isolating the player's behaviour) or SCRIPTED.
+        this.enemyAdmiral = when (enemyAdmiral) {
+            AdmiralKind.PASSIVE -> PassiveAdmiral
+            AdmiralKind.RANDOM -> RandomAdmiral(
+                random = masterSeed
+                    ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.ENEMY_ADMIRAL)) }
+                    ?: Random(RandomAdmiral.DEFAULT_SEED),
+                mode = Phase2AblationConfig.ADMIRAL_MODE,
+            )
+            AdmiralKind.SCRIPTED -> ScriptedAdmiral()
+        }
 
         // Player-side admiral (harness plan U6, agency delta). PASSIVE (the default) is the shipped
         // behaviour — the player side runs on human input, so a no-op admiral is a behaviour-neutral
@@ -1385,11 +1429,20 @@ class GameStateManager(
         // Enemy admiral first (Unit 6): produce this frame's enemy orders BEFORE the squadron tick
         // executes them, so a freshly-issued order takes effect the same frame (no one-frame lag).
         // The player squadron anchors are the "forward" reference the admiral skews movement toward.
-        enemyAdmiral.tick(
-            squadrons = activeEnemySquadrons,
-            opposingAnchors = playerBindings.mapNotNull { it.squadron.anchor() },
-            deltaMs = deltaTimeInMilliseconds,
-        )
+        when (val ea = enemyAdmiral) {
+            // RandomAdmiral keeps its richer anchors-based tick (the shipped enemy path, unchanged).
+            is RandomAdmiral -> ea.tick(
+                squadrons = activeEnemySquadrons,
+                opposingAnchors = playerBindings.mapNotNull { it.squadron.anchor() },
+                deltaMs = deltaTimeInMilliseconds,
+            )
+            // Passive/scripted enemies (launcher-selected) use the plain Admiral.command path.
+            else -> ea.command(
+                ownSquadrons = activeEnemySquadrons,
+                opposingSquadrons = activePlayerSquadrons,
+                deltaMs = deltaTimeInMilliseconds,
+            )
+        }
         // Player admiral (harness U6). PassiveAdmiral (the shipped default) is a no-op, so this line
         // adds nothing to a normal frame (R7); the harness swaps in a real admiral to drive the
         // player side. Ticked here for the same reason as the enemy admiral — orders it produces
@@ -1411,6 +1464,17 @@ class GameStateManager(
         val enemyUnits = buildFlankUnits(enemyBindings)
         val playerGeometry = FleetGeometry(playerCenter, enemyCenter, enemyUnits = enemyUnits)
         val enemyGeometry = FleetGeometry(enemyCenter, playerCenter, enemyUnits = playerUnits)
+
+        // Under-fire signal: drain each squadron's members' incoming-fire tallies and age the decay
+        // window BEFORE the squadron tick, so the reflex (a Ready squadron under fire closes to
+        // contact) reads this frame's signal with no one-frame lag. Runs for both sides every frame,
+        // including squadrons with no fire (so the window decays back to None).
+        for (binding in playerBindings) {
+            binding.squadron.updateUnderFire(deltaTimeInMilliseconds, drainSquadronIncomingFire(binding))
+        }
+        for (binding in enemyBindings) {
+            binding.squadron.updateUnderFire(deltaTimeInMilliseconds, drainSquadronIncomingFire(binding))
+        }
 
         // The opposing side's bindings are passed so each squadron can lock onto the enemy squadron
         // its members make contact with, and filter its members' targets to that squadron's ships.

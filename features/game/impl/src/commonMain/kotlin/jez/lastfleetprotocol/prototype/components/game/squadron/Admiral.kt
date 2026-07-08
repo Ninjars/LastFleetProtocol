@@ -40,16 +40,7 @@ object PassiveAdmiral : Admiral {
     override fun command(ownSquadrons: List<Squadron>, opposingSquadrons: List<Squadron>, deltaMs: Int) = Unit
 }
 
-/**
- * Which admiral policy drives a side, as a coarse selector the harness/CLI passes to
- * [jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.startScene]. Kept as an
- * enum (not constructed admirals) so seeding stays centralised in `startScene`, consistent with how
- * the enemy admiral is seeded from the master seed.
- *
- * - [PASSIVE] — [PassiveAdmiral]; the shipped default, the agency-delta floor.
- * - [RANDOM]  — a [RandomAdmiral] (aggression-weighted), seeded from the master seed so a player
- *   admiral is decorrelated from the enemy one; the "any input beats none?" reference.
- * - [SCRIPTED] — a [ScriptedAdmiral]; a deterministic geometry-reading heuristic, the "does
- *   *smart* input beat random?" probe.
- */
-enum class AdmiralKind { PASSIVE, RANDOM, SCRIPTED }
+// `AdmiralKind` (the coarse PASSIVE/RANDOM/SCRIPTED launch selector) moved to
+// `components.gamecore.scenarios.AdmiralKind` so the in-game scenario launcher — which can only
+// see `game-core:api` types — can choose an admiral per side. `startScene` maps it to the
+// concrete admirals below.

@@ -109,7 +109,7 @@ class GameVM(
      * cleared in one step; persistence of "what is currently running" lives
      * in `GameStateManager.lastLaunched`, not here.
      */
-    private val initialSlots = pendingScenario.consume()
+    private val pendingLaunch = pendingScenario.consume()
 
     /**
      * Item C unit 8: gate snapshot taken once at construction. The gate's
@@ -223,8 +223,14 @@ class GameVM(
         // by now; start() is idempotent and the frame loop then just pumps tick().
         manualTickSource.start()
         viewModelScope.launch {
-            initialSlots
-                ?.let { gameStateManager.startScene(it) }
+            pendingLaunch
+                ?.let {
+                    gameStateManager.startScene(
+                        slots = it.slots,
+                        playerAdmiral = it.playerAdmiral,
+                        enemyAdmiral = it.enemyAdmiral,
+                    )
+                }
                 ?: gameStateManager.startDemoScene()
         }
     }

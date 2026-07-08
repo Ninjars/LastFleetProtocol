@@ -6,6 +6,7 @@ import jez.lastfleetprotocol.prototype.components.game.combat.EngagementChanged
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.combat.OrderIssued
 import jez.lastfleetprotocol.prototype.components.game.combat.PositionSample
+import jez.lastfleetprotocol.prototype.components.game.combat.UnderFireChanged
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.GameResult
 import jez.lastfleetprotocol.prototype.components.game.squadron.CombatState
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
@@ -54,6 +55,7 @@ class BattleRecorder(
     private var ordersPlayer = 0
     private var ordersEnemy = 0
     private var engagementChanges = 0
+    private var underFireTransitions = 0
     private var damageByPlayer = 0f
     private var damageByEnemy = 0f
     private val lostByKey = sortedMapOf<String, Int>() // "side/class" -> count
@@ -93,6 +95,12 @@ class BattleRecorder(
         val ordersByPlayer: Int,
         val ordersByEnemy: Int,
         val engagementChanges: Int,
+        /**
+         * Count of squadron taking-fire transitions (both entering and breaking off) over the battle —
+         * a coarse "fire-pressure" metric independent of the impact partition. Surfaces the under-fire
+         * signal a future admiral reacts to, so a sweep can correlate it with outcomes.
+         */
+        val underFireTransitions: Int,
         val damageDealtByPlayer: Double,
         val damageDealtByEnemy: Double,
     )
@@ -157,6 +165,17 @@ class BattleRecorder(
                     "members" to event.memberCount,
                 ),
             )
+
+            is UnderFireChanged -> {
+                underFireTransitions++
+                line(
+                    J.obj(
+                        "t" to currentTick, "type" to "underFire", "side" to sideForTeam(event.teamId),
+                        "squadron" to event.squadronId, "underFire" to event.underFire,
+                        "x" to event.anchor?.x?.raw, "y" to event.anchor?.y?.raw,
+                    ),
+                )
+            }
         }
     }
 
@@ -248,6 +267,7 @@ class BattleRecorder(
             ordersByPlayer = ordersPlayer,
             ordersByEnemy = ordersEnemy,
             engagementChanges = engagementChanges,
+            underFireTransitions = underFireTransitions,
             damageDealtByPlayer = round2(damageByPlayer),
             damageDealtByEnemy = round2(damageByEnemy),
         )
@@ -285,7 +305,7 @@ class BattleRecorder(
         "penetrations" to s.penetrations, "systemChanges" to s.systemChanges,
         "volatileDetonations" to s.volatileDetonations, "shipsLost" to s.shipsLost,
         "ordersByPlayer" to s.ordersByPlayer, "ordersByEnemy" to s.ordersByEnemy,
-        "engagementChanges" to s.engagementChanges,
+        "engagementChanges" to s.engagementChanges, "underFireTransitions" to s.underFireTransitions,
         "damageDealtByPlayer" to s.damageDealtByPlayer, "damageDealtByEnemy" to s.damageDealtByEnemy,
     )
 
@@ -300,8 +320,10 @@ class BattleRecorder(
          * Bump on any breaking change to the JSONL/summary shape. See the U4 schema note.
          * v2 (U6 follow-up): summary gains the analysis-facing `outcome` field ([BattleOutcome];
          * splits mutual-annihilation `DRAW` out of the sim's player-centric `DEFEAT`).
+         * v3 (under-fire signal): a new `underFire` event line (squadron taking-fire transitions) and
+         * the summary's `underFireTransitions` count.
          */
-        const val SCHEMA_VERSION = 2
+        const val SCHEMA_VERSION = 3
 
         const val SIDE_PLAYER = "player"
         const val SIDE_ENEMY = "enemy"

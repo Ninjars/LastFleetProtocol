@@ -36,7 +36,7 @@ model (plan decision 2026-07-06). Re-fit these numbers in the fleet-catalog data
 
 ### U7 spinal fixtures are test ships, not the production roster — 2026-07-07, default_ships
 `petrel.json` / `falchion.json` (+ their `DefaultShipDesignLoader.SHIP_FILENAMES` entries and the
-`tools/sim-runner/scenarios/*.json`) are hand-authored to exercise the attack-run / spinal-aim
+`SpinalScenarioPresets` matchups) are hand-authored to exercise the attack-run / spinal-aim
 behaviours end-to-end. They are balanced against the current validation fleet, not `fleet_design.md`
 §4/§7. The real Petrel/Redoubt/Harrier/Falchion/Bastion roster on the §4.1 weapon scale is a
 separate fleet-catalog data pass.

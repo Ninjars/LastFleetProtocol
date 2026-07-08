@@ -1,0 +1,56 @@
+{
+    "name": "petrel-vs-heavy",
+    "slots": [
+        {
+            "designName": "enemy_heavy",
+            "position": {
+                "x": 0.0,
+                "y": 0.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "squadronId": "enemy-capital",
+            "squadronRole": "battle line"
+        },
+        {
+            "designName": "petrel",
+            "position": {
+                "x": 2600.0,
+                "y": 0.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "player-bomber-flight",
+            "squadronRole": "bomber flight"
+        },
+        {
+            "designName": "petrel",
+            "position": {
+                "x": 2700.0,
+                "y": 260.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "player-bomber-flight",
+            "squadronRole": "bomber flight"
+        },
+        {
+            "designName": "petrel",
+            "position": {
+                "x": 2700.0,
+                "y": -260.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "player-bomber-flight",
+            "squadronRole": "bomber flight"
+        }
+    ]
+}

@@ -147,6 +147,25 @@ data class EngagementChanged(
 ) : BattleEvent
 
 /**
+ * A squadron crossed the **taking-fire threshold** — began taking fire ([underFire] = `true`) or
+ * broke contact and stopped ([underFire] = `false`). Emitted from the squadron's under-fire funnel
+ * ([jez.lastfleetprotocol.prototype.components.game.squadron.Squadron.updateUnderFire]) only on an
+ * actual flip, so a squadron under sustained fire emits once (on entry), not every frame.
+ *
+ * The tactical seam the future AI admiral latches onto to notice a wing coming under fire — e.g. a
+ * flank being engaged — and re-task around it. Additive telemetry (R7): the shipped game has no
+ * subscriber yet, so emission is a no-op broadcast.
+ */
+data class UnderFireChanged(
+    val teamId: String,
+    val squadronId: String,
+    /** `true` on entry (began taking fire), `false` on decay (contact broken). */
+    val underFire: Boolean,
+    /** Squadron anchor at the transition, or `null` if it has no Active members. */
+    val anchor: SceneOffset?,
+) : BattleEvent
+
+/**
  * Periodic squadron position telemetry, emitted by the sim loop
  * ([jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager]) on a fixed sim-time
  * cadence — the cadence is the loop's, not an observer's, so a recorder never has to poll live actor
