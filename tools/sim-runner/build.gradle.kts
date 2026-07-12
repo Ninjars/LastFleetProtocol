@@ -32,8 +32,8 @@ kotlin {
             // BattleTheme (DefaultBattleTheme) is typed with androidx.compose.ui.graphics.Color, so
             // the harness needs the compose runtime/ui types on its compile classpath even though it
             // never composes anything.
-            implementation(compose.runtime)
-            implementation(compose.ui)
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.ui)
 
             // The engine + the two plugins the headless recipe registers (audio so Bullet.onAdded
             // doesn't throw; collision because the collision path IS the damage path).

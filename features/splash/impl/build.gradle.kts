@@ -1,15 +1,17 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
-    alias(libs.plugins.androidLibrary)
+    alias(libs.plugins.androidKmpLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.ksp)
 }
 
 kotlin {
-    androidTarget { compilerOptions { jvmTarget.set(JvmTarget.JVM_21) } }
+    android {
+        namespace = "jez.lastfleetprotocol.features.splash.impl"
+        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        minSdk = libs.versions.android.minSdk.get().toInt()
+    }
     jvm()
     jvmToolchain(21)
 
@@ -19,19 +21,19 @@ kotlin {
             implementation(project(":components:game-core:api"))
             implementation(project(":components:shared:api"))
             implementation(project(":components:design"))
-            implementation(compose.runtime)
-            implementation(compose.foundation)
-            implementation(compose.material3)
-            implementation(compose.ui)
-            implementation(compose.components.resources)
-            implementation(compose.components.uiToolingPreview)
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.material3)
+            implementation(libs.compose.ui)
+            implementation(libs.compose.components.resources)
+            implementation(libs.compose.uiToolingPreview)
             implementation(libs.androidx.lifecycle.viewmodelCompose)
             implementation(libs.jetpack.navigation)
             implementation(libs.kotlininject.runtime)
             implementation(libs.kubriko.engine)
         }
         androidMain.dependencies {
-            implementation(compose.preview)
+            implementation(libs.compose.uiToolingPreview)
         }
     }
 }
@@ -40,10 +42,4 @@ dependencies {
     kspCommonMainMetadata(libs.kotlininject.compiler)
     add("kspJvm", libs.kotlininject.compiler)
     add("kspAndroid", libs.kotlininject.compiler)
-}
-
-android {
-    namespace = "jez.lastfleetprotocol.features.splash"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
-    defaultConfig { minSdk = libs.versions.android.minSdk.get().toInt() }
 }

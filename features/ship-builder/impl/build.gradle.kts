@@ -1,8 +1,6 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
-    alias(libs.plugins.androidLibrary)
+    alias(libs.plugins.androidKmpLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.ksp)
@@ -10,7 +8,11 @@ plugins {
 }
 
 kotlin {
-    androidTarget { compilerOptions { jvmTarget.set(JvmTarget.JVM_21) } }
+    android {
+        namespace = "jez.lastfleetprotocol.features.shipbuilder.impl"
+        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        minSdk = libs.versions.android.minSdk.get().toInt()
+    }
     jvm()
     jvmToolchain(21)
 
@@ -21,11 +23,11 @@ kotlin {
             implementation(project(":components:shared:api"))
             implementation(project(":components:game-core:api"))
             implementation(libs.kubriko.engine)
-            implementation(compose.runtime)
-            implementation(compose.foundation)
-            implementation(compose.material3)
-            implementation(compose.ui)
-            implementation(compose.components.resources)
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.material3)
+            implementation(libs.compose.ui)
+            implementation(libs.compose.components.resources)
             implementation(libs.androidx.lifecycle.viewmodelCompose)
             implementation(libs.androidx.lifecycle.runtimeCompose)
             implementation(libs.jetpack.navigation)
@@ -43,10 +45,4 @@ dependencies {
     kspCommonMainMetadata(libs.kotlininject.compiler)
     add("kspJvm", libs.kotlininject.compiler)
     add("kspAndroid", libs.kotlininject.compiler)
-}
-
-android {
-    namespace = "jez.lastfleetprotocol.features.shipbuilder.impl"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
-    defaultConfig { minSdk = libs.versions.android.minSdk.get().toInt() }
 }

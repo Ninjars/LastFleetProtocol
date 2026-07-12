@@ -36,6 +36,7 @@ plugins {
 }
 
 include(":composeApp")
+include(":androidApp")
 include(":components:design")
 include(":components:shared:api")
 include(":components:shared:impl")

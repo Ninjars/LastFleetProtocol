@@ -1,13 +1,13 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
-    alias(libs.plugins.androidLibrary)
+    alias(libs.plugins.androidKmpLibrary)
 }
 
 kotlin {
-    androidTarget {
-        compilerOptions { jvmTarget.set(JvmTarget.JVM_21) }
+    android {
+        namespace = "jez.lastfleetprotocol.components.shared.impl"
+        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        minSdk = libs.versions.android.minSdk.get().toInt()
     }
     jvm()
     jvmToolchain(21)
@@ -17,10 +17,4 @@ kotlin {
             implementation(project(":components:shared:api"))
         }
     }
-}
-
-android {
-    namespace = "jez.lastfleetprotocol.components.shared"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
-    defaultConfig { minSdk = libs.versions.android.minSdk.get().toInt() }
 }
