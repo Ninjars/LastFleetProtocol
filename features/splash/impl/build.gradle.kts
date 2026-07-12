@@ -1,15 +1,17 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
-    alias(libs.plugins.androidLibrary)
+    alias(libs.plugins.androidKmpLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.ksp)
 }
 
 kotlin {
-    androidTarget { compilerOptions { jvmTarget.set(JvmTarget.JVM_21) } }
+    androidLibrary {
+        namespace = "jez.lastfleetprotocol.features.splash.impl"
+        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        minSdk = libs.versions.android.minSdk.get().toInt()
+    }
     jvm()
     jvmToolchain(21)
 
@@ -40,10 +42,4 @@ dependencies {
     kspCommonMainMetadata(libs.kotlininject.compiler)
     add("kspJvm", libs.kotlininject.compiler)
     add("kspAndroid", libs.kotlininject.compiler)
-}
-
-android {
-    namespace = "jez.lastfleetprotocol.features.splash"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
-    defaultConfig { minSdk = libs.versions.android.minSdk.get().toInt() }
 }
