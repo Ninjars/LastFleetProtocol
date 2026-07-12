@@ -24,12 +24,14 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.pandulapeter.kubriko.KubrikoViewport
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.GameResult
 import jez.lastfleetprotocol.prototype.ui.common.HandleSideEffect
@@ -53,9 +55,12 @@ fun GameScreen(
 ) {
     val viewModel = viewModel { viewModelFactory() }
 
-    BackHandler(true) {
-        viewModel.accept(GameIntent.BackPressed)
-    }
+    val backNavState = rememberNavigationEventState(NavigationEventInfo.None)
+    NavigationBackHandler(
+        state = backNavState,
+        isBackEnabled = true,
+        onBackCompleted = { viewModel.accept(GameIntent.BackPressed) },
+    )
 
     viewModel.HandleSideEffect { effect ->
         when (effect) {

@@ -7,7 +7,7 @@ plugins {
 }
 
 kotlin {
-    androidLibrary {
+    android {
         namespace = "jez.lastfleetprotocol.components.gamecore.api"
         compileSdk = libs.versions.android.compileSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
@@ -18,8 +18,8 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(libs.kubriko.engine)
-            implementation(compose.runtime)
-            implementation(compose.components.resources)
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.components.resources)
             implementation(libs.kotlinx.json)
         }
         commonTest.dependencies {
