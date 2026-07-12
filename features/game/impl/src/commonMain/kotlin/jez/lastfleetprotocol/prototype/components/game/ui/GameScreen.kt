@@ -258,6 +258,12 @@ private fun GameScreen(
                 ) {
                     Text(text = stringResource(LFRes.String.button_restart))
                 }
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(
+                    onClick = { eventHandler.accept(GameIntent.ExitClicked) },
+                ) {
+                    Text(text = stringResource(LFRes.String.button_exit))
+                }
             }
         }
     }
