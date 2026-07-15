@@ -1,0 +1,199 @@
+package jez.lastfleetprotocol.prototype.components.game.squadron
+
+import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
+import jez.lastfleetprotocol.prototype.components.game.combat.PlanPhaseChanged
+import jez.lastfleetprotocol.prototype.components.game.squadron.doctrine.DoctrineGeometry
+import jez.lastfleetprotocol.prototype.components.game.squadron.doctrine.PlanPhaseMachine
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Battleplan
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.DivisionRole
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.EngagementPolicy
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.EngagementStance
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.MovementDirective
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.RoleProfile
+
+/**
+ * A **battleplan executor** as an [Admiral] (Phase 4 — doctrine layer, Unit A2). The L3/L2 half of the
+ * command stack: on a throttled decision cadence it reads fleet geometry + a plan-phase state machine
+ * and compiles the authored [Battleplan] into the shipped Phase-2 squadron order surface
+ * (`Squadron.issue` / `setPosture` / `designateFocusFire` / `setFlankOverride`). It never touches the
+ * Phase-2 mechanics themselves (P1) — same seam [ScriptedAdmiral] / [RandomAdmiral] use.
+ *
+ * This v0 executes plans **faithfully** ("plan-static"): authored phase triggers advance the plan and
+ * the concentration target is **latched** (chosen once, re-selected only when it is eliminated). The
+ * scripted-intervention "plan-active" mode — continuously re-targeting the currently-weakest wing and
+ * re-timing phase commits off live reads — is layered on in Unit A2b; keeping the target latched here
+ * is what makes that contrast semantically distinct.
+ *
+ * Deterministic (no randomness — same battle, same orders; the reserved doctrine RNG stream is
+ * `BattleSeeds.Consumer.DOCTRINE`, currently undrawn). All geometry is closed-form in the pure
+ * [DoctrineGeometry] / [PlanPhaseMachine] objects; this class is thin field-I/O, so it is drivable by
+ * plain test [Squadron]s with no Kubriko.
+ *
+ * @param plan the authored plan this admiral executes.
+ * @param teamId owning side (`Ship.TEAM_PLAYER` / `TEAM_ENEMY`), stamped onto emitted [PlanPhaseChanged].
+ * @param cadenceMs decision cadence (ms). Doctrine decides slowly (10–30 s) and compiles to Phase-2
+ *   orders; the 16 ms squadron/ship tick is never touched. **Tunable — v0 placeholder** (A6 sweep).
+ */
+open class BattleplanAdmiral(
+    protected val plan: Battleplan,
+    protected val teamId: String,
+    private val cadenceMs: Int = DEFAULT_CADENCE_MS,
+) : Admiral {
+
+    /** Sim-time toward the next decision beat. Pre-armed so the first tick decides (as [ScriptedAdmiral]). */
+    private var msSinceDecision: Float = cadenceMs.toFloat()
+
+    /** Current plan-phase machine state. */
+    private var phaseState: PlanPhaseMachine.PhaseState = PlanPhaseMachine.PhaseState()
+
+    /** Opposing squadrons' starting survivor counts, snapshotted on the first beat (wing-collapse read). */
+    private var enemyStartCounts: Map<String, Int>? = null
+
+    /**
+     * The squadron id concentration is focused on. Latched (static semantics): set on the first beat a
+     * concentrating role is committed and re-selected only when the current target is eliminated. A2b's
+     * active mode overrides [chooseConcentrationTarget] to re-pick every beat.
+     */
+    protected var concentrationTargetId: String? = null
+        private set
+
+    final override fun command(ownSquadrons: List<Squadron>, opposingSquadrons: List<Squadron>, deltaMs: Int) {
+        msSinceDecision += deltaMs
+        if (msSinceDecision < cadenceMs) return
+        val beatMs = msSinceDecision.toInt()
+        msSinceDecision = 0f
+
+        if (enemyStartCounts == null) {
+            enemyStartCounts = opposingSquadrons.associate { it.squadronId to it.survivingMemberCount() }
+        }
+
+        // --- Advance the phase machine off the authored triggers. -------------------------------
+        val planSquadronIds = plan.divisions.flatMapTo(HashSet()) { it.squadronIds }
+        val anyOwnEngaged = ownSquadrons.any { it.squadronId in planSquadronIds && it.isEngaged }
+        val signals = PlanPhaseMachine.Signals(
+            anyOwnEngaged = anyOwnEngaged,
+            minEnemyWingFraction = minEnemyWingFraction(opposingSquadrons),
+        )
+        val previous = phaseState
+        phaseState = PlanPhaseMachine.advance(plan.phases, previous, beatMs, signals)
+        if (phaseState.index != previous.index) {
+            BattleEvents.emit(
+                PlanPhaseChanged(
+                    teamId = teamId,
+                    planId = plan.id,
+                    fromPhaseId = PlanPhaseMachine.phaseId(plan.phases, previous.index).orEmpty(),
+                    toPhaseId = PlanPhaseMachine.phaseId(plan.phases, phaseState.index).orEmpty(),
+                ),
+            )
+        }
+        val committed = PlanPhaseMachine.committedRoles(plan.phases, phaseState.index)
+
+        // --- Resolve the concentration target + the wing to envelop. ---------------------------
+        concentrationTargetId = chooseConcentrationTarget(opposingSquadrons, committed)
+        val target = concentrationTargetId?.let { id -> opposingSquadrons.firstOrNull { it.squadronId == id } }
+        val weakWingSide = DoctrineGeometry.weakWingSide(target, ownSquadrons, opposingSquadrons)
+
+        // --- Compile each division's role into Phase-2 orders. ---------------------------------
+        val ownById = ownSquadrons.associateBy { it.squadronId }
+        for (division in plan.divisions) {
+            val isCommitted = division.role in committed
+            for (squadronId in division.squadronIds) {
+                val squadron = ownById[squadronId] ?: continue
+                if (squadron.isEliminated()) continue
+                applyRole(squadron, division.role, isCommitted, weakWingSide)
+            }
+        }
+    }
+
+    /**
+     * Pick the squadron concentration focuses on. **Static (v0):** latch the weakest wing on the first
+     * committed concentrating beat, then hold it — re-selecting only when the latched target has been
+     * eliminated. Overridable so A2b's active mode can re-target the currently-weakest wing every beat.
+     */
+    protected open fun chooseConcentrationTarget(
+        opposing: List<Squadron>,
+        committedRoles: Set<DivisionRole>,
+    ): String? {
+        val concentrationActive = committedRoles.any { it.profile.movement.concentratesFire }
+        if (!concentrationActive) return concentrationTargetId
+        val latchedAlive = concentrationTargetId?.let { id -> opposing.any { it.squadronId == id && !it.isEliminated() } } ?: false
+        if (latchedAlive) return concentrationTargetId
+        return DoctrineGeometry.weakestOpposing(opposing)?.squadronId
+    }
+
+    private fun applyRole(squadron: Squadron, role: DivisionRole, committed: Boolean, weakWingSide: OrbitDirection?) {
+        if (!committed) {
+            // Staged: hold Ready (ready to engage on contact) and drop any concentration focus.
+            squadron.designateFocusFire(FocusFire.None)
+            reissueIfChanged(squadron, StandingOrder.Ready)
+            return
+        }
+        val profile = role.profile
+        squadron.setPosture(profile.toEngagementPosture())
+        val focusTarget = concentrationTargetId
+        if (profile.movement.concentratesFire && focusTarget != null) {
+            squadron.designateFocusFire(FocusFire.Squadron(focusTarget))
+            if (profile.movement == MovementDirective.ENVELOP_WEAK_WING && weakWingSide != null) {
+                squadron.setFlankOverride(weakWingSide)
+            }
+        } else {
+            squadron.designateFocusFire(FocusFire.None)
+        }
+        reissueIfChanged(squadron, profile.movement.toStandingOrder())
+    }
+
+    /** Issue [order] only when it differs and the squadron isn't engaged — never break an active lock. */
+    private fun reissueIfChanged(squadron: Squadron, order: StandingOrder) {
+        if (squadron.isEngaged) return
+        if (squadron.order == order) return
+        squadron.issue(order)
+    }
+
+    /** The smallest enemy-wing surviving fraction (0..1) vs its start count; 1 when nothing has thinned. */
+    private fun minEnemyWingFraction(opposing: List<Squadron>): Float {
+        val starts = enemyStartCounts ?: return 1f
+        var min = 1f
+        for (squadron in opposing) {
+            val start = starts[squadron.squadronId] ?: continue
+            if (start <= 0) continue
+            val fraction = squadron.survivingMemberCount().toFloat() / start
+            if (fraction < min) min = fraction
+        }
+        return min
+    }
+
+    companion object {
+        /** Decision cadence (ms) — the low end of the 10–30 s doctrine band. **Tunable** (A6 sweep). */
+        const val DEFAULT_CADENCE_MS = 10_000
+    }
+}
+
+// --- Role library → Phase-2 order vocabulary (the api→impl mapping the executor owns) --------------
+
+/** Map a role's [MovementDirective] to the Phase-2 [StandingOrder] that realises it. */
+private fun MovementDirective.toStandingOrder(): StandingOrder = when (this) {
+    MovementDirective.ADVANCE_CENTRE -> StandingOrder.Assault
+    MovementDirective.ENVELOP_WEAK_WING -> StandingOrder.AttackFlank
+    MovementDirective.HOLD_STATION -> StandingOrder.Hold
+    // A dispersed screen holds its station (Ready) and fights at Far range; it never advances.
+    MovementDirective.SCREEN_DISPERSE -> StandingOrder.Ready
+}
+
+/** Whether a role concentrates focus-fire on the weakest enemy wing (the R11 agency lever). */
+private val MovementDirective.concentratesFire: Boolean
+    get() = this == MovementDirective.ADVANCE_CENTRE || this == MovementDirective.ENVELOP_WEAK_WING
+
+private fun EngagementPolicy.toRange(): EngagementRange = when (this) {
+    EngagementPolicy.EFFECTIVE -> EngagementRange.Effective
+    EngagementPolicy.CLOSE -> EngagementRange.Close
+    EngagementPolicy.FAR -> EngagementRange.Far
+}
+
+private fun EngagementStance.toMovement(): MovementBehaviour = when (this) {
+    EngagementStance.ORBIT -> MovementBehaviour.Orbit
+    EngagementStance.CHASE -> MovementBehaviour.Chase
+}
+
+/** The Phase-2 [EngagementPosture] a role fights under. (Risk posture is a reserved v0 knob.) */
+private fun RoleProfile.toEngagementPosture(): EngagementPosture =
+    EngagementPosture(movement = posture.toMovement(), range = engagement.toRange())

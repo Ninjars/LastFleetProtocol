@@ -40,6 +40,16 @@ object BattleSeeds {
          * stream. The shipped game never reaches this — its player side has no admiral (R7).
          */
         PLAYER_ADMIRAL(0x03),
+
+        /**
+         * The **doctrine** RNG stream (Phase 4 — battleplans). Reserved for any stochastic choice a
+         * [jez.lastfleetprotocol.prototype.components.game.squadron.BattleplanAdmiral] might draw;
+         * decorrelated from the two admiral streams so a plan-driven side never shares structure with
+         * a random one. The v0 executor is **deterministic** (geometry-reading, stable id tie-breaks),
+         * so it currently draws nothing — this tag exists so the replay contract is stable when a
+         * future doctrine choice does need randomness. Appended, never renumbered (replay contract).
+         */
+        DOCTRINE(0x04),
     }
 
     /** The deterministic sub-seed for [consumer] under [masterSeed]. */

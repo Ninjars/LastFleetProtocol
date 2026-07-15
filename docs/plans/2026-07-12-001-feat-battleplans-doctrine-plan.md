@@ -266,7 +266,7 @@ slot-authoring-patterns (small enums, reject legacy, stable ids).
 **Verification:** model compiles in `game-core:api`; existing scenario corpus still decodes; new
 battleplan JSON round-trips; no impl dependency leaked into api.
 
-- [ ] **Unit A2: Battleplan interpreter as an Admiral + Assault & Skirmish plans (features/game/impl)**
+- [x] **Unit A2: Battleplan interpreter as an Admiral + Assault & Skirmish plans (features/game/impl)**
 
 **Goal:** `BattleplanAdmiral` implementing `Admiral.command(...)` that reads fleet geometry + macro
 events on a throttled cadence and emits only Phase-2 orders per division roles, executing the two

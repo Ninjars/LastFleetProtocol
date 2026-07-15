@@ -5,6 +5,7 @@ import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvent
 import jez.lastfleetprotocol.prototype.components.game.combat.EngagementChanged
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.combat.OrderIssued
+import jez.lastfleetprotocol.prototype.components.game.combat.PlanPhaseChanged
 import jez.lastfleetprotocol.prototype.components.game.combat.PositionSample
 import jez.lastfleetprotocol.prototype.components.game.combat.UnderFireChanged
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.GameResult
@@ -176,6 +177,16 @@ class BattleRecorder(
                     ),
                 )
             }
+
+            // Phase 4 (doctrine): a battleplan advanced a phase. Logged as an additive line type so an
+            // agency sweep can see when a plan committed (e.g. the Assault hammer release) relative to
+            // the battle clock. The versioned Summary count is deferred to Unit A5's schema-v4 bump.
+            is PlanPhaseChanged -> line(
+                J.obj(
+                    "t" to currentTick, "type" to "planPhase", "side" to sideForTeam(event.teamId),
+                    "plan" to event.planId, "from" to event.fromPhaseId, "to" to event.toPhaseId,
+                ),
+            )
         }
     }
 

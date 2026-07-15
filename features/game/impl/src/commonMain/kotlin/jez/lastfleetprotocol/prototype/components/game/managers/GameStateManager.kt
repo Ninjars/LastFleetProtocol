@@ -32,9 +32,12 @@ import jez.lastfleetprotocol.prototype.components.game.squadron.Admiral
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.AdmiralKind
 import jez.lastfleetprotocol.prototype.components.game.squadron.CombatState
 import jez.lastfleetprotocol.prototype.components.game.squadron.OrbitDirection
+import jez.lastfleetprotocol.prototype.components.game.squadron.BattleplanAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.PassiveAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.RandomAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.ScriptedAdmiral
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Battleplan
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.BattleplanAssignment
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
 import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronController
 import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
@@ -1104,6 +1107,7 @@ class GameStateManager(
         masterSeed: Long? = null,
         playerAdmiral: AdmiralKind = AdmiralKind.PASSIVE,
         enemyAdmiral: AdmiralKind = AdmiralKind.RANDOM,
+        battleplans: BattleplanAssignment? = null,
     ) {
         stateManager.updateIsRunning(true)
 
@@ -1286,32 +1290,41 @@ class GameStateManager(
         // master seed it keeps RandomAdmiral's own default seed unchanged (R7).
         // Default RANDOM keeps the exact prior seeding/behaviour (R7 byte-identical); the launcher
         // can pick PASSIVE (a quiet enemy — good for isolating the player's behaviour) or SCRIPTED.
-        this.enemyAdmiral = when (enemyAdmiral) {
-            AdmiralKind.PASSIVE -> PassiveAdmiral
-            AdmiralKind.RANDOM -> RandomAdmiral(
-                random = masterSeed
-                    ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.ENEMY_ADMIRAL)) }
-                    ?: Random(RandomAdmiral.DEFAULT_SEED),
-                mode = Phase2AblationConfig.ADMIRAL_MODE,
-            )
-            AdmiralKind.SCRIPTED -> ScriptedAdmiral()
-        }
+        // Phase 4 (doctrine): an assigned battleplan drives the side via a BattleplanAdmiral — the
+        // L3/L2 executor on the same Admiral seam — overriding the AdmiralKind selector for that side.
+        // Phase A always runs a passive enemy (battleplans?.enemy == null), so this branch is dormant
+        // on the enemy side for the agency gate; the seam is in place for the Phase-B enemy admiral.
+        this.enemyAdmiral = battleplans?.enemy?.let { plan -> BattleplanAdmiral(plan, Ship.TEAM_ENEMY) }
+            ?: when (enemyAdmiral) {
+                AdmiralKind.PASSIVE -> PassiveAdmiral
+                AdmiralKind.RANDOM -> RandomAdmiral(
+                    random = masterSeed
+                        ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.ENEMY_ADMIRAL)) }
+                        ?: Random(RandomAdmiral.DEFAULT_SEED),
+                    mode = Phase2AblationConfig.ADMIRAL_MODE,
+                )
+                AdmiralKind.SCRIPTED -> ScriptedAdmiral()
+            }
 
         // Player-side admiral (harness plan U6, agency delta). PASSIVE (the default) is the shipped
         // behaviour — the player side runs on human input, so a no-op admiral is a behaviour-neutral
         // addition (R7). The harness supplies RANDOM/SCRIPTED to measure the win-rate lift of issuing
         // orders. A RANDOM player admiral draws from its OWN decorrelated sub-seed so a mirrored fleet
         // with a random admiral on each side is symmetric, not seed-sharing.
-        this.playerAdmiral = when (playerAdmiral) {
-            AdmiralKind.PASSIVE -> PassiveAdmiral
-            AdmiralKind.RANDOM -> RandomAdmiral(
-                random = masterSeed
-                    ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.PLAYER_ADMIRAL)) }
-                    ?: Random(RandomAdmiral.DEFAULT_SEED),
-                mode = Phase2AblationConfig.ADMIRAL_MODE,
-            )
-            AdmiralKind.SCRIPTED -> ScriptedAdmiral()
-        }
+        // The player side runs its assigned plan (the plan-static/plan-active rungs of the agency
+        // gate — Unit A5 supplies the plan); with no plan it falls back to the AdmiralKind selector,
+        // whose PASSIVE default is the shipped human-commanded behaviour (R7 behaviour-neutral).
+        this.playerAdmiral = battleplans?.player?.let { plan -> BattleplanAdmiral(plan, Ship.TEAM_PLAYER) }
+            ?: when (playerAdmiral) {
+                AdmiralKind.PASSIVE -> PassiveAdmiral
+                AdmiralKind.RANDOM -> RandomAdmiral(
+                    random = masterSeed
+                        ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.PLAYER_ADMIRAL)) }
+                        ?: Random(RandomAdmiral.DEFAULT_SEED),
+                    mode = Phase2AblationConfig.ADMIRAL_MODE,
+                )
+                AdmiralKind.SCRIPTED -> ScriptedAdmiral()
+            }
 
         // Cache lastLaunched as soon as the spawn loop is done (item B unit 2a
         // pattern). Doing this BEFORE the camera setup means a hypothetical
