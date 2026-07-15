@@ -8,12 +8,13 @@ git history preserves it).
 where this document conflicts with them, this document wins and they get updated (same rule as
 the old CCD-4: docs never silently rot).
 
-> **Where we are (2026-07-03).** Phases 1 (radar) and 2 (command) shipped and merged to `main`
-> (Phase 2 verdict INCONCLUSIVE on agency — see §9). **Phase 3 (impact model) is the active
-> phase**, branch `phase-3-impact-model`, plan
-> `docs/plans/2026-06-24-001-feat-damage-impact-model-phase3-plan.md`. All 11 implementation units
-> are complete; **pending: the §9 Phase 3 checkpoint verdict and the §10 fold-back of the I1–I5
-> answers into this document.** Keep this line current as phases advance.
+> **Where we are (2026-07-12).** Phases 1 (radar), 2 (command), and 3 (impact model) have shipped and
+> merged to `main`. Phase 2 verdict INCONCLUSIVE on agency; **Phase 3 verdict PROCEED**
+> (`docs/playtest-notes/2026-07-12-damage-phase3-checkpoint.md`) — death is legible/attributable and
+> battles tell different stories run-to-run. The spinal-weapons/combat-AI plan (`2026-07-03-001`) and
+> the post-spinal agency re-test (`docs/playtest-notes/2026-07-12-agency-retest-post-spinal.md`) are
+> also merged/done. **Next phase: battleplans/doctrine** (`docs/brainstorms/2026-07-04-battleplans-doctrine-requirements.md`,
+> proposed §9 Phase 4; entering planning). Keep this line current as phases advance.
 
 ---
 
@@ -496,6 +497,15 @@ layer (I1) that makes all of it perceptible. Concussive follows kinetic.
   command layer, either the narration layer or the model's depth is wrong — fix legibility
   before adding more simulation.
 - Answers: I1–I5.
+- **Outcome (checkpoint 2026-07-12, `docs/playtest-notes/2026-07-12-damage-phase3-checkpoint.md`):**
+  **PROCEED.** Death is a legible, attributable chain — armour outcome (ricochet/deflect/penetrate) →
+  module state changes → critical destruction or damage-control saturation → withdrawal/kill, with
+  volatile cook-offs as catastrophe — perceptibly *not* an HP pool at the command layer. Battles tell
+  different stories run-to-run (deterministic per seed, divergent across seeds; the harness records the
+  full causal texture). The R17 legibility gate passed mid-phase; the "earned and dramatic" read rests
+  on the pre-merge feel playtest that gated the merge. Soft edge: the subjective drama read wasn't
+  granularly logged — the battleplans phase (more deaths on screen) re-exercises it; a finding there
+  that deaths read arbitrary reopens I1 narration, not model depth.
 
 ### Phase 4 — Ships you authored (sectional design + skirmish setup)
 
