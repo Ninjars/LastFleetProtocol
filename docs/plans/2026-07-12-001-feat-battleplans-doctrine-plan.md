@@ -325,7 +325,7 @@ drivable via test squadrons without Kubriko.
 deterministic per seed; the 16 ms tick allocates nothing new (spot-check the pure objects are
 allocation-free).
 
-- [ ] **Unit A2b: Scripted intervention policy + `plan-static` vs `plan-active` definition (the gate's numerator)**
+- [x] **Unit A2b: Scripted intervention policy + `plan-static` vs `plan-active` definition (the gate's numerator)**
 
 **Goal:** Build and operationally define the thing the agency gate actually measures. Without this,
 A6 has no `plan-active` rung to run — the review's central finding.

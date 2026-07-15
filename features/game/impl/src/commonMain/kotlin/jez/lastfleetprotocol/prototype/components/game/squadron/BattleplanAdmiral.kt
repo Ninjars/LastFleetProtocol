@@ -3,7 +3,9 @@ package jez.lastfleetprotocol.prototype.components.game.squadron
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.PlanPhaseChanged
 import jez.lastfleetprotocol.prototype.components.game.squadron.doctrine.DoctrineGeometry
+import jez.lastfleetprotocol.prototype.components.game.squadron.doctrine.PlanExecutionMode
 import jez.lastfleetprotocol.prototype.components.game.squadron.doctrine.PlanPhaseMachine
+import jez.lastfleetprotocol.prototype.components.game.squadron.doctrine.ScriptedInterventionPolicy
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Battleplan
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.DivisionRole
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.EngagementPolicy
@@ -18,11 +20,11 @@ import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.RoleProfile
  * (`Squadron.issue` / `setPosture` / `designateFocusFire` / `setFlankOverride`). It never touches the
  * Phase-2 mechanics themselves (P1) — same seam [ScriptedAdmiral] / [RandomAdmiral] use.
  *
- * This v0 executes plans **faithfully** ("plan-static"): authored phase triggers advance the plan and
- * the concentration target is **latched** (chosen once, re-selected only when it is eliminated). The
- * scripted-intervention "plan-active" mode — continuously re-targeting the currently-weakest wing and
- * re-timing phase commits off live reads — is layered on in Unit A2b; keeping the target latched here
- * is what makes that contrast semantically distinct.
+ * [PlanExecutionMode.STATIC] executes plans **faithfully** (the agency control): authored phase
+ * triggers advance the plan and the concentration target is **latched** (chosen once, re-selected only
+ * when eliminated). [PlanExecutionMode.ACTIVE] layers the [ScriptedInterventionPolicy] on top —
+ * re-targeting the currently-weakest wing every beat and committing a phase early off a live read — so
+ * `agency = win%(plan-active) − win%(plan-static)` measures intervention, not order count (A2b).
  *
  * Deterministic (no randomness — same battle, same orders; the reserved doctrine RNG stream is
  * `BattleSeeds.Consumer.DOCTRINE`, currently undrawn). All geometry is closed-form in the pure
@@ -31,12 +33,14 @@ import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.RoleProfile
  *
  * @param plan the authored plan this admiral executes.
  * @param teamId owning side (`Ship.TEAM_PLAYER` / `TEAM_ENEMY`), stamped onto emitted [PlanPhaseChanged].
+ * @param mode faithful [PlanExecutionMode.STATIC] (default) or intervening [PlanExecutionMode.ACTIVE].
  * @param cadenceMs decision cadence (ms). Doctrine decides slowly (10–30 s) and compiles to Phase-2
  *   orders; the 16 ms squadron/ship tick is never touched. **Tunable — v0 placeholder** (A6 sweep).
  */
-open class BattleplanAdmiral(
-    protected val plan: Battleplan,
-    protected val teamId: String,
+class BattleplanAdmiral(
+    private val plan: Battleplan,
+    private val teamId: String,
+    private val mode: PlanExecutionMode = PlanExecutionMode.STATIC,
     private val cadenceMs: Int = DEFAULT_CADENCE_MS,
 ) : Admiral {
 
@@ -54,10 +58,9 @@ open class BattleplanAdmiral(
      * concentrating role is committed and re-selected only when the current target is eliminated. A2b's
      * active mode overrides [chooseConcentrationTarget] to re-pick every beat.
      */
-    protected var concentrationTargetId: String? = null
-        private set
+    private var concentrationTargetId: String? = null
 
-    final override fun command(ownSquadrons: List<Squadron>, opposingSquadrons: List<Squadron>, deltaMs: Int) {
+    override fun command(ownSquadrons: List<Squadron>, opposingSquadrons: List<Squadron>, deltaMs: Int) {
         msSinceDecision += deltaMs
         if (msSinceDecision < cadenceMs) return
         val beatMs = msSinceDecision.toInt()
@@ -74,8 +77,10 @@ open class BattleplanAdmiral(
             anyOwnEngaged = anyOwnEngaged,
             minEnemyWingFraction = minEnemyWingFraction(opposingSquadrons),
         )
+        // ACTIVE intervention re-times: commit early off a live "opening" read, ahead of the trigger.
+        val forceAdvance = mode == PlanExecutionMode.ACTIVE && ScriptedInterventionPolicy.shouldForceAdvance(signals)
         val previous = phaseState
-        phaseState = PlanPhaseMachine.advance(plan.phases, previous, beatMs, signals)
+        phaseState = PlanPhaseMachine.advance(plan.phases, previous, beatMs, signals, forceAdvance = forceAdvance)
         if (phaseState.index != previous.index) {
             BattleEvents.emit(
                 PlanPhaseChanged(
@@ -106,19 +111,21 @@ open class BattleplanAdmiral(
     }
 
     /**
-     * Pick the squadron concentration focuses on. **Static (v0):** latch the weakest wing on the first
-     * committed concentrating beat, then hold it — re-selecting only when the latched target has been
-     * eliminated. Overridable so A2b's active mode can re-target the currently-weakest wing every beat.
+     * Pick the squadron concentration focuses on. [PlanExecutionMode.STATIC] latches the weakest wing on
+     * the first committed concentrating beat and holds it (re-selecting only when the latched target is
+     * eliminated) — the "plan can't see the wing shift" control. [PlanExecutionMode.ACTIVE] delegates to
+     * [ScriptedInterventionPolicy.reTarget] and re-picks the currently-weakest wing every beat.
      */
-    protected open fun chooseConcentrationTarget(
-        opposing: List<Squadron>,
-        committedRoles: Set<DivisionRole>,
-    ): String? {
+    private fun chooseConcentrationTarget(opposing: List<Squadron>, committedRoles: Set<DivisionRole>): String? {
         val concentrationActive = committedRoles.any { it.profile.movement.concentratesFire }
         if (!concentrationActive) return concentrationTargetId
-        val latchedAlive = concentrationTargetId?.let { id -> opposing.any { it.squadronId == id && !it.isEliminated() } } ?: false
-        if (latchedAlive) return concentrationTargetId
-        return DoctrineGeometry.weakestOpposing(opposing)?.squadronId
+        return when (mode) {
+            PlanExecutionMode.ACTIVE -> ScriptedInterventionPolicy.reTarget(opposing)
+            PlanExecutionMode.STATIC -> {
+                val latchedAlive = concentrationTargetId?.let { id -> opposing.any { it.squadronId == id && !it.isEliminated() } } ?: false
+                if (latchedAlive) concentrationTargetId else DoctrineGeometry.weakestOpposing(opposing)?.squadronId
+            }
+        }
     }
 
     private fun applyRole(squadron: Squadron, role: DivisionRole, committed: Boolean, weakWingSide: OrbitDirection?) {

@@ -36,6 +36,7 @@ import jez.lastfleetprotocol.prototype.components.game.squadron.BattleplanAdmira
 import jez.lastfleetprotocol.prototype.components.game.squadron.PassiveAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.RandomAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.ScriptedAdmiral
+import jez.lastfleetprotocol.prototype.components.game.squadron.doctrine.PlanExecutionMode
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Battleplan
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.BattleplanAssignment
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
@@ -1108,6 +1109,8 @@ class GameStateManager(
         playerAdmiral: AdmiralKind = AdmiralKind.PASSIVE,
         enemyAdmiral: AdmiralKind = AdmiralKind.RANDOM,
         battleplans: BattleplanAssignment? = null,
+        playerPlanMode: PlanExecutionMode = PlanExecutionMode.STATIC,
+        enemyPlanMode: PlanExecutionMode = PlanExecutionMode.STATIC,
     ) {
         stateManager.updateIsRunning(true)
 
@@ -1294,7 +1297,7 @@ class GameStateManager(
         // L3/L2 executor on the same Admiral seam — overriding the AdmiralKind selector for that side.
         // Phase A always runs a passive enemy (battleplans?.enemy == null), so this branch is dormant
         // on the enemy side for the agency gate; the seam is in place for the Phase-B enemy admiral.
-        this.enemyAdmiral = battleplans?.enemy?.let { plan -> BattleplanAdmiral(plan, Ship.TEAM_ENEMY) }
+        this.enemyAdmiral = battleplans?.enemy?.let { plan -> BattleplanAdmiral(plan, Ship.TEAM_ENEMY, enemyPlanMode) }
             ?: when (enemyAdmiral) {
                 AdmiralKind.PASSIVE -> PassiveAdmiral
                 AdmiralKind.RANDOM -> RandomAdmiral(
@@ -1314,7 +1317,7 @@ class GameStateManager(
         // The player side runs its assigned plan (the plan-static/plan-active rungs of the agency
         // gate — Unit A5 supplies the plan); with no plan it falls back to the AdmiralKind selector,
         // whose PASSIVE default is the shipped human-commanded behaviour (R7 behaviour-neutral).
-        this.playerAdmiral = battleplans?.player?.let { plan -> BattleplanAdmiral(plan, Ship.TEAM_PLAYER) }
+        this.playerAdmiral = battleplans?.player?.let { plan -> BattleplanAdmiral(plan, Ship.TEAM_PLAYER, playerPlanMode) }
             ?: when (playerAdmiral) {
                 AdmiralKind.PASSIVE -> PassiveAdmiral
                 AdmiralKind.RANDOM -> RandomAdmiral(

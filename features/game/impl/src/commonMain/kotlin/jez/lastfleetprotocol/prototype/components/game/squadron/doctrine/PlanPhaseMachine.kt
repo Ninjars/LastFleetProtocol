@@ -30,12 +30,22 @@ internal object PlanPhaseMachine {
      * accrued elapsed time, or the next phase (elapsed reset) when the current phase's [PlanPhase.advanceOn]
      * trigger fires and a next phase exists. A terminal phase (`advanceOn == null`) and an empty plan
      * both just accrue elapsed. Never skips more than one phase per beat (one transition per decision).
+     *
+     * [forceAdvance] is the [PlanExecutionMode.ACTIVE] intervention hook: when `true` the plan commits
+     * the next phase regardless of the authored trigger (a live "seize the opening early" read). It
+     * never affects a terminal/empty plan.
      */
-    fun advance(phases: List<PlanPhase>, state: PhaseState, deltaMs: Int, signals: Signals): PhaseState {
+    fun advance(
+        phases: List<PlanPhase>,
+        state: PhaseState,
+        deltaMs: Int,
+        signals: Signals,
+        forceAdvance: Boolean = false,
+    ): PhaseState {
         val phase = phases.getOrNull(state.index) ?: return state
         val elapsed = state.elapsedMs + deltaMs
         val trigger = phase.advanceOn ?: return state.copy(elapsedMs = elapsed)
-        val fires = when (trigger) {
+        val fires = forceAdvance || when (trigger) {
             is PhaseTrigger.AfterElapsed -> elapsed >= trigger.ms
             PhaseTrigger.OnContact -> signals.anyOwnEngaged
             is PhaseTrigger.OnEnemyWingCollapsed -> signals.minEnemyWingFraction < trigger.fraction
