@@ -225,7 +225,7 @@ Validation (harness):  player policy ∈ {passive, plan-static, plan-active} × 
 
 ### Phase A — Prove the agency mechanism (GATED)
 
-- [ ] **Unit A1: Doctrine data model + role library (game-core:api)**
+- [x] **Unit A1: Doctrine data model + role library (game-core:api)**
 
 **Goal:** Data-authored `Battleplan` / `Division` / role definitions + plan phase state machine
 types, visible to sim-runner, UI, and the executor. Minimal (Assault + Skirmish roles only).
