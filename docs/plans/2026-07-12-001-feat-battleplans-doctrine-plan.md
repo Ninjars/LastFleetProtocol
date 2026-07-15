@@ -366,7 +366,7 @@ A6 has no `plan-active` rung to run — the review's central finding.
 **Verification:** the harness can run all three rungs (passive / plan-static / plan-active) with a
 well-defined, semantically-distinct `plan-active`; the delta measures intervention, not noise.
 
-- [ ] **Unit A3: Far engagement-range band (new L0/L1 behaviour)**
+- [x] **Unit A3: Far engagement-range band (new L0/L1 behaviour)**
 
 **Goal:** Add `EngagementRange.Far` (kite at max range, neutral/negative closure) threaded through
 every consuming site — the one sanctioned new squadron behaviour, required by Skirmish.

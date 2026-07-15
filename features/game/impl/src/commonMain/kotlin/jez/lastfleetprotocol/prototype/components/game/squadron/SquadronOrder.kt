@@ -20,8 +20,15 @@ enum class MovementBehaviour { Orbit, Chase }
 /**
  * R6 Tier-2 engagement range band, as a fraction of the squadron's main-weapon range.
  * Orthogonal to [MovementBehaviour]; only takes effect while engaged.
+ *
+ * - [Effective] — orbit inside firing range where AP is still marginal (the Phase-1 band).
+ * - [Close] — press nearer the target than Effective (more aggressive, brawl).
+ * - [Far] — Phase-4 (battleplans) kite band: hold at the *outer* edge of firing range with
+ *   neutral/negative closure. The one sanctioned new L0/L1 behaviour (R7), required by the Skirmish
+ *   plan's dispersed screen. Shipped fleets author no `Far`, so the default impact digest is
+ *   unchanged; a squadron only enters `Far` via the doctrine executor or an explicit player toggle.
  */
-enum class EngagementRange { Effective, Close }
+enum class EngagementRange { Effective, Close, Far }
 
 /**
  * The standing engagement posture a squadron carries. Pre-settable while unengaged (a

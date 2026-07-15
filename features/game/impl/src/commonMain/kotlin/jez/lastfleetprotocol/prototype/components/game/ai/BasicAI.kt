@@ -169,7 +169,7 @@ class BasicAI(
      * exact Phase-1 orbit bit-for-bit — Effective maps to [ORBIT_RANGE_FRACTION] and Orbit keeps
      * the perpendicular-offset geometry, so the characterization tests stay green. The two axes:
      * - [EngagementRange]: Effective orbits at [ORBIT_RANGE_FRACTION], Close at [CLOSE_RANGE_FRACTION]
-     *   (nearer the target).
+     *   (nearer the target), Far at [FAR_RANGE_FRACTION] (standing off at the outer firing edge — kite).
      * - [MovementBehaviour]: Orbit keeps the perpendicular `sideOffset`; Chase drops it so the ship
      *   closes directly toward engagement range instead of arcing around.
      * - [OrbitDirection]: which side the Orbit perpendicular offset goes — CounterClockwise is the
@@ -198,6 +198,7 @@ class BasicAI(
         val fraction = when (range) {
             EngagementRange.Effective -> ORBIT_RANGE_FRACTION
             EngagementRange.Close -> CLOSE_RANGE_FRACTION
+            EngagementRange.Far -> FAR_RANGE_FRACTION
         }
         val maxTurretRange = ship.maxTurretEffectiveRangeM()
         return if (maxTurretRange > 0f) {
@@ -273,6 +274,15 @@ class BasicAI(
          * Close still engages comfortably inside firing range.
          */
         const val CLOSE_RANGE_FRACTION = 0.4f
+
+        /**
+         * Engagement fraction for the **Far** (kite) range band — Phase-4 battleplans (R7). Held near
+         * the *outer* edge of firing range, above [ORBIT_RANGE_FRACTION], so a screening squadron
+         * stands off at maximum reach with neutral/negative closure rather than orbiting inside like
+         * Effective/Close. Single named boundary constant (RHO pattern, physics-tuning learning); kept
+         * `< 1.0` so `Far` still holds *inside* firing range (its turrets remain live while it kites).
+         */
+        const val FAR_RANGE_FRACTION = 0.9f
 
         /**
          * Perpendicular side-offset fraction (of engagement range) for the **Orbit** movement

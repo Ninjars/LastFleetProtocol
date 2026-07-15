@@ -184,6 +184,9 @@ internal object AttackRunGeometry {
     /** …tighter (more aggressive passes) for a Close posture. */
     const val RUN_START_FRACTION_CLOSE = 1.1f
 
+    /** …widest of all for a Far (kite) posture — the longest stand-off before turning in. */
+    const val RUN_START_FRACTION_FAR = 1.4f
+
     /** The min-range floor — break rather than stall once this close (fraction of spinal range). */
     const val MIN_RANGE_FRACTION = 0.3f
 
@@ -202,6 +205,7 @@ internal object AttackRunGeometry {
     fun runStartFraction(range: EngagementRange): Float = when (range) {
         EngagementRange.Effective -> RUN_START_FRACTION_EFFECTIVE
         EngagementRange.Close -> RUN_START_FRACTION_CLOSE
+        EngagementRange.Far -> RUN_START_FRACTION_FAR
     }
 
     /**

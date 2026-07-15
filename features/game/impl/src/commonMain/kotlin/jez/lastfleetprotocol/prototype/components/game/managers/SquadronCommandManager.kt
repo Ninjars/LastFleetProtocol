@@ -136,11 +136,12 @@ class SquadronCommandManager(
                 },
             )
 
+            // Range cycles through all three bands (Phase-4 added Far): Effective → Close → Far → …
             PostureAxis.Range -> current.copy(
-                range = if (current.range == EngagementRange.Effective) {
-                    EngagementRange.Close
-                } else {
-                    EngagementRange.Effective
+                range = when (current.range) {
+                    EngagementRange.Effective -> EngagementRange.Close
+                    EngagementRange.Close -> EngagementRange.Far
+                    EngagementRange.Far -> EngagementRange.Effective
                 },
             )
         }
