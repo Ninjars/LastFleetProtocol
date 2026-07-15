@@ -22,3 +22,5 @@ node_modules/
 .context/
 # sim-runner batch output (default --out dir)
 /sim-out/
+# ad-hoc agency/balance sweep output
+/sweep-retest/
