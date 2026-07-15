@@ -34,6 +34,11 @@ object ScenarioPresets {
     val FALCHION_DUEL: Scenario =
         Scenario(name = "falchion-duel", slots = FalchionDuelPreset.SLOTS)
 
+    /** Battleplans (Phase 4 / A5): the symmetric mirror scale ladder for the agency sweep. */
+    val MIRROR_9V9: Scenario = MirrorLadderPresets.MIRROR_9V9
+    val MIRROR_18V18: Scenario = MirrorLadderPresets.MIRROR_18V18
+    val MIRROR_36V36: Scenario = MirrorLadderPresets.MIRROR_36V36
+
     /** Every built-in preset, in corpus order. */
     val ALL: List<Scenario> = listOf(
         DEMO,
@@ -42,6 +47,9 @@ object ScenarioPresets {
         PETREL_VS_HEAVY,
         PETREL_VS_SCREEN,
         FALCHION_DUEL,
+        MIRROR_9V9,
+        MIRROR_18V18,
+        MIRROR_36V36,
     )
 }
 

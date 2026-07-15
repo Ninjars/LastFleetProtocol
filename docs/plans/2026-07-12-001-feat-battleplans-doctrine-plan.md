@@ -451,7 +451,7 @@ pure `internal object` + direct test; sim-time determinism.
 **Verification:** clock cap yields VICTORY/DEFEAT/DRAW by mass-fraction; flag-off unchanged; a
 mirror battle that previously hit `NO_DECISION` now adjudicates.
 
-- [ ] **Unit A5: Harness — 3-control-rung agency sweep + mirror ladder + attrition recording**
+- [x] **Unit A5: Harness — 3-control-rung agency sweep + mirror ladder + attrition recording**
 
 **Goal:** Make the sim-runner run the corrected agency measurement: player policy ∈ {passive,
 plan-static, plan-active} across 9v9/18v18/36v36 mirrors, recording per-side start-mass + attrition

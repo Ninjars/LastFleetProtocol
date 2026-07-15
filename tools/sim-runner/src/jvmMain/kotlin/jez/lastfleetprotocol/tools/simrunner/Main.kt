@@ -1,11 +1,15 @@
 package jez.lastfleetprotocol.tools.simrunner
 
+import jez.lastfleetprotocol.prototype.components.game.combat.BattleClockConfig
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.harness.BattleOutcome
 import jez.lastfleetprotocol.prototype.components.game.harness.BattleRecorder
+import jez.lastfleetprotocol.prototype.components.game.harness.PlayerPolicy
+import jez.lastfleetprotocol.prototype.components.game.harness.buildPlayerBattleplan
 import jez.lastfleetprotocol.prototype.components.game.harness.classifyBattleOutcome
 import jez.lastfleetprotocol.prototype.components.game.harness.HeadlessBattleHarness
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.AdmiralKind
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.DoctrineKind
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Scenario
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.ScenarioJson
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.ScenarioPresets
@@ -35,6 +39,9 @@ import kotlin.system.exitProcess
 private const val DEFAULT_TICKS = 12_000
 private const val DEFAULT_OUT = "sim-out"
 
+/** Draw-band half-width for the R20 battle clock in a gate sweep. **Tunable** (A4/A6). */
+private const val DEFAULT_DRAW_BAND = 0.1f
+
 private fun usage(): String = buildString {
     appendLine("sim-runner — headless AI-vs-AI battle batch runner")
     appendLine()
@@ -46,10 +53,13 @@ private fun usage(): String = buildString {
     appendLine("              inclusive A..B range. Decimal or 0x-hex. e.g. 0..99  |  1,2,3  |  0..49,0x5EED")
     appendLine("  --ticks     Tick budget per battle (default $DEFAULT_TICKS ≈ ${DEFAULT_TICKS * HeadlessBattleHarness.TICK_MS / 1000}s sim).")
     appendLine("  --out       Output directory (default '$DEFAULT_OUT'). One scenario → flat; many → per-scenario subdir.")
-    appendLine("  --player-admiral  Who commands the PLAYER side (agency-delta lever, harness U6):")
-    appendLine("              passive (default — no orders after spawn), random (a RandomAdmiral), or")
-    appendLine("              scripted (a deterministic concentrate-on-the-weak-wing heuristic). The enemy")
-    appendLine("              side always runs the shipped RandomAdmiral.")
+    appendLine("  --player-admiral  Who commands the PLAYER side (agency lever):")
+    appendLine("              passive (default), random, scripted — legacy probes (enemy = RandomAdmiral); or")
+    appendLine("              plan-static / plan-active — the battleplan agency rungs (require --plan). In a")
+    appendLine("              --plan sweep the enemy runs PASSIVE and the R20 battle clock is on for all rungs.")
+    appendLine("  --plan      Battleplan for the agency gate (${DoctrineKind.entries.joinToString(", ") { it.planId }}).")
+    appendLine("              Bound to each scenario's own player squadron ids. Turns on the 3-control-rung")
+    appendLine("              gate mode (passive/plan-static/plan-active vs a passive enemy, fixed clock).")
     appendLine("  --help      This message.")
     appendLine()
     appendLine("Output: <out>[/<scenario>]/summary.jsonl  +  <out>[/<scenario>]/battles/<seed>.jsonl")
@@ -73,10 +83,21 @@ fun main(rawArgs: Array<String>) {
     val perScenarioDir = scenarios.size > 1
     val out = File(args.out)
 
+    // Gate mode (--plan): enemy passive, R20 battle clock ON for every rung (fixed cap across scales,
+    // R19c), player policy is a gate rung. Legacy mode: enemy RandomAdmiral, no clock.
+    val enemyAdmiral = if (args.gateMode) AdmiralKind.PASSIVE else AdmiralKind.RANDOM
+    val battleClock = if (args.gateMode) {
+        BattleClockConfig(capMs = args.ticks.toLong() * HeadlessBattleHarness.TICK_MS, drawBandFraction = DEFAULT_DRAW_BAND)
+    } else {
+        null
+    }
+
     println(
         "sim-runner: ${scenarios.size} scenario(s) × ${seeds.size} seed(s) = " +
             "${scenarios.size * seeds.size} battle(s), ticks=${args.ticks}, " +
-            "player-admiral=${args.playerAdmiral.name.lowercase()}, out=${out.path}",
+            "player-admiral=${args.policy.cliToken}" +
+            (args.plan?.let { ", plan=${it.planId} (gate mode: enemy passive, clock on)" } ?: "") +
+            ", out=${out.path}",
     )
 
     val runStart = System.nanoTime()
@@ -94,9 +115,14 @@ fun main(rawArgs: Array<String>) {
         // Fresh summary per run so re-running the same args reproduces the file byte-for-byte.
         summaryFile.writeText("")
 
+        // The player's plan for this scenario (only on a plan rung), bound to its own squadron ids.
+        val playerBattleplan = args.plan
+            ?.takeIf { args.policy.isPlan }
+            ?.let { buildPlayerBattleplan(it, scenario) }
+
         for (seed in seeds) {
             battleIndex++
-            val recorder = BattleRecorder(scenario.name, seed)
+            val recorder = BattleRecorder(scenario.name, seed, playerPolicy = args.policy.cliToken)
             val wallStart = System.nanoTime()
             // Each battle stands up and tears down its own Kubriko instance (harness owns lifecycle).
             // BattleEvents is a process-wide bus; reset between battles so no subscriber leaks across.
@@ -104,7 +130,12 @@ fun main(rawArgs: Array<String>) {
             // batch's own progress lines stay readable — the JSONL is the artifact, not the chatter.
             val outcome = quietly {
                 HeadlessBattleHarness.run(
-                    scenario, args.ticks, masterSeed = seed, recorder = recorder, playerAdmiral = args.playerAdmiral,
+                    scenario, args.ticks, masterSeed = seed, recorder = recorder,
+                    playerAdmiral = args.policy.admiralKind,
+                    enemyAdmiral = enemyAdmiral,
+                    playerBattleplan = playerBattleplan,
+                    playerPlanMode = args.policy.planMode,
+                    battleClock = battleClock,
                 )
             }
             BattleEvents.reset()
@@ -183,16 +214,21 @@ private class Args(
     val seeds: List<Long>,
     val ticks: Int,
     val out: String,
-    val playerAdmiral: AdmiralKind,
+    val policy: PlayerPolicy,
+    val plan: DoctrineKind?,
     val help: Boolean,
-)
+) {
+    /** Gate mode: a `--plan` sweep — enemy passive, R20 clock on for all rungs. */
+    val gateMode: Boolean get() = plan != null
+}
 
 private fun parseArgs(argv: Array<String>): Args {
     val scenarioTokens = mutableListOf<String>()
     var seedSpec: String? = null
     var ticks = DEFAULT_TICKS
     var out = DEFAULT_OUT
-    var playerAdmiral = AdmiralKind.PASSIVE
+    var policy = PlayerPolicy.PASSIVE
+    var plan: DoctrineKind? = null
     var help = false
 
     var i = 0
@@ -206,25 +242,38 @@ private fun parseArgs(argv: Array<String>): Args {
             "--seeds" -> seedSpec = next(a)
             "--ticks", "-t" -> ticks = next(a).toIntOrNull() ?: throw IllegalArgumentException("--ticks must be an integer")
             "--out", "-o" -> out = next(a)
-            "--player-admiral" -> playerAdmiral = parseAdmiralKind(next(a))
+            "--player-admiral" -> policy = parsePlayerPolicy(next(a))
+            "--plan" -> plan = parseDoctrineKind(next(a))
             "--help", "-h" -> help = true
             else -> throw IllegalArgumentException("unknown argument '$a'")
         }
         i++
     }
-    if (help) return Args(emptyList(), emptyList(), ticks, out, playerAdmiral, help = true)
+    if (help) return Args(emptyList(), emptyList(), ticks, out, policy, plan, help = true)
 
     require(scenarioTokens.isNotEmpty()) { "at least one --scenario is required" }
     require(seedSpec != null) { "--seeds is required" }
     require(ticks > 0) { "--ticks must be positive" }
-    return Args(scenarioTokens, parseSeeds(seedSpec), ticks, out, playerAdmiral, help = false)
+    // A plan rung needs a --plan; the legacy random/scripted rungs must NOT carry one.
+    require(!policy.isPlan || plan != null) { "--player-admiral ${policy.cliToken} requires --plan <name>" }
+    require(plan == null || policy == PlayerPolicy.PASSIVE || policy.isPlan) {
+        "--plan runs the 3-rung gate (passive|plan-static|plan-active); '${policy.cliToken}' is not a gate rung"
+    }
+    return Args(scenarioTokens, parseSeeds(seedSpec), ticks, out, policy, plan, help = false)
 }
 
-/** Parse a `--player-admiral` token (case-insensitive) into an [AdmiralKind]. */
-internal fun parseAdmiralKind(raw: String): AdmiralKind =
-    AdmiralKind.entries.firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) }
+/** Parse a `--player-admiral` token (case-insensitive) into a [PlayerPolicy]. */
+internal fun parsePlayerPolicy(raw: String): PlayerPolicy =
+    PlayerPolicy.fromToken(raw)
         ?: throw IllegalArgumentException(
-            "bad --player-admiral '$raw' (use ${AdmiralKind.entries.joinToString("|") { it.name.lowercase() }})",
+            "bad --player-admiral '$raw' (use ${PlayerPolicy.entries.joinToString("|") { it.cliToken }})",
+        )
+
+/** Parse a `--plan` token (case-insensitive) into a [DoctrineKind]. */
+internal fun parseDoctrineKind(raw: String): DoctrineKind =
+    DoctrineKind.byId(raw.trim().lowercase())
+        ?: throw IllegalArgumentException(
+            "bad --plan '$raw' (use ${DoctrineKind.entries.joinToString("|") { it.planId }})",
         )
 
 /** Parse `A..B,C,0x..` into an ordered, de-duplicated seed list. Inclusive ranges. */

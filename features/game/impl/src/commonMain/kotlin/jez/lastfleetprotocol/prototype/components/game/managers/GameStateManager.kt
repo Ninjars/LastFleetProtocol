@@ -935,6 +935,17 @@ class GameStateManager(
     val activeEnemyShips: List<Ship> get() = enemyShips
 
     /**
+     * R20 attrition-scoring surface (A5 harness): each side's snapshotted starting total mass and its
+     * current surviving (Active + Withdrawing, i.e. [isContesting]) mass. Exposed because `Ship.spec`
+     * is `internal` to this module — the sim-runner recorder can't sum ship mass itself, so the manager
+     * hands it the four numbers the [AttritionAdjudicator] scores on.
+     */
+    val playerStartTotalMass: Float get() = playerStartMass
+    val enemyStartTotalMass: Float get() = enemyStartMass
+    val playerSurvivingMass: Float get() = playerShips.filter { it.isContesting() }.sumOf { it.spec.totalMass.toDouble() }.toFloat()
+    val enemySurvivingMass: Float get() = enemyShips.filter { it.isContesting() }.sumOf { it.spec.totalMass.toDouble() }.toFloat()
+
+    /**
      * Runtime command squadrons built at spawn from the scenario grouping (Unit 2),
      * split by admiral side. Membership is keyed by each slot's stable `squadronId`;
      * only successfully-spawned ships become members, and a squadron with no spawned

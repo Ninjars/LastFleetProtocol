@@ -38,6 +38,8 @@ import kotlin.math.round
 class BattleRecorder(
     private val scenarioName: String,
     private val seed: Long?,
+    /** The player-side agency-sweep policy this battle ran under (schema v4 / A5). */
+    private val playerPolicy: String = PlayerPolicy.PASSIVE.cliToken,
 ) {
     /** The current sim tick, set by the harness before it drives the tick that produces these events. */
     var currentTick: Int = 0
@@ -104,6 +106,18 @@ class BattleRecorder(
         val underFireTransitions: Int,
         val damageDealtByPlayer: Double,
         val damageDealtByEnemy: Double,
+        /** The player-side agency-sweep policy (passive / plan-static / plan-active …) — schema v4 / A5. */
+        val playerPolicy: String,
+        /** Each side's snapshotted starting total ship mass (R20 attrition currency). */
+        val playerStartMass: Double,
+        val enemyStartMass: Double,
+        /**
+         * Fraction (0..1) of the *enemy's* start mass the player destroyed — the player's attrition
+         * score. Its mirror [enemyMassDestroyedFraction] is the enemy's. `agency` compares these across
+         * the plan-active / plan-static rungs.
+         */
+        val playerMassDestroyedFraction: Double,
+        val enemyMassDestroyedFraction: Double,
     )
 
     /**
@@ -253,7 +267,17 @@ class BattleRecorder(
     }
 
     /** Called once the battle is decided (or the tick budget expires). Builds and appends the summary. */
-    fun onBattleEnd(result: GameResult?, durationTicks: Int, durationMs: Long, playerShips: List<Ship>, enemyShips: List<Ship>) {
+    fun onBattleEnd(
+        result: GameResult?,
+        durationTicks: Int,
+        durationMs: Long,
+        playerShips: List<Ship>,
+        enemyShips: List<Ship>,
+        playerStartMass: Float = 0f,
+        enemyStartMass: Float = 0f,
+        playerSurvivingMass: Float = 0f,
+        enemySurvivingMass: Float = 0f,
+    ) {
         val survivorsByClass = sortedMapOf<String, Int>()
         for (ship in playerShips) survivorsByClass.merge("${Ship.TEAM_PLAYER}/${ship.shipClass}", 1, Int::plus)
         for (ship in enemyShips) survivorsByClass.merge("${Ship.TEAM_ENEMY}/${ship.shipClass}", 1, Int::plus)
@@ -281,6 +305,12 @@ class BattleRecorder(
             underFireTransitions = underFireTransitions,
             damageDealtByPlayer = round2(damageByPlayer),
             damageDealtByEnemy = round2(damageByEnemy),
+            playerPolicy = playerPolicy,
+            playerStartMass = round2(playerStartMass),
+            enemyStartMass = round2(enemyStartMass),
+            // Player's score = fraction of the ENEMY's start mass it destroyed; enemy's is the mirror.
+            playerMassDestroyedFraction = massDestroyedFraction(enemyStartMass, enemySurvivingMass),
+            enemyMassDestroyedFraction = massDestroyedFraction(playerStartMass, playerSurvivingMass),
         )
         summary = s
         line(summaryJson(s))
@@ -318,7 +348,15 @@ class BattleRecorder(
         "ordersByPlayer" to s.ordersByPlayer, "ordersByEnemy" to s.ordersByEnemy,
         "engagementChanges" to s.engagementChanges, "underFireTransitions" to s.underFireTransitions,
         "damageDealtByPlayer" to s.damageDealtByPlayer, "damageDealtByEnemy" to s.damageDealtByEnemy,
+        "playerPolicy" to s.playerPolicy,
+        "playerStartMass" to s.playerStartMass, "enemyStartMass" to s.enemyStartMass,
+        "playerMassDestroyedFraction" to s.playerMassDestroyedFraction,
+        "enemyMassDestroyedFraction" to s.enemyMassDestroyedFraction,
     )
+
+    /** Fraction (rounded) of [startMass] destroyed given [survivingMass]; 0 when there was no start mass. */
+    private fun massDestroyedFraction(startMass: Float, survivingMass: Float): Double =
+        if (startMass <= 0f) 0.0 else round2(((startMass - survivingMass) / startMass).coerceIn(0f, 1f))
 
     private fun sideForTeam(teamId: String) = if (teamId == Ship.TEAM_PLAYER) SIDE_PLAYER else SIDE_ENEMY
 
@@ -333,8 +371,11 @@ class BattleRecorder(
          * splits mutual-annihilation `DRAW` out of the sim's player-centric `DEFEAT`).
          * v3 (under-fire signal): a new `underFire` event line (squadron taking-fire transitions) and
          * the summary's `underFireTransitions` count.
+         * v4 (battleplans / R20 attrition, A5): a `planPhase` event line (doctrine phase commits) and
+         * the summary gains `playerPolicy`, per-side `startMass`, and `player`/`enemyMassDestroyedFraction`
+         * — the 3-control-rung agency metric's recorded fields.
          */
-        const val SCHEMA_VERSION = 3
+        const val SCHEMA_VERSION = 4
 
         const val SIDE_PLAYER = "player"
         const val SIDE_ENEMY = "enemy"
