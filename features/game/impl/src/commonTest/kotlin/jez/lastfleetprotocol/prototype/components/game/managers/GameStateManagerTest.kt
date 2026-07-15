@@ -8,6 +8,7 @@ import jez.lastfleetprotocol.prototype.components.game.actors.DestructionCause
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.actors.ShipLifecycle
 import jez.lastfleetprotocol.prototype.components.game.actors.ShipSpec
+import jez.lastfleetprotocol.prototype.components.game.combat.BattleClockConfig
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.GameResult
@@ -433,5 +434,67 @@ class GameStateManagerTest {
 
         assertNull(manager.gameResult.value)
         assertNull(result)
+    }
+
+    // --- R20 battle clock + proportional-attrition adjudication (A4) ---
+
+    @Test
+    fun clockOff_stillTimesOutToNoDecision() {
+        // Regression: with no BattleClockConfig the historical stalemate timeout is unchanged (R7).
+        val manager = newManager()
+        manager.registerShipForTest(makeShip(Ship.TEAM_PLAYER))
+        manager.registerShipForTest(makeShip(Ship.TEAM_ENEMY))
+
+        manager.advanceBattleClockForTest(manager.maxBattleDurationMsForTest.toInt())
+
+        assertEquals(GameResult.NO_DECISION, manager.gameResult.value)
+    }
+
+    @Test
+    fun clockOn_adjudicatesVictoryOnGreaterAttrition() {
+        // Two ships a side (start mass 200 each). The player destroys one enemy (50% of enemy mass) and
+        // loses none; at the cap the clock adjudicates VICTORY on proportional attrition.
+        val manager = newManager()
+        val enemyAliveSystems = makeSystems()
+        val enemyKilledSystems = makeSystems()
+        manager.registerShipForTest(makeShip(Ship.TEAM_PLAYER))
+        manager.registerShipForTest(makeShip(Ship.TEAM_PLAYER))
+        manager.registerShipForTest(makeShip(Ship.TEAM_ENEMY, enemyAliveSystems))
+        val enemyKilled = makeShip(Ship.TEAM_ENEMY, enemyKilledSystems)
+        manager.registerShipForTest(enemyKilled)
+        manager.configureBattleClockForTest(BattleClockConfig(capMs = 1_000, drawBandFraction = 0.1f))
+
+        destroy(enemyKilledSystems, InternalSystemType.REACTOR)
+        enemyKilled.updateLifecycle(16) // → Destroyed; enemy still contests (one alive), no elimination result.
+        assertNull(manager.gameResult.value)
+
+        manager.advanceBattleClockForTest(1_000)
+
+        assertEquals(GameResult.VICTORY, manager.gameResult.value)
+    }
+
+    @Test
+    fun clockOn_drawsWhenBothSidesLoseEqualFraction() {
+        // Each side loses one of two ships (50% each) → scores tie within the band → DRAW.
+        val manager = newManager()
+        val playerKilledSystems = makeSystems()
+        val enemyKilledSystems = makeSystems()
+        manager.registerShipForTest(makeShip(Ship.TEAM_PLAYER))
+        val playerKilled = makeShip(Ship.TEAM_PLAYER, playerKilledSystems)
+        manager.registerShipForTest(playerKilled)
+        manager.registerShipForTest(makeShip(Ship.TEAM_ENEMY))
+        val enemyKilled = makeShip(Ship.TEAM_ENEMY, enemyKilledSystems)
+        manager.registerShipForTest(enemyKilled)
+        manager.configureBattleClockForTest(BattleClockConfig(capMs = 1_000, drawBandFraction = 0.1f))
+
+        destroy(playerKilledSystems, InternalSystemType.REACTOR)
+        playerKilled.updateLifecycle(16)
+        destroy(enemyKilledSystems, InternalSystemType.REACTOR)
+        enemyKilled.updateLifecycle(16)
+        assertNull(manager.gameResult.value)
+
+        manager.advanceBattleClockForTest(1_000)
+
+        assertEquals(GameResult.DRAW, manager.gameResult.value)
     }
 }

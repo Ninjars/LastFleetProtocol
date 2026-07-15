@@ -43,5 +43,8 @@ fun classifyBattleOutcome(result: GameResult?, playerSurvivors: Int, enemySurviv
         GameResult.NO_DECISION -> BattleOutcome.NO_DECISION
         GameResult.DEFEAT ->
             if (playerSurvivors == 0 && enemySurvivors == 0) BattleOutcome.DRAW else BattleOutcome.DEFEAT
+        // R20 (A4): the battle clock adjudicated a proportional-attrition draw. Unit A5 refines the
+        // reporting layer to score plan-active/plan-static on the recorded mass fractions.
+        GameResult.DRAW -> BattleOutcome.DRAW
         null -> BattleOutcome.UNDECIDED
     }

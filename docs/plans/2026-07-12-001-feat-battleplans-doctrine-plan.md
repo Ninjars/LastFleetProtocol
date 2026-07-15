@@ -406,7 +406,7 @@ visualiser fraction); characterization-test discipline.
 **Verification:** three-way range behaviour distinct in play; default digest unchanged; goldens
 re-pinned intentionally.
 
-- [ ] **Unit A4: Battle clock + proportional-attrition adjudication (R20, flag-gated)**
+- [x] **Unit A4: Battle clock + proportional-attrition adjudication (R20, flag-gated)**
 
 **Goal:** A hard time cap that adjudicates on relative mass-attrition instead of `NO_DECISION`, with
 a `DRAW` outcome and draw band — isolated behind a flag so it doesn't change other modes' win

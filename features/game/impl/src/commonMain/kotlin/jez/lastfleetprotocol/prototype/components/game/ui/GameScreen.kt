@@ -251,6 +251,7 @@ private fun GameScreen(
                     GameResult.VICTORY -> stringResource(LFRes.String.game_victory)
                     GameResult.DEFEAT -> stringResource(LFRes.String.game_defeat)
                     GameResult.NO_DECISION -> stringResource(LFRes.String.game_no_decision)
+                    GameResult.DRAW -> stringResource(LFRes.String.game_draw)
                 },
             ) {
                 Button(

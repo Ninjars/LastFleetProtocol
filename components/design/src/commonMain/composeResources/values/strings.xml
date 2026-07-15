@@ -14,6 +14,7 @@
     <string name="game_victory">Victory!</string>
     <string name="game_defeat">Defeat</string>
     <string name="game_no_decision">No Decision</string>
+    <string name="game_draw">Draw</string>
     <string name="game_speed_half">0.5×</string>
     <string name="game_speed_normal">1×</string>
     <string name="game_speed_fast">4×</string>

@@ -18,6 +18,8 @@ import jez.lastfleetprotocol.prototype.components.game.ai.AIModule
 import jez.lastfleetprotocol.prototype.components.game.ai.BasicAI
 import jez.lastfleetprotocol.prototype.components.game.utils.centroidOrNull
 import jez.lastfleetprotocol.prototype.components.game.audio.BattleSoundPlayer
+import jez.lastfleetprotocol.prototype.components.game.combat.AttritionAdjudicator
+import jez.lastfleetprotocol.prototype.components.game.combat.BattleClockConfig
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.CombatEventLogger
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleSeeds
@@ -877,10 +879,36 @@ class GameStateManager(
     private val battleTheme: BattleTheme,
 ) : Manager(), Unique {
 
-    enum class GameResult { VICTORY, DEFEAT, NO_DECISION }
+    enum class GameResult {
+        VICTORY,
+        DEFEAT,
+        NO_DECISION,
+
+        /**
+         * Battle-clock draw (R20 / Unit A4): the sim-time cap was hit and neither side destroyed
+         * proportionally more of the enemy's start mass than the draw band. Only ever produced when a
+         * [BattleClockConfig] is supplied to [startScene] (battleplan scenarios); the shipped
+         * elimination-only game never reaches it.
+         */
+        DRAW,
+    }
 
     private val playerShips = mutableListOf<Ship>()
     private val enemyShips = mutableListOf<Ship>()
+
+    /**
+     * Battle-clock config (R20 / Unit A4), or `null` when the clock is off (the shipped default —
+     * elimination-only resolution with the historical [MAX_BATTLE_DURATION_MS] `NO_DECISION` timeout).
+     * Set per scene in [startScene]; rebuilt each launch.
+     */
+    private var battleClock: BattleClockConfig? = null
+
+    /**
+     * Per-side starting total ship mass, snapshotted once at scene start (R20 attrition currency). The
+     * clock adjudicates on the fraction of these destroyed by the cap. `0f` until the first scene spawns.
+     */
+    private var playerStartMass: Float = 0f
+    private var enemyStartMass: Float = 0f
 
     /**
      * Battle-scoped deterministic RNG seam (Phase 3 / U7, KTD8). One [CombatRandom] per battle hands
@@ -1111,7 +1139,10 @@ class GameStateManager(
         battleplans: BattleplanAssignment? = null,
         playerPlanMode: PlanExecutionMode = PlanExecutionMode.STATIC,
         enemyPlanMode: PlanExecutionMode = PlanExecutionMode.STATIC,
+        battleClock: BattleClockConfig? = null,
     ) {
+        // Battle clock (R20 / A4): off by default → elimination-only + NO_DECISION timeout (R7).
+        this.battleClock = battleClock
         stateManager.updateIsRunning(true)
 
         // Master-seed override (harness plan U2, R2): when supplied, re-seed combat from a
@@ -1284,6 +1315,12 @@ class GameStateManager(
         playerBindings.addAll(player)
         enemyBindings.addAll(enemy)
 
+        // Snapshot each side's starting total mass once (R20 attrition currency, A4). Captured after
+        // the spawn loop, when every surviving ship is on the field and still Active. Used only by the
+        // battle clock; harmless (a couple of sums) when the clock is off.
+        playerStartMass = playerShips.sumOf { it.spec.totalMass.toDouble() }.toFloat()
+        enemyStartMass = enemyShips.sumOf { it.spec.totalMass.toDouble() }.toFloat()
+
         // Fresh enemy admiral per scene (Unit 6): a new RandomAdmiral re-seeds its timers/RNG so a
         // restart replays an identical, reproducible enemy order stream. Ticked from tickSquadrons.
         // U10 ablation lever (b): mode comes from Phase2AblationConfig (baseline AGGRESSION_WEIGHTED;
@@ -1427,11 +1464,48 @@ class GameStateManager(
 
         if (_gameResult.value != null) return
         if (!stateManager.isRunning.value) return
-        elapsedBattleMs += deltaTimeInMilliseconds
-        if (elapsedBattleMs >= MAX_BATTLE_DURATION_MS) {
+        advanceBattleClock(deltaTimeInMilliseconds)
+    }
+
+    /**
+     * Advance the battle clock by [deltaMs] of sim time and, at the cap, resolve the result. With a
+     * [battleClock] set (R20 / A4) the cap adjudicates on proportional mass-attrition (VICTORY / DEFEAT
+     * / DRAW); with no clock (shipped default) the historical [MAX_BATTLE_DURATION_MS] stalemate timeout
+     * fires `NO_DECISION`, unchanged (R7). Split out of [onUpdate] so it is testable without the
+     * Kubriko-only `isRunning` / squadron-tick preamble; gated on an unresolved result so it can't
+     * re-fire.
+     */
+    private fun advanceBattleClock(deltaMs: Int) {
+        if (_gameResult.value != null) return
+        elapsedBattleMs += deltaMs
+        val clock = battleClock
+        if (clock != null) {
+            if (elapsedBattleMs >= clock.capMs) {
+                val result = adjudicateOnAttrition(clock)
+                println("[combat] battle clock hit ${clock.capMs}ms of sim time — adjudicated on attrition: $result")
+                resolveResult(result, settleBeforeDisplay = true)
+            }
+        } else if (elapsedBattleMs >= MAX_BATTLE_DURATION_MS) {
             println("[combat] no decision within ${MAX_BATTLE_DURATION_MS}ms of sim time — declaring stalemate")
             resolveResult(GameResult.NO_DECISION, settleBeforeDisplay = true)
         }
+    }
+
+    /**
+     * Adjudicate the battle on proportional mass-attrition at the clock cap (R20 / A4). Sums each side's
+     * *surviving* mass (Active + Withdrawing — consistent with [isContesting]) and defers to the pure
+     * [AttritionAdjudicator] against the snapshotted start masses and the config's draw band.
+     */
+    private fun adjudicateOnAttrition(clock: BattleClockConfig): GameResult {
+        val playerCurrentMass = playerShips.filter { it.isContesting() }.sumOf { it.spec.totalMass.toDouble() }.toFloat()
+        val enemyCurrentMass = enemyShips.filter { it.isContesting() }.sumOf { it.spec.totalMass.toDouble() }.toFloat()
+        return AttritionAdjudicator.adjudicate(
+            playerStartMass = playerStartMass,
+            playerCurrentMass = playerCurrentMass,
+            enemyStartMass = enemyStartMass,
+            enemyCurrentMass = enemyCurrentMass,
+            drawBandFraction = clock.drawBandFraction,
+        )
     }
 
     /**
@@ -1693,6 +1767,27 @@ class GameStateManager(
             Ship.TEAM_ENEMY -> enemyShips.add(ship)
         }
     }
+
+    /**
+     * Arm the battle clock (R20 / A4) for a unit test and snapshot the start masses from the ships
+     * already registered — the [startScene] path can't run without a live Kubriko harness (see
+     * [registerShipForTest]). Register all ships first, then call this, then apply attrition and drive
+     * [onUpdate].
+     */
+    internal fun configureBattleClockForTest(clock: BattleClockConfig) {
+        battleClock = clock
+        playerStartMass = playerShips.sumOf { it.spec.totalMass.toDouble() }.toFloat()
+        enemyStartMass = enemyShips.sumOf { it.spec.totalMass.toDouble() }.toFloat()
+    }
+
+    /**
+     * Advance the battle clock from a unit test, bypassing [onUpdate]'s Kubriko-only `isRunning` /
+     * squadron-tick preamble (the manager isn't attached to a live Kubriko here).
+     */
+    internal fun advanceBattleClockForTest(deltaMs: Int) = advanceBattleClock(deltaMs)
+
+    /** The clock-off stalemate timeout, exposed for the flag-off characterization test. */
+    internal val maxBattleDurationMsForTest: Long get() = MAX_BATTLE_DURATION_MS
 
     /**
      * Restart the most recently launched scene. Replays the cached
