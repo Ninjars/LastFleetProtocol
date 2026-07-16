@@ -499,7 +499,12 @@ small run; large sweeps run as background scripts (ctx MCP 30 s cap kills 100-se
 **Verification:** one command produces a policy×scale sweep with the corrected metric fields;
 determinism holds; 18v18/36v36 presets round-trip in the corpus.
 
-- [ ] **Unit A6: Pre-registered agency gate + verdict (checkpoint)**
+- [x] **Unit A6: Pre-registered agency gate + verdict (checkpoint)** — **VERDICT: FAIL.** agency
+(`active−static`) = −14/−1/−1 at 9v9/18v18/36v36 (never positive, no rise) vs pre-registered ≥+25 at
+36v36 + monotonic rise. Not a clock artifact (win-by-timer ≤9%); 36v36 playable (~150×). Root cause: a
+**passive enemy gives intervention nothing to read** — the doctrine-reading half is untested here (needs
+B3). → origin R19b failure branch; **Phase B not authorized as scoped.** See
+`docs/playtest-notes/2026-07-15-battleplans-phaseA-agency-gate.md`.
 
 **Goal:** Commit pass/fail thresholds, run the sweep, record the verdict — the phase's go/no-go for
 Phase B.

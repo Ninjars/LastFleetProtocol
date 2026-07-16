@@ -1,8 +1,9 @@
 # Battleplans Phase-A Agency Gate — Pre-Registration + Pilot
 
-**Date:** 2026-07-15 · **Status:** PRE-REGISTERED (pilot done; **full sweep + verdict PENDING** — the
-go/no-go for Phase B is a checkpoint brought to the maintainer, not self-certified). · **Plan:**
-`docs/plans/2026-07-12-001-feat-battleplans-doctrine-plan.md` Unit A6.
+**Date:** 2026-07-15 · **Status:** DONE · **Verdict: FAIL** — `agency = active − static` is −14/−1/−1
+across 9v9/18v18/36v36 (never positive, no rise with scale) vs the pre-registered `≥+25 at 36v36 +
+monotonic rise`. Phase B **NOT authorized** on the concentration+intervention claim → origin R19b
+failure branch. · **Plan:** `docs/plans/2026-07-12-001-feat-battleplans-doctrine-plan.md` Unit A6.
 
 ## What this gate tests (stated honestly)
 
@@ -83,25 +84,53 @@ knob), else re-rest the phase on legibility/competence rather than a large stran
 
 ## Full-sweep results
 
-**PENDING** — awaiting maintainer go-ahead to launch the 3×3×100 sweep (the 36v36 rung is ~16× the
-per-tick cost of 9v9 and runs as a background job; it should not run unattended without sign-off on the
-thresholds above). To run:
+Ran 3×3×100 = 900 battles, `--plan assault`, `--ticks 40000`, gate mode (enemy PASSIVE, fixed clock).
+Command per rung × scale: `:tools:sim-runner:run --scenario mirror-<scale> --seeds 0..99 --ticks 40000
+--player-admiral <rung> --plan assault`. (Ran via `.context/agency-sweep.sh`, resumable, background.)
 
-```shell
-# per rung × scale (100 seeds), gate mode; fixed --ticks across scales:
-./gradlew :tools:sim-runner:run --args="--scenario mirror-9v9  --seeds 0..99 --ticks 40000 --player-admiral <rung> --plan assault --out sweep/<rung>-9v9"
-./gradlew :tools:sim-runner:run --args="--scenario mirror-18v18 --seeds 0..99 --ticks 40000 --player-admiral <rung> --plan assault --out sweep/<rung>-18v18"
-./gradlew :tools:sim-runner:run --args="--scenario mirror-36v36 --seeds 0..99 --ticks 40000 --player-admiral <rung> --plan assault --out sweep/<rung>-36v36"
-```
-
-| scale | passive win% | plan-static win% | plan-active win% | **agency = active − static** | cap-hit% (active) | win-by-timer% |
+| scale | passive win% | plan-static win% | plan-active win% | **agency = active − static** | cap-hit% (active) | win-by-timer% (active) |
 |---|---:|---:|---:|---:|---:|---:|
-| 9v9 | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ |
-| 18v18 | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ |
-| 36v36 | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ |
+| 9v9 | 0 (100% DRAW) | 57 | 43 | **−14** | 0 | 0 |
+| 18v18 | 0 (100% DRAW) | 48 | 47 | **−1** | 0 | 0 |
+| 36v36 | 0 (100% DRAW) | 88 | 87 | **−1** | 13 | 9 |
 
-36v36 decision-tick cost: _pending_. Passive-reflex re-concentration at 36v36: _pending_.
+- **36v36 decision-tick cost:** median speedup ≈ **150×** (min ~115×), well above the R1 50× budget — 36v36
+  is playable. The cost gate **passes**; the premise (scale is simulable) holds.
+- **Kite-disqualifier:** wins are overwhelmingly by *elimination*, not timer-end (win-by-timer ≤ 9%,
+  cap-hit ≤ 13%, all at 36v36). The (non-)result is **not** a clock-exploitation artifact.
+- **Passive baseline:** 100% DRAW at every scale (mutual annihilation, near-equal mass) — confirms the
+  mirror engine is **fair** (no side bias) and that a passive fleet neither wins nor loses a mirror.
+- **Plans crush passivity, and scale well doing so:** both plan rungs beat the passive enemy decisively,
+  rising 57/48% → **88%** win at 36v36. Default plan execution as the measurable baseline works.
 
-## Verdict
+## Verdict — **FAIL** (as pre-registered); Phase B **NOT authorized** on the concentration+intervention claim
 
-**PENDING** the full sweep + maintainer review of the pre-registered thresholds.
+`agency = plan-active − plan-static` is **−14 / −1 / −1** across 9v9/18v18/36v36: never positive, and it
+does **not rise with scale**. Both pre-registered PASS conditions miss — the 36v36 delta is far below
+`+25`, and monotonic rise fails. Scripted intervention (re-target the currently-weakest wing, commit
+early) buys **no edge** over faithful execution at any scale, and slightly *hurts* at 9v9 (over-commit).
+
+**Why (the honest diagnosis):** against a **passive** enemy there is *nothing to intervene on*. The
+enemy executes no evolving doctrine, so "read the weakest wing and re-time the commit" has no exploitable
+structure — faithful concentration already captures all the available advantage (hence the 88% plan-win
+at 36v36). This is exactly the boundary the gate flagged up front: **it tests intervention vs a passive
+foe; the doctrine-*reading* half — intervention vs a plan-executing enemy whose weak wing genuinely
+shifts — is untested here and needs Unit B3.** The negative result is evidence that *a passive enemy is
+the wrong opponent to measure agency against*, not (yet) that agency is unwinnable.
+
+**Decision → the origin R19b failure branch, not the planned Phase B.** Do not build Phase B as scoped
+(it presumes a proven concentration+intervention edge). Candidate next steps, for the maintainer to
+choose:
+1. **Re-frame the gate around a plan-executing enemy** — pull Unit B3 (enemy plan-selector, reusing the
+   A2 interpreter) *forward* and re-run the three rungs vs a doctrine enemy whose weakest wing shifts as
+   its plan unfolds. This directly tests the load-bearing R11 doctrine-reading claim the passive-enemy
+   gate cannot. **(Recommended — it's the thesis the phase actually rests on.)**
+2. **R19b reflex-posture-gating** — the reserved knob: gate the under-fire auto-close so a plan can hold
+   a wing back, then re-measure (the reflex flattened prior agency deltas).
+3. **Re-rest the phase on legibility/competence** rather than a raw win-rate delta (does the plan layer
+   make battles more *readable*/controllable even without a win-rate edge?).
+
+Phase A code (A1–A5) is sound, validated, and reusable — the A2 interpreter is exactly what B3's enemy
+admiral needs. The *build* wasn't wasted; the *pre-registered agency claim* did not hold against a passive
+enemy. This is the documented failure branch working as designed: a cheap, honest gate before a large
+stranded build.
