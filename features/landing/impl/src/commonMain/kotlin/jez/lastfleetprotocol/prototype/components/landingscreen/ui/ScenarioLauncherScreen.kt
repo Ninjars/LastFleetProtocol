@@ -86,6 +86,26 @@ private fun ScenarioLauncherContent(
             onSelect = { eventHandler.accept(ScenarioLauncherIntent.SelectEnemyAdmiral(it)) },
         )
 
+        Spacer(Modifier.height(12.dp))
+
+        // Doctrine (Phase 4): a side with a battleplan runs a BattleplanAdmiral, overriding its admiral.
+        DoctrineSelectorRow(
+            labelRes = LFRes.String.scenario_launcher_player_doctrine,
+            selected = state.playerDoctrine,
+            onSelect = { eventHandler.accept(ScenarioLauncherIntent.SelectPlayerDoctrine(it)) },
+        )
+        Spacer(Modifier.height(8.dp))
+        DoctrineSelectorRow(
+            labelRes = LFRes.String.scenario_launcher_enemy_doctrine,
+            selected = state.enemyDoctrine,
+            onSelect = { eventHandler.accept(ScenarioLauncherIntent.SelectEnemyDoctrine(it)) },
+        )
+        Spacer(Modifier.height(8.dp))
+        InterventionSelectorRow(
+            selected = state.intervention,
+            onSelect = { eventHandler.accept(ScenarioLauncherIntent.SelectIntervention(it)) },
+        )
+
         Spacer(Modifier.height(16.dp))
         HorizontalDivider()
         Spacer(Modifier.height(16.dp))
@@ -145,4 +165,54 @@ private fun AdmiralSelection.labelRes(): StringResource = when (this) {
     AdmiralSelection.PASSIVE -> LFRes.String.admiral_passive
     AdmiralSelection.RANDOM -> LFRes.String.admiral_random
     AdmiralSelection.SCRIPTED -> LFRes.String.admiral_scripted
+}
+
+@Composable
+private fun DoctrineSelectorRow(
+    labelRes: StringResource,
+    selected: DoctrineSelection,
+    onSelect: (DoctrineSelection) -> Unit,
+) {
+    Text(text = stringResource(labelRes), style = MaterialTheme.typography.labelLarge)
+    Spacer(Modifier.height(4.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start)) {
+        DoctrineSelection.entries.forEach { option ->
+            val prefix = if (option == selected) "● " else "○ "
+            LFTextButton(
+                text = prefix + stringResource(option.labelRes()),
+                fillWidth = false,
+                onClick = { onSelect(option) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun InterventionSelectorRow(
+    selected: InterventionSelection,
+    onSelect: (InterventionSelection) -> Unit,
+) {
+    Text(text = stringResource(LFRes.String.scenario_launcher_intervention), style = MaterialTheme.typography.labelLarge)
+    Spacer(Modifier.height(4.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start)) {
+        InterventionSelection.entries.forEach { option ->
+            val prefix = if (option == selected) "● " else "○ "
+            LFTextButton(
+                text = prefix + stringResource(option.labelRes()),
+                fillWidth = false,
+                onClick = { onSelect(option) },
+            )
+        }
+    }
+}
+
+private fun DoctrineSelection.labelRes(): StringResource = when (this) {
+    DoctrineSelection.NONE -> LFRes.String.doctrine_none
+    DoctrineSelection.ASSAULT -> LFRes.String.doctrine_assault
+    DoctrineSelection.SKIRMISH -> LFRes.String.doctrine_skirmish
+}
+
+private fun InterventionSelection.labelRes(): StringResource = when (this) {
+    InterventionSelection.STATIC -> LFRes.String.intervention_static
+    InterventionSelection.ACTIVE -> LFRes.String.intervention_active
 }

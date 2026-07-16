@@ -8,6 +8,7 @@ import jez.lastfleetprotocol.prototype.components.game.squadron.FocusFire
 import jez.lastfleetprotocol.prototype.components.game.squadron.OrbitDirection
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.BattleplanPresets
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.PlanExecutionMode
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

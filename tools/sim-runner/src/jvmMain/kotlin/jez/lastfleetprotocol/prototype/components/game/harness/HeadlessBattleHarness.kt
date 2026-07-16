@@ -12,7 +12,7 @@ import jez.lastfleetprotocol.prototype.components.game.combat.BattleClockConfig
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvent
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
-import jez.lastfleetprotocol.prototype.components.game.squadron.doctrine.PlanExecutionMode
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.PlanExecutionMode
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Battleplan
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.BattleplanAssignment
 import jez.lastfleetprotocol.prototype.components.game.managers.AudioManager

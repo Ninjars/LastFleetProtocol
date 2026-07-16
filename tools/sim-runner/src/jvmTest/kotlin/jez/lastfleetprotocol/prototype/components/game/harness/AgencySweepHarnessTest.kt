@@ -3,7 +3,7 @@ package jez.lastfleetprotocol.prototype.components.game.harness
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleClockConfig
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.GameResult
-import jez.lastfleetprotocol.prototype.components.game.squadron.doctrine.PlanExecutionMode
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.PlanExecutionMode
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.AdmiralKind
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.DoctrineKind
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.ScenarioPresets

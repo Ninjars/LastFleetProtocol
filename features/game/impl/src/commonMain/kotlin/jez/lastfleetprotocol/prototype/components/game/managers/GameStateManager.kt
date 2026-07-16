@@ -38,7 +38,7 @@ import jez.lastfleetprotocol.prototype.components.game.squadron.BattleplanAdmira
 import jez.lastfleetprotocol.prototype.components.game.squadron.PassiveAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.RandomAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.ScriptedAdmiral
-import jez.lastfleetprotocol.prototype.components.game.squadron.doctrine.PlanExecutionMode
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.PlanExecutionMode
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Battleplan
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.BattleplanAssignment
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
@@ -1885,6 +1885,6 @@ class GameStateManager(
          * (U6 no-decision detector). Sits beyond the ~3–8 min decisive-battle band
          * U8 tunes toward, so progressing battles don't false-trip; configurable.
          */
-        const val MAX_BATTLE_DURATION_MS = 10 * 60 * 1000L
+        const val MAX_BATTLE_DURATION_MS = 5 * 60 * 1000L
     }
 }

@@ -90,3 +90,26 @@ object BattleplanPresets {
         DoctrineKind.SKIRMISH -> SKIRMISH
     }
 }
+
+/**
+ * Build the [Battleplan] for [kind] bound to one side's own squadron ids in [scenario], so any
+ * composition works without the scenario hard-coding a plan (used by the agency sweep and the in-game
+ * test-scenario launcher). Assault splits that side's squadrons into a van (first half) and a hammer
+ * (rest); Skirmish assigns them all to the dispersed screen. The split is a stable, deterministic
+ * function of the authored slot order. [teamId] matches [SpawnSlotConfig.teamId] (`"player"`/`"enemy"`).
+ */
+fun buildBattleplan(kind: DoctrineKind, scenario: Scenario, teamId: String): Battleplan {
+    val squadronIds = scenario.slots
+        .asSequence()
+        .filter { it.teamId == teamId }
+        .mapNotNull { it.squadronId }
+        .distinct()
+        .toList()
+    return when (kind) {
+        DoctrineKind.ASSAULT -> {
+            val vanCount = (squadronIds.size / 2).coerceAtLeast(1)
+            BattleplanPresets.assault(vanSquadrons = squadronIds.take(vanCount), hammerSquadrons = squadronIds.drop(vanCount))
+        }
+        DoctrineKind.SKIRMISH -> BattleplanPresets.skirmish(squadronIds)
+    }
+}

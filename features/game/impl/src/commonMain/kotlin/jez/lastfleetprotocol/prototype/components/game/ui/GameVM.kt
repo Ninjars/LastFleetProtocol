@@ -229,6 +229,8 @@ class GameVM(
                         slots = it.slots,
                         playerAdmiral = it.playerAdmiral,
                         enemyAdmiral = it.enemyAdmiral,
+                        battleplans = it.battleplans,
+                        playerPlanMode = it.playerPlanMode,
                     )
                 }
                 ?: gameStateManager.startDemoScene()

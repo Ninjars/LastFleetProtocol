@@ -140,6 +140,14 @@
     <string name="admiral_passive">Passive</string>
     <string name="admiral_random">Random</string>
     <string name="admiral_scripted">Scripted</string>
+    <string name="scenario_launcher_player_doctrine">Player doctrine</string>
+    <string name="scenario_launcher_enemy_doctrine">Enemy doctrine</string>
+    <string name="scenario_launcher_intervention">Player intervention</string>
+    <string name="doctrine_none">None</string>
+    <string name="doctrine_assault">Assault</string>
+    <string name="doctrine_skirmish">Skirmish</string>
+    <string name="intervention_static">Static</string>
+    <string name="intervention_active">Active</string>
 
     <!-- Squadron command bar (fleet-relative command model) -->
     <string name="command_order_ready">Ready</string>

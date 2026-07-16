@@ -3,7 +3,7 @@ package jez.lastfleetprotocol.prototype.components.game.squadron
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.PlanPhaseChanged
 import jez.lastfleetprotocol.prototype.components.game.squadron.doctrine.DoctrineGeometry
-import jez.lastfleetprotocol.prototype.components.game.squadron.doctrine.PlanExecutionMode
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.PlanExecutionMode
 import jez.lastfleetprotocol.prototype.components.game.squadron.doctrine.PlanPhaseMachine
 import jez.lastfleetprotocol.prototype.components.game.squadron.doctrine.ScriptedInterventionPolicy
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Battleplan

@@ -90,6 +90,20 @@ object ScenarioCatalog {
                 "old mutual-annihilation stalemate.",
         ),
         ScenarioChoice(
+            scenario = ScenarioPresets.MIRROR_18V18,
+            label = "Mirror — 18 v 18 (doctrine)",
+            description = "The battleplans agency ladder at 18v18. Pick a Player/Enemy doctrine above " +
+                "(Assault = van fixes + hammer envelops the weakest wing; Skirmish = dispersed Far-kite " +
+                "screen) to watch the L3/L2 command layer drive the fleet.",
+        ),
+        ScenarioChoice(
+            scenario = ScenarioPresets.MIRROR_36V36,
+            label = "Mirror — 36 v 36 (doctrine)",
+            description = "The agency ladder's top rung. Watch concentration-and-defeat-in-detail at " +
+                "scale; try Player=Assault + Intervention=Active vs Enemy=Assault to see the plan-active " +
+                "re-targeting against a plan-executing foe.",
+        ),
+        ScenarioChoice(
             scenario = ScenarioPresets.PETREL_VS_HEAVY,
             label = "Petrel flight vs heavy",
             description = "Three attack-run bombers (burst-magazine spinal lance) silence a cruiser " +

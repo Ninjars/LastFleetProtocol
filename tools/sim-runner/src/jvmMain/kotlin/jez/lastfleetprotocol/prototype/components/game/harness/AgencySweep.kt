@@ -1,12 +1,12 @@
 package jez.lastfleetprotocol.prototype.components.game.harness
 
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
-import jez.lastfleetprotocol.prototype.components.game.squadron.doctrine.PlanExecutionMode
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.PlanExecutionMode
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.AdmiralKind
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Battleplan
-import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.BattleplanPresets
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.DoctrineKind
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Scenario
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.buildBattleplan
 
 /**
  * The player-side policy the agency sweep runs (Unit A5 / R19). The three-control-rung agency metric is
@@ -52,27 +52,7 @@ enum class PlayerPolicy(val cliToken: String) {
     }
 }
 
-/**
- * Build the player-side [Battleplan] for [kind], bound to [scenario]'s own player squadron ids so any
- * mirror composition works without the scenario hard-coding a plan. Assault splits the player squadrons
- * into a van (first half) and a hammer (rest); Skirmish assigns all to the dispersed screen. The split
- * is a stable, deterministic function of the authored slot order.
- */
-fun buildPlayerBattleplan(kind: DoctrineKind, scenario: Scenario): Battleplan {
-    val playerSquadronIds = scenario.slots
-        .asSequence()
-        .filter { it.teamId == Ship.TEAM_PLAYER }
-        .mapNotNull { it.squadronId }
-        .distinct()
-        .toList()
-    return when (kind) {
-        DoctrineKind.ASSAULT -> {
-            val vanCount = (playerSquadronIds.size / 2).coerceAtLeast(1)
-            BattleplanPresets.assault(
-                vanSquadrons = playerSquadronIds.take(vanCount),
-                hammerSquadrons = playerSquadronIds.drop(vanCount),
-            )
-        }
-        DoctrineKind.SKIRMISH -> BattleplanPresets.skirmish(playerSquadronIds)
-    }
-}
+/** Build the player-side [Battleplan] for [kind] bound to [scenario]'s player squadron ids — a thin
+ *  wrapper over the shared api [buildBattleplan] (now used by the launcher too). */
+fun buildPlayerBattleplan(kind: DoctrineKind, scenario: Scenario): Battleplan =
+    buildBattleplan(kind, scenario, Ship.TEAM_PLAYER)
