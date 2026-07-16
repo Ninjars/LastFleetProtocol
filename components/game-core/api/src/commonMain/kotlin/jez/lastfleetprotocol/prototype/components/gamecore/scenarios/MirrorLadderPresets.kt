@@ -19,7 +19,22 @@ object MirrorLadderPresets {
     /** Vertical gap (m) between tiled copies — clear of the demo formation's ~2.3 km height. */
     private const val TILE_Y_STRIDE_M = 3_200f
 
-    /** Tile the demo formation [copies] times along Y, centred on y = 0, with per-copy squadron ids. */
+    /**
+     * Extra stand-off (m) each side is pushed out from centre, **doubling** the fleet start separation:
+     * the demo's ~5 km gap (centres at x = ±2500) becomes ~10 km (centres at ±5000). Gives the L3/L2
+     * doctrine room to manoeuvre — van advance, hammer swing wide — before contact, so the behaviour is
+     * watchable. Scoped to the mirror ladder; the shipped demo formation is unchanged.
+     */
+    private const val SEPARATION_SHIFT_M = 2_500f
+
+    /** Push a slot's x outward from centre by [SEPARATION_SHIFT_M] (doubling the inter-fleet gap). */
+    private fun spreadX(x: Float): Float = if (x >= 0f) x + SEPARATION_SHIFT_M else x - SEPARATION_SHIFT_M
+
+    /**
+     * Tile the demo formation [copies] times along Y (centred on y = 0), doubling the inter-fleet gap.
+     * Squadron ids are suffixed per copy only when tiling (copies > 1), so the 9v9 rung keeps the demo's
+     * original ids.
+     */
     private fun tiled(name: String, copies: Int): Scenario {
         val base = DemoScenarioPreset.SLOTS
         val y0 = -(copies - 1) * TILE_Y_STRIDE_M / 2f
@@ -27,16 +42,16 @@ object MirrorLadderPresets {
             val dy = y0 + copy * TILE_Y_STRIDE_M
             base.map { slot ->
                 slot.copy(
-                    position = SceneOffset(slot.position.x, (slot.position.y.raw + dy).sceneUnit),
-                    squadronId = slot.squadronId?.let { "$it-$copy" },
+                    position = SceneOffset(spreadX(slot.position.x.raw).sceneUnit, (slot.position.y.raw + dy).sceneUnit),
+                    squadronId = if (copies == 1) slot.squadronId else slot.squadronId?.let { "$it-$copy" },
                 )
             }
         }
         return Scenario(name = name, slots = slots)
     }
 
-    /** 9v9 — one tile (the canonical demo composition under the mirror-ladder name). */
-    val MIRROR_9V9: Scenario = Scenario(name = "mirror-9v9", slots = DemoScenarioPreset.SLOTS)
+    /** 9v9 — one tile (the demo composition at doubled fleet separation). */
+    val MIRROR_9V9: Scenario = tiled("mirror-9v9", copies = 1)
 
     /** 18v18 — two tiles. */
     val MIRROR_18V18: Scenario = tiled("mirror-18v18", copies = 2)

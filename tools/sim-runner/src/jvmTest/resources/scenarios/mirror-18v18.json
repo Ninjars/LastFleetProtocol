@@ -4,7 +4,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": -2300.0,
+                "x": -4800.0,
                 "y": -2600.0
             },
             "teamId": "player",
@@ -16,7 +16,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": -2600.0,
+                "x": -5100.0,
                 "y": -2750.0
             },
             "teamId": "player",
@@ -28,7 +28,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": -2600.0,
+                "x": -5100.0,
                 "y": -2450.0
             },
             "teamId": "player",
@@ -40,7 +40,7 @@
         {
             "designName": "enemy_medium",
             "position": {
-                "x": -2500.0,
+                "x": -5000.0,
                 "y": -1900.0
             },
             "teamId": "player",
@@ -52,7 +52,7 @@
         {
             "designName": "enemy_heavy",
             "position": {
-                "x": -2500.0,
+                "x": -5000.0,
                 "y": -1600.0
             },
             "teamId": "player",
@@ -64,7 +64,7 @@
         {
             "designName": "enemy_medium",
             "position": {
-                "x": -2500.0,
+                "x": -5000.0,
                 "y": -1300.0
             },
             "teamId": "player",
@@ -76,7 +76,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": -2300.0,
+                "x": -4800.0,
                 "y": -600.0
             },
             "teamId": "player",
@@ -88,7 +88,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": -2600.0,
+                "x": -5100.0,
                 "y": -750.0
             },
             "teamId": "player",
@@ -100,7 +100,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": -2600.0,
+                "x": -5100.0,
                 "y": -450.0
             },
             "teamId": "player",
@@ -112,7 +112,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": 2300.0,
+                "x": 4800.0,
                 "y": -2600.0
             },
             "teamId": "enemy",
@@ -125,7 +125,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": 2600.0,
+                "x": 5100.0,
                 "y": -2750.0
             },
             "teamId": "enemy",
@@ -138,7 +138,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": 2600.0,
+                "x": 5100.0,
                 "y": -2450.0
             },
             "teamId": "enemy",
@@ -151,7 +151,7 @@
         {
             "designName": "enemy_medium",
             "position": {
-                "x": 2500.0,
+                "x": 5000.0,
                 "y": -1900.0
             },
             "teamId": "enemy",
@@ -164,7 +164,7 @@
         {
             "designName": "enemy_heavy",
             "position": {
-                "x": 2500.0,
+                "x": 5000.0,
                 "y": -1600.0
             },
             "teamId": "enemy",
@@ -177,7 +177,7 @@
         {
             "designName": "enemy_medium",
             "position": {
-                "x": 2500.0,
+                "x": 5000.0,
                 "y": -1300.0
             },
             "teamId": "enemy",
@@ -190,7 +190,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": 2300.0,
+                "x": 4800.0,
                 "y": -600.0
             },
             "teamId": "enemy",
@@ -203,7 +203,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": 2600.0,
+                "x": 5100.0,
                 "y": -750.0
             },
             "teamId": "enemy",
@@ -216,7 +216,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": 2600.0,
+                "x": 5100.0,
                 "y": -450.0
             },
             "teamId": "enemy",
@@ -229,7 +229,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": -2300.0,
+                "x": -4800.0,
                 "y": 600.0
             },
             "teamId": "player",
@@ -241,7 +241,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": -2600.0,
+                "x": -5100.0,
                 "y": 450.0
             },
             "teamId": "player",
@@ -253,7 +253,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": -2600.0,
+                "x": -5100.0,
                 "y": 750.0
             },
             "teamId": "player",
@@ -265,7 +265,7 @@
         {
             "designName": "enemy_medium",
             "position": {
-                "x": -2500.0,
+                "x": -5000.0,
                 "y": 1300.0
             },
             "teamId": "player",
@@ -277,7 +277,7 @@
         {
             "designName": "enemy_heavy",
             "position": {
-                "x": -2500.0,
+                "x": -5000.0,
                 "y": 1600.0
             },
             "teamId": "player",
@@ -289,7 +289,7 @@
         {
             "designName": "enemy_medium",
             "position": {
-                "x": -2500.0,
+                "x": -5000.0,
                 "y": 1900.0
             },
             "teamId": "player",
@@ -301,7 +301,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": -2300.0,
+                "x": -4800.0,
                 "y": 2600.0
             },
             "teamId": "player",
@@ -313,7 +313,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": -2600.0,
+                "x": -5100.0,
                 "y": 2450.0
             },
             "teamId": "player",
@@ -325,7 +325,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": -2600.0,
+                "x": -5100.0,
                 "y": 2750.0
             },
             "teamId": "player",
@@ -337,7 +337,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": 2300.0,
+                "x": 4800.0,
                 "y": 600.0
             },
             "teamId": "enemy",
@@ -350,7 +350,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": 2600.0,
+                "x": 5100.0,
                 "y": 450.0
             },
             "teamId": "enemy",
@@ -363,7 +363,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": 2600.0,
+                "x": 5100.0,
                 "y": 750.0
             },
             "teamId": "enemy",
@@ -376,7 +376,7 @@
         {
             "designName": "enemy_medium",
             "position": {
-                "x": 2500.0,
+                "x": 5000.0,
                 "y": 1300.0
             },
             "teamId": "enemy",
@@ -389,7 +389,7 @@
         {
             "designName": "enemy_heavy",
             "position": {
-                "x": 2500.0,
+                "x": 5000.0,
                 "y": 1600.0
             },
             "teamId": "enemy",
@@ -402,7 +402,7 @@
         {
             "designName": "enemy_medium",
             "position": {
-                "x": 2500.0,
+                "x": 5000.0,
                 "y": 1900.0
             },
             "teamId": "enemy",
@@ -415,7 +415,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": 2300.0,
+                "x": 4800.0,
                 "y": 2600.0
             },
             "teamId": "enemy",
@@ -428,7 +428,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": 2600.0,
+                "x": 5100.0,
                 "y": 2450.0
             },
             "teamId": "enemy",
@@ -441,7 +441,7 @@
         {
             "designName": "enemy_light",
             "position": {
-                "x": 2600.0,
+                "x": 5100.0,
                 "y": 2750.0
             },
             "teamId": "enemy",
