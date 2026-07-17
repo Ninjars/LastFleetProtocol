@@ -55,10 +55,12 @@ object BattleplanPresets {
             Division(id = "hammer", role = DivisionRole.HAMMER, squadronIds = hammerSquadrons),
         ),
         phases = listOf(
-            // Approach: only the van is released; the hammer holds until the van fixes the enemy.
-            PlanPhase(id = "approach", committedRoles = listOf(DivisionRole.VAN), advanceOn = PhaseTrigger.OnContact),
-            // Commit: release the hammer to envelop the weakest wing (terminal phase).
-            PlanPhase(id = "commit", committedRoles = listOf(DivisionRole.VAN, DivisionRole.HAMMER), advanceOn = null),
+            // Single active phase: the whole fleet advances at once — the van presses the centre while
+            // the hammer flanks (on its own lane) and concentrates fire on the weakest wing. (The earlier
+            // approach→commit hold left the hammer idle at spawn until contact — bad at range and it hid
+            // the flank; the phase machine still supports staged multi-phase plans, this preset just
+            // doesn't use one.)
+            PlanPhase(id = "engage", committedRoles = listOf(DivisionRole.VAN, DivisionRole.HAMMER), advanceOn = null),
         ),
     )
 

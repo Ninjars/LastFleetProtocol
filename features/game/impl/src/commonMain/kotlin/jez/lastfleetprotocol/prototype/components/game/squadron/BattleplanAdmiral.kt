@@ -182,8 +182,9 @@ private fun MovementDirective.toStandingOrder(): StandingOrder = when (this) {
     MovementDirective.ADVANCE_CENTRE -> StandingOrder.Assault
     MovementDirective.ENVELOP_WEAK_WING -> StandingOrder.AttackFlank
     MovementDirective.HOLD_STATION -> StandingOrder.Hold
-    // A dispersed screen holds its station (Ready) and fights at Far range; it never advances.
-    MovementDirective.SCREEN_DISPERSE -> StandingOrder.Ready
+    // A dispersed screen advances via the flanks (lane-aware) and skirmishes at Far range — actively
+    // engaging at max standoff rather than halting at spawn (which, unengaged at range, did nothing).
+    MovementDirective.SCREEN_DISPERSE -> StandingOrder.AttackFlank
 }
 
 /** Whether a role concentrates focus-fire on the weakest enemy wing (the R11 agency lever). */

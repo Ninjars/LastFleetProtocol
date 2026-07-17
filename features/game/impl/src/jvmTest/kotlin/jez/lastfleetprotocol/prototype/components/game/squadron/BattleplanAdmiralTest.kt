@@ -33,7 +33,7 @@ class BattleplanAdmiralTest {
     private fun weakEnemy() = squad("e-weak", Ship.TEAM_ENEMY, member("w0", 1000f, 500f))
 
     @Test
-    fun assault_vanConcentratesOnWeakestWing_hammerCommitsOnContact() {
+    fun assault_bothDivisionsAdvanceAndConcentrateFromTheStart() {
         val van = squad("van", Ship.TEAM_PLAYER, member("v0", 0f, 0f))
         val hammer = squad("hammer", Ship.TEAM_PLAYER, member("h0", 0f, 50f))
         val own = listOf(van, hammer)
@@ -47,31 +47,23 @@ class BattleplanAdmiralTest {
             cadenceMs = 1_000,
         )
 
-        // Beat 1 (approach): only the van is committed — it presses in (Assault) and concentrates fire
-        // on the weakest enemy wing; the hammer stages on Ready.
+        // Single active phase: the whole fleet moves from the first beat — no idle reserve. The van
+        // presses the centre (Assault, Chase/Close); the hammer flanks on its OWN lane (AttackFlank,
+        // Orbit/Effective, no flank-side override) and both concentrate fire on the weakest wing.
         admiral.command(own, enemy, deltaMs = 1_000)
+
         assertEquals(StandingOrder.Assault, van.order)
         assertEquals(EngagementPosture(MovementBehaviour.Chase, EngagementRange.Close), van.posture)
         assertEquals(FocusFire.Squadron("e-weak"), van.focusFire, "van concentrates on the fewest-member wing")
-        assertEquals(StandingOrder.Ready, hammer.order, "hammer stages until the van fixes the enemy")
-        assertEquals(FocusFire.None, hammer.focusFire)
-
-        // The van makes contact (auto-engages on Assault) → the OnContact trigger should now fire.
-        van.engage("e-weak", OrbitDirection.CounterClockwise)
-
-        // Beat 2 (commit): the hammer is released — it flanks (AttackFlank) and concentrates fire on the
-        // weakest wing, but keeps its OWN lane (no flank-side override), so it never crosses to the
-        // opposite wing / through the centre. Concentration is the focus-fire, not the movement side.
-        admiral.command(own, enemy, deltaMs = 1_000)
-        assertEquals(StandingOrder.AttackFlank, hammer.order, "the hammer commits once the van has fixed the enemy")
+        assertEquals(StandingOrder.AttackFlank, hammer.order, "the hammer flanks from the start — no held reserve")
+        assertEquals(EngagementPosture(MovementBehaviour.Orbit, EngagementRange.Effective), hammer.posture)
         assertEquals(FocusFire.Squadron("e-weak"), hammer.focusFire)
         assertNull(hammer.flankOverride, "the hammer keeps its own lane — movement is lane-aware, not forced across")
-        assertEquals(1, phaseEvents.size, "exactly one approach→commit transition")
-        assertEquals("approach" to "commit", phaseEvents[0].fromPhaseId to phaseEvents[0].toPhaseId)
+        assertTrue(phaseEvents.isEmpty(), "single-phase plan — no phase transition")
     }
 
     @Test
-    fun skirmish_screenHoldsAtFarRangeAndNeverCloses() {
+    fun skirmish_screenAdvancesAndSkirmishesAtFarRange() {
         val screenA = squad("screen-a", Ship.TEAM_PLAYER, member("a0", 0f, -100f))
         val screenB = squad("screen-b", Ship.TEAM_PLAYER, member("b0", 0f, 100f))
         val own = listOf(screenA, screenB)
@@ -82,11 +74,12 @@ class BattleplanAdmiralTest {
             teamId = Ship.TEAM_PLAYER,
             cadenceMs = 1_000,
         )
-        // Run several beats; a dispersed screen must never advance (Assault/AttackFlank) or concentrate.
         repeat(5) { admiral.command(own, enemy, deltaMs = 1_000) }
 
         for (screen in own) {
-            assertEquals(StandingOrder.Ready, screen.order, "the screen holds station — it never closes")
+            // The screen advances via the flanks (lane-aware) and fights at Far range — it no longer
+            // halts at spawn (which, unengaged at range, did nothing).
+            assertEquals(StandingOrder.AttackFlank, screen.order, "the screen advances via the flanks, not a halt")
             assertEquals(EngagementPosture(MovementBehaviour.Orbit, EngagementRange.Far), screen.posture)
             assertEquals(FocusFire.None, screen.focusFire, "a dispersed screen does not concentrate fire")
         }
