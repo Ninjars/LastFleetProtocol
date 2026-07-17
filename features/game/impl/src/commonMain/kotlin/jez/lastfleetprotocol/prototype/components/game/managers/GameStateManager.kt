@@ -1885,6 +1885,6 @@ class GameStateManager(
          * (U6 no-decision detector). Sits beyond the ~3–8 min decisive-battle band
          * U8 tunes toward, so progressing battles don't false-trip; configurable.
          */
-        const val MAX_BATTLE_DURATION_MS = 5 * 60 * 1000L
+        const val MAX_BATTLE_DURATION_MS = 10 * 60 * 1000L
     }
 }
