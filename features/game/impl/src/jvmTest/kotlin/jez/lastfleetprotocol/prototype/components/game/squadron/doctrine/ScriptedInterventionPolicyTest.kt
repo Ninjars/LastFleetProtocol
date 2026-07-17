@@ -5,7 +5,6 @@ import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.squadron.BattleplanAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.FakeSquadronMember
 import jez.lastfleetprotocol.prototype.components.game.squadron.FocusFire
-import jez.lastfleetprotocol.prototype.components.game.squadron.OrbitDirection
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.BattleplanPresets
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.PlanExecutionMode
@@ -106,7 +105,7 @@ class ScriptedInterventionPolicyTest {
 
     @Test
     fun bothModesAreDeterministicPerBoard() {
-        fun run(mode: PlanExecutionMode): OrbitDirection? {
+        fun run(mode: PlanExecutionMode): FocusFire {
             val van = squad("van", Ship.TEAM_PLAYER, member("v0", 0f, 0f))
             val hammer = squad("hammer", Ship.TEAM_PLAYER, member("h0", 0f, 50f))
             val wingA = squad("e-a", Ship.TEAM_ENEMY, member("a0", 1000f, 300f))
@@ -118,7 +117,7 @@ class ScriptedInterventionPolicyTest {
                 cadenceMs = 1_000,
             )
             repeat(3) { admiral.command(listOf(van, hammer), listOf(wingA, wingB), deltaMs = 1_000) }
-            return hammer.flankOverride
+            return van.focusFire // the concentration pick — deterministic per (board, mode)
         }
         assertEquals(run(PlanExecutionMode.ACTIVE), run(PlanExecutionMode.ACTIVE))
         assertEquals(run(PlanExecutionMode.STATIC), run(PlanExecutionMode.STATIC))

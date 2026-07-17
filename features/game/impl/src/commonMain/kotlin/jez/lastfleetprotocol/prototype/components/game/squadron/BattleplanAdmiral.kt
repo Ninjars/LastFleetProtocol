@@ -93,10 +93,8 @@ class BattleplanAdmiral(
         }
         val committed = PlanPhaseMachine.committedRoles(plan.phases, phaseState.index)
 
-        // --- Resolve the concentration target + the wing to envelop. ---------------------------
+        // --- Resolve the concentration target (the wing to focus fire on). ---------------------
         concentrationTargetId = chooseConcentrationTarget(opposingSquadrons, committed)
-        val target = concentrationTargetId?.let { id -> opposingSquadrons.firstOrNull { it.squadronId == id } }
-        val weakWingSide = DoctrineGeometry.weakWingSide(target, ownSquadrons, opposingSquadrons)
 
         // --- Compile each division's role into Phase-2 orders. ---------------------------------
         val ownById = ownSquadrons.associateBy { it.squadronId }
@@ -105,7 +103,7 @@ class BattleplanAdmiral(
             for (squadronId in division.squadronIds) {
                 val squadron = ownById[squadronId] ?: continue
                 if (squadron.isEliminated()) continue
-                applyRole(squadron, division.role, isCommitted, weakWingSide)
+                applyRole(squadron, division.role, isCommitted)
             }
         }
     }
@@ -128,7 +126,7 @@ class BattleplanAdmiral(
         }
     }
 
-    private fun applyRole(squadron: Squadron, role: DivisionRole, committed: Boolean, weakWingSide: OrbitDirection?) {
+    private fun applyRole(squadron: Squadron, role: DivisionRole, committed: Boolean) {
         if (!committed) {
             // Staged: hold Ready (ready to engage on contact) and drop any concentration focus.
             squadron.designateFocusFire(FocusFire.None)
@@ -137,12 +135,14 @@ class BattleplanAdmiral(
         }
         val profile = role.profile
         squadron.setPosture(profile.toEngagementPosture())
+        // Concentration is a FOCUS-FIRE effect on the weakest wing — the actual damage lever. Movement
+        // is left **lane-aware**: a flanking role (AttackFlank) sweeps to the enemy flank on the
+        // squadron's OWN side (the squadron tick's `sideFor`), so a hammer squadron never crosses the
+        // formation to the opposite wing / through the centre to reach a single designated flank. No
+        // flank-side override — that is what previously forced every hammer squadron onto one wing.
         val focusTarget = concentrationTargetId
         if (profile.movement.concentratesFire && focusTarget != null) {
             squadron.designateFocusFire(FocusFire.Squadron(focusTarget))
-            if (profile.movement == MovementDirective.ENVELOP_WEAK_WING && weakWingSide != null) {
-                squadron.setFlankOverride(weakWingSide)
-            }
         } else {
             squadron.designateFocusFire(FocusFire.None)
         }

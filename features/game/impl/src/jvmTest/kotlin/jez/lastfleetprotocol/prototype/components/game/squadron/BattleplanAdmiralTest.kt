@@ -9,6 +9,7 @@ import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.BattleplanP
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -58,11 +59,13 @@ class BattleplanAdmiralTest {
         // The van makes contact (auto-engages on Assault) → the OnContact trigger should now fire.
         van.engage("e-weak", OrbitDirection.CounterClockwise)
 
-        // Beat 2 (commit): the hammer is released to envelop the weakest wing.
+        // Beat 2 (commit): the hammer is released — it flanks (AttackFlank) and concentrates fire on the
+        // weakest wing, but keeps its OWN lane (no flank-side override), so it never crosses to the
+        // opposite wing / through the centre. Concentration is the focus-fire, not the movement side.
         admiral.command(own, enemy, deltaMs = 1_000)
         assertEquals(StandingOrder.AttackFlank, hammer.order, "the hammer commits once the van has fixed the enemy")
         assertEquals(FocusFire.Squadron("e-weak"), hammer.focusFire)
-        assertEquals(OrbitDirection.CounterClockwise, hammer.flankOverride, "hammer envelops toward the weak (CCW) wing")
+        assertNull(hammer.flankOverride, "the hammer keeps its own lane — movement is lane-aware, not forced across")
         assertEquals(1, phaseEvents.size, "exactly one approach→commit transition")
         assertEquals("approach" to "commit", phaseEvents[0].fromPhaseId to phaseEvents[0].toPhaseId)
     }
