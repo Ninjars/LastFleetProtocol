@@ -5,6 +5,17 @@ across 9v9/18v18/36v36 (never positive, no rise with scale) vs the pre-registere
 monotonic rise`. Phase B **NOT authorized** on the concentration+intervention claim → origin R19b
 failure branch. · **Plan:** `docs/plans/2026-07-12-001-feat-battleplans-doctrine-plan.md` Unit A6.
 
+**Re-run 2026-07-17 (post doctrine-fixes + doubled start distance): still FAIL, harder.**
+`agency = active − static = +0 / +0 / +0` — plan-active and plan-static now produce *byte-identical*
+battles (win% 20/31/84 both modes). With Assault collapsed to a single phase, active's phase-re-timing
+lever is inert and its concentration re-targeting resolves to the same wing static latches (vs a
+symmetric passive enemy the weakest wing never shifts) — so intervention makes literally zero
+difference. Confirms the root cause twice over: **there is nothing to intervene on against a passive
+enemy; the doctrine-reading claim needs a plan-executing enemy (Unit B3).** Side finding: the fixed
+doctrine now *loses* small-scale (plan-static 20% at 9v9 vs a passive defender) and only wins on mass
+at 36v36 (84%) — attacking across the doubled ~10 km gap into a reflex-defending foe is costly until
+numbers tip it. Full data: `.context/sweep/` (regenerable via `.context/agency-sweep.sh`).
+
 ## What this gate tests (stated honestly)
 
 The **concentration + intervention** half of the battleplans thesis: does an *actively-intervening*
