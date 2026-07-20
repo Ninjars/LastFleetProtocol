@@ -41,6 +41,7 @@ import jez.lastfleetprotocol.prototype.components.game.squadron.ScriptedAdmiral
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.PlanExecutionMode
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Battleplan
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.BattleplanAssignment
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.BattleplanFormation
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
 import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronController
 import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
@@ -1154,6 +1155,11 @@ class GameStateManager(
     ) {
         // Battle clock (R20 / A4): off by default → elimination-only + NO_DECISION timeout (R7).
         this.battleClock = battleClock
+
+        // Tier-1 plan-driven formation (Phase 4): a side with an assigned battleplan deploys in its
+        // doctrine's shape — Assault concentrated, Skirmish dispersed. No-op (byte-identical) when no
+        // plan is assigned. Applied before spawn so the whole spawn path + restart cache use it.
+        val deployedSlots = BattleplanFormation.apply(slots, battleplans)
         stateManager.updateIsRunning(true)
 
         // Master-seed override (harness plan U2, R2): when supplied, re-seed combat from a
@@ -1187,7 +1193,7 @@ class GameStateManager(
         // across multiple slots, e.g., two player ships share player_ship).
         // Slice B Unit 4: replaces the Slice A `.getOrThrow()` calls that would
         // crash the whole scene on any bundled design failing conversion.
-        val gateResults: Map<String, SpawnGateResult> = slots
+        val gateResults: Map<String, SpawnGateResult> = deployedSlots
             .map { it.designName }.distinct()
             .associateWith { name ->
                 val design = designs[name]
@@ -1225,7 +1231,7 @@ class GameStateManager(
         // slowest ship's terminal forward speed, closing toward the enemy. This is a spawn-path SEAM,
         // not a data-model change: nothing is serialized, and the slot positions stay authored — we
         // only translate each side rigidly along the closing axis and hand createShip a velocity.
-        val spawnableSlots = slots.filter { gateResults.getValue(it.designName) is SpawnGateResult.Ready }
+        val spawnableSlots = deployedSlots.filter { gateResults.getValue(it.designName) is SpawnGateResult.Ready }
         val fleetStats = spawnableSlots.map { slot ->
             fleetShipStatsFor(slot.teamId, (gateResults.getValue(slot.designName) as SpawnGateResult.Ready).config)
         }
@@ -1245,7 +1251,7 @@ class GameStateManager(
         // Spawn loop — one slot at a time. Unready gates log and skip, letting
         // every other slot proceed independently. No single failure aborts the
         // scene setup.
-        for (slot in slots) {
+        for (slot in deployedSlots) {
             when (val gate = gateResults.getValue(slot.designName)) {
                 is SpawnGateResult.Ready -> {
                     // Battle-start seam (Unit 9, R18): translate this slot rigidly along the closing
@@ -1383,8 +1389,9 @@ class GameStateManager(
         // restartScene replaying the previous scene — it correctly re-runs
         // whatever just spawned. Camera setup is best-effort; an exception
         // there is recoverable on next Restart, but lastLaunched needs to
-        // reflect what's actually live on the field.
-        lastLaunched = slots
+        // reflect what's actually live on the field. Cache the *deployed* slots (post-formation) so a
+        // Restart reproduces the same formation even though restartScene doesn't re-pass the battleplan.
+        lastLaunched = deployedSlots
 
         // Item C unit 7: centre the camera on the player-team centroid at scene
         // start so the battlefield is framed without requiring an immediate pan.
