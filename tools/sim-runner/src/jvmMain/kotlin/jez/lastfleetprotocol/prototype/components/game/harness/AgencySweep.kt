@@ -56,3 +56,7 @@ enum class PlayerPolicy(val cliToken: String) {
  *  wrapper over the shared api [buildBattleplan] (now used by the launcher too). */
 fun buildPlayerBattleplan(kind: DoctrineKind, scenario: Scenario): Battleplan =
     buildBattleplan(kind, scenario, Ship.TEAM_PLAYER)
+
+/** Build the enemy-side [Battleplan] for [kind] bound to [scenario]'s enemy squadron ids (head-to-head). */
+fun buildEnemyBattleplan(kind: DoctrineKind, scenario: Scenario): Battleplan =
+    buildBattleplan(kind, scenario, Ship.TEAM_ENEMY)

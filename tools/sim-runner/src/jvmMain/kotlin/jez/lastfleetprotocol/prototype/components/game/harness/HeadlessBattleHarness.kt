@@ -83,12 +83,14 @@ object HeadlessBattleHarness {
         enemyAdmiral: AdmiralKind = AdmiralKind.RANDOM,
         playerBattleplan: Battleplan? = null,
         playerPlanMode: PlanExecutionMode = PlanExecutionMode.STATIC,
+        enemyBattleplan: Battleplan? = null,
+        enemyPlanMode: PlanExecutionMode = PlanExecutionMode.STATIC,
         battleClock: BattleClockConfig? = null,
     ): Outcome =
         run(
             scenario.requireSupportedVersion(scenario.name).slots,
             maxTicks, masterSeed, recorder, playerAdmiral,
-            enemyAdmiral, playerBattleplan, playerPlanMode, battleClock,
+            enemyAdmiral, playerBattleplan, playerPlanMode, enemyBattleplan, enemyPlanMode, battleClock,
         )
 
     /**
@@ -108,12 +110,14 @@ object HeadlessBattleHarness {
         enemyAdmiral: AdmiralKind = AdmiralKind.RANDOM,
         playerBattleplan: Battleplan? = null,
         playerPlanMode: PlanExecutionMode = PlanExecutionMode.STATIC,
+        enemyBattleplan: Battleplan? = null,
+        enemyPlanMode: PlanExecutionMode = PlanExecutionMode.STATIC,
         battleClock: BattleClockConfig? = null,
     ): Outcome =
         run(
             ScenarioJson.decode(source, content),
             maxTicks, masterSeed, recorder, playerAdmiral,
-            enemyAdmiral, playerBattleplan, playerPlanMode, battleClock,
+            enemyAdmiral, playerBattleplan, playerPlanMode, enemyBattleplan, enemyPlanMode, battleClock,
         )
 
     /**
@@ -129,6 +133,8 @@ object HeadlessBattleHarness {
         enemyAdmiral: AdmiralKind = AdmiralKind.RANDOM,
         playerBattleplan: Battleplan? = null,
         playerPlanMode: PlanExecutionMode = PlanExecutionMode.STATIC,
+        enemyBattleplan: Battleplan? = null,
+        enemyPlanMode: PlanExecutionMode = PlanExecutionMode.STATIC,
         battleClock: BattleClockConfig? = null,
     ): Outcome =
         // The tick loop must run ON the (single) Default worker so engine coroutines interleave with
@@ -197,10 +203,15 @@ object HeadlessBattleHarness {
                     masterSeed = masterSeed,
                     playerAdmiral = playerAdmiral,
                     enemyAdmiral = enemyAdmiral,
-                    // A plan rung drives the player via a BattleplanAdmiral (agency gate, A5); the enemy
-                    // side stays passive for the Phase-A gate (set via enemyAdmiral by the caller).
-                    battleplans = playerBattleplan?.let { BattleplanAssignment(player = it) },
+                    // A plan rung drives a side via a BattleplanAdmiral. The Phase-A gate leaves the
+                    // enemy passive (enemyBattleplan == null); a head-to-head assigns both sides a plan.
+                    battleplans = if (playerBattleplan == null && enemyBattleplan == null) {
+                        null
+                    } else {
+                        BattleplanAssignment(player = playerBattleplan, enemy = enemyBattleplan)
+                    },
                     playerPlanMode = playerPlanMode,
+                    enemyPlanMode = enemyPlanMode,
                     battleClock = battleClock,
                 )
                 drain()

@@ -5,6 +5,7 @@ import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.harness.BattleOutcome
 import jez.lastfleetprotocol.prototype.components.game.harness.BattleRecorder
 import jez.lastfleetprotocol.prototype.components.game.harness.PlayerPolicy
+import jez.lastfleetprotocol.prototype.components.game.harness.buildEnemyBattleplan
 import jez.lastfleetprotocol.prototype.components.game.harness.buildPlayerBattleplan
 import jez.lastfleetprotocol.prototype.components.game.harness.classifyBattleOutcome
 import jez.lastfleetprotocol.prototype.components.game.harness.HeadlessBattleHarness
@@ -57,9 +58,12 @@ private fun usage(): String = buildString {
     appendLine("              passive (default), random, scripted — legacy probes (enemy = RandomAdmiral); or")
     appendLine("              plan-static / plan-active — the battleplan agency rungs (require --plan). In a")
     appendLine("              --plan sweep the enemy runs PASSIVE and the R20 battle clock is on for all rungs.")
-    appendLine("  --plan      Battleplan for the agency gate (${DoctrineKind.entries.joinToString(", ") { it.planId }}).")
+    appendLine("  --plan      Player battleplan (${DoctrineKind.entries.joinToString(", ") { it.planId }}).")
     appendLine("              Bound to each scenario's own player squadron ids. Turns on the 3-control-rung")
     appendLine("              gate mode (passive/plan-static/plan-active vs a passive enemy, fixed clock).")
+    appendLine("  --enemy-plan  Enemy battleplan (same names). Makes the enemy execute a plan too (faithfully)")
+    appendLine("              instead of staying passive — for a doctrine head-to-head (e.g. --plan assault")
+    appendLine("              --enemy-plan skirmish). Also turns on gate mode (fixed clock).")
     appendLine("  --help      This message.")
     appendLine()
     appendLine("Output: <out>[/<scenario>]/summary.jsonl  +  <out>[/<scenario>]/battles/<seed>.jsonl")
@@ -96,7 +100,9 @@ fun main(rawArgs: Array<String>) {
         "sim-runner: ${scenarios.size} scenario(s) × ${seeds.size} seed(s) = " +
             "${scenarios.size * seeds.size} battle(s), ticks=${args.ticks}, " +
             "player-admiral=${args.policy.cliToken}" +
-            (args.plan?.let { ", plan=${it.planId} (gate mode: enemy passive, clock on)" } ?: "") +
+            (args.plan?.let { ", plan=${it.planId}" } ?: "") +
+            (args.enemyPlan?.let { ", enemy-plan=${it.planId}" } ?: "") +
+            (if (args.gateMode) " (gate mode: clock on)" else "") +
             ", out=${out.path}",
     )
 
@@ -119,6 +125,8 @@ fun main(rawArgs: Array<String>) {
         val playerBattleplan = args.plan
             ?.takeIf { args.policy.isPlan }
             ?.let { buildPlayerBattleplan(it, scenario) }
+        // The enemy's plan (head-to-head), bound to its own squadron ids; else the enemy stays passive.
+        val enemyBattleplan = args.enemyPlan?.let { buildEnemyBattleplan(it, scenario) }
 
         for (seed in seeds) {
             battleIndex++
@@ -135,6 +143,7 @@ fun main(rawArgs: Array<String>) {
                     enemyAdmiral = enemyAdmiral,
                     playerBattleplan = playerBattleplan,
                     playerPlanMode = args.policy.planMode,
+                    enemyBattleplan = enemyBattleplan,
                     battleClock = battleClock,
                 )
             }
@@ -216,10 +225,11 @@ private class Args(
     val out: String,
     val policy: PlayerPolicy,
     val plan: DoctrineKind?,
+    val enemyPlan: DoctrineKind?,
     val help: Boolean,
 ) {
-    /** Gate mode: a `--plan` sweep — enemy passive, R20 clock on for all rungs. */
-    val gateMode: Boolean get() = plan != null
+    /** Gate mode: any assigned plan → R20 clock on; enemy passive unless it has its own plan. */
+    val gateMode: Boolean get() = plan != null || enemyPlan != null
 }
 
 private fun parseArgs(argv: Array<String>): Args {
@@ -229,6 +239,7 @@ private fun parseArgs(argv: Array<String>): Args {
     var out = DEFAULT_OUT
     var policy = PlayerPolicy.PASSIVE
     var plan: DoctrineKind? = null
+    var enemyPlan: DoctrineKind? = null
     var help = false
 
     var i = 0
@@ -244,12 +255,13 @@ private fun parseArgs(argv: Array<String>): Args {
             "--out", "-o" -> out = next(a)
             "--player-admiral" -> policy = parsePlayerPolicy(next(a))
             "--plan" -> plan = parseDoctrineKind(next(a))
+            "--enemy-plan" -> enemyPlan = parseDoctrineKind(next(a))
             "--help", "-h" -> help = true
             else -> throw IllegalArgumentException("unknown argument '$a'")
         }
         i++
     }
-    if (help) return Args(emptyList(), emptyList(), ticks, out, policy, plan, help = true)
+    if (help) return Args(emptyList(), emptyList(), ticks, out, policy, plan, enemyPlan, help = true)
 
     require(scenarioTokens.isNotEmpty()) { "at least one --scenario is required" }
     require(seedSpec != null) { "--seeds is required" }
@@ -259,7 +271,7 @@ private fun parseArgs(argv: Array<String>): Args {
     require(plan == null || policy == PlayerPolicy.PASSIVE || policy.isPlan) {
         "--plan runs the 3-rung gate (passive|plan-static|plan-active); '${policy.cliToken}' is not a gate rung"
     }
-    return Args(scenarioTokens, parseSeeds(seedSpec), ticks, out, policy, plan, help = false)
+    return Args(scenarioTokens, parseSeeds(seedSpec), ticks, out, policy, plan, enemyPlan, help = false)
 }
 
 /** Parse a `--player-admiral` token (case-insensitive) into a [PlayerPolicy]. */
