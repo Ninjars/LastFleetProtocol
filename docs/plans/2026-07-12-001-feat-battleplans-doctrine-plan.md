@@ -225,7 +225,7 @@ Validation (harness):  player policy ∈ {passive, plan-static, plan-active} × 
 
 ### Phase A — Prove the agency mechanism (GATED)
 
-- [ ] **Unit A1: Doctrine data model + role library (game-core:api)**
+- [x] **Unit A1: Doctrine data model + role library (game-core:api)**
 
 **Goal:** Data-authored `Battleplan` / `Division` / role definitions + plan phase state machine
 types, visible to sim-runner, UI, and the executor. Minimal (Assault + Skirmish roles only).
@@ -266,7 +266,7 @@ slot-authoring-patterns (small enums, reject legacy, stable ids).
 **Verification:** model compiles in `game-core:api`; existing scenario corpus still decodes; new
 battleplan JSON round-trips; no impl dependency leaked into api.
 
-- [ ] **Unit A2: Battleplan interpreter as an Admiral + Assault & Skirmish plans (features/game/impl)**
+- [x] **Unit A2: Battleplan interpreter as an Admiral + Assault & Skirmish plans (features/game/impl)**
 
 **Goal:** `BattleplanAdmiral` implementing `Admiral.command(...)` that reads fleet geometry + macro
 events on a throttled cadence and emits only Phase-2 orders per division roles, executing the two
@@ -325,7 +325,7 @@ drivable via test squadrons without Kubriko.
 deterministic per seed; the 16 ms tick allocates nothing new (spot-check the pure objects are
 allocation-free).
 
-- [ ] **Unit A2b: Scripted intervention policy + `plan-static` vs `plan-active` definition (the gate's numerator)**
+- [x] **Unit A2b: Scripted intervention policy + `plan-static` vs `plan-active` definition (the gate's numerator)**
 
 **Goal:** Build and operationally define the thing the agency gate actually measures. Without this,
 A6 has no `plan-active` rung to run — the review's central finding.
@@ -366,7 +366,7 @@ A6 has no `plan-active` rung to run — the review's central finding.
 **Verification:** the harness can run all three rungs (passive / plan-static / plan-active) with a
 well-defined, semantically-distinct `plan-active`; the delta measures intervention, not noise.
 
-- [ ] **Unit A3: Far engagement-range band (new L0/L1 behaviour)**
+- [x] **Unit A3: Far engagement-range band (new L0/L1 behaviour)**
 
 **Goal:** Add `EngagementRange.Far` (kite at max range, neutral/negative closure) threaded through
 every consuming site — the one sanctioned new squadron behaviour, required by Skirmish.
@@ -406,7 +406,7 @@ visualiser fraction); characterization-test discipline.
 **Verification:** three-way range behaviour distinct in play; default digest unchanged; goldens
 re-pinned intentionally.
 
-- [ ] **Unit A4: Battle clock + proportional-attrition adjudication (R20, flag-gated)**
+- [x] **Unit A4: Battle clock + proportional-attrition adjudication (R20, flag-gated)**
 
 **Goal:** A hard time cap that adjudicates on relative mass-attrition instead of `NO_DECISION`, with
 a `DRAW` outcome and draw band — isolated behind a flag so it doesn't change other modes' win
@@ -451,7 +451,7 @@ pure `internal object` + direct test; sim-time determinism.
 **Verification:** clock cap yields VICTORY/DEFEAT/DRAW by mass-fraction; flag-off unchanged; a
 mirror battle that previously hit `NO_DECISION` now adjudicates.
 
-- [ ] **Unit A5: Harness — 3-control-rung agency sweep + mirror ladder + attrition recording**
+- [x] **Unit A5: Harness — 3-control-rung agency sweep + mirror ladder + attrition recording**
 
 **Goal:** Make the sim-runner run the corrected agency measurement: player policy ∈ {passive,
 plan-static, plan-active} across 9v9/18v18/36v36 mirrors, recording per-side start-mass + attrition
@@ -499,7 +499,12 @@ small run; large sweeps run as background scripts (ctx MCP 30 s cap kills 100-se
 **Verification:** one command produces a policy×scale sweep with the corrected metric fields;
 determinism holds; 18v18/36v36 presets round-trip in the corpus.
 
-- [ ] **Unit A6: Pre-registered agency gate + verdict (checkpoint)**
+- [x] **Unit A6: Pre-registered agency gate + verdict (checkpoint)** — **VERDICT: FAIL.** agency
+(`active−static`) = −14/−1/−1 at 9v9/18v18/36v36 (never positive, no rise) vs pre-registered ≥+25 at
+36v36 + monotonic rise. Not a clock artifact (win-by-timer ≤9%); 36v36 playable (~150×). Root cause: a
+**passive enemy gives intervention nothing to read** — the doctrine-reading half is untested here (needs
+B3). → origin R19b failure branch; **Phase B not authorized as scoped.** See
+`docs/playtest-notes/2026-07-15-battleplans-phaseA-agency-gate.md`.
 
 **Goal:** Commit pass/fail thresholds, run the sweep, record the verdict — the phase's go/no-go for
 Phase B.

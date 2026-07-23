@@ -1,0 +1,905 @@
+{
+    "name": "mirror-36v36",
+    "slots": [
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -4800.0,
+                "y": -5800.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-top-wing-0",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -5100.0,
+                "y": -5950.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-top-wing-0",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -5100.0,
+                "y": -5650.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-top-wing-0",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_medium",
+            "position": {
+                "x": -5000.0,
+                "y": -5100.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-frigates-0",
+            "squadronRole": "frigates"
+        },
+        {
+            "designName": "enemy_heavy",
+            "position": {
+                "x": -5000.0,
+                "y": -4800.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-cruiser-0",
+            "squadronRole": "cruiser"
+        },
+        {
+            "designName": "enemy_medium",
+            "position": {
+                "x": -5000.0,
+                "y": -4500.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-frigates-0",
+            "squadronRole": "frigates"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -4800.0,
+                "y": -3800.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-bottom-wing-0",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -5100.0,
+                "y": -3950.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-bottom-wing-0",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -5100.0,
+                "y": -3650.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-bottom-wing-0",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 4800.0,
+                "y": -5800.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-top-wing-0",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 5100.0,
+                "y": -5950.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-top-wing-0",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 5100.0,
+                "y": -5650.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-top-wing-0",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_medium",
+            "position": {
+                "x": 5000.0,
+                "y": -5100.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-frigates-0",
+            "squadronRole": "frigates"
+        },
+        {
+            "designName": "enemy_heavy",
+            "position": {
+                "x": 5000.0,
+                "y": -4800.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-cruiser-0",
+            "squadronRole": "cruiser"
+        },
+        {
+            "designName": "enemy_medium",
+            "position": {
+                "x": 5000.0,
+                "y": -4500.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-frigates-0",
+            "squadronRole": "frigates"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 4800.0,
+                "y": -3800.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-bottom-wing-0",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 5100.0,
+                "y": -3950.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-bottom-wing-0",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 5100.0,
+                "y": -3650.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-bottom-wing-0",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -4800.0,
+                "y": -2600.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-top-wing-1",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -5100.0,
+                "y": -2750.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-top-wing-1",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -5100.0,
+                "y": -2450.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-top-wing-1",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_medium",
+            "position": {
+                "x": -5000.0,
+                "y": -1900.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-frigates-1",
+            "squadronRole": "frigates"
+        },
+        {
+            "designName": "enemy_heavy",
+            "position": {
+                "x": -5000.0,
+                "y": -1600.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-cruiser-1",
+            "squadronRole": "cruiser"
+        },
+        {
+            "designName": "enemy_medium",
+            "position": {
+                "x": -5000.0,
+                "y": -1300.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-frigates-1",
+            "squadronRole": "frigates"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -4800.0,
+                "y": -600.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-bottom-wing-1",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -5100.0,
+                "y": -750.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-bottom-wing-1",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -5100.0,
+                "y": -450.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-bottom-wing-1",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 4800.0,
+                "y": -2600.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-top-wing-1",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 5100.0,
+                "y": -2750.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-top-wing-1",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 5100.0,
+                "y": -2450.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-top-wing-1",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_medium",
+            "position": {
+                "x": 5000.0,
+                "y": -1900.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-frigates-1",
+            "squadronRole": "frigates"
+        },
+        {
+            "designName": "enemy_heavy",
+            "position": {
+                "x": 5000.0,
+                "y": -1600.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-cruiser-1",
+            "squadronRole": "cruiser"
+        },
+        {
+            "designName": "enemy_medium",
+            "position": {
+                "x": 5000.0,
+                "y": -1300.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-frigates-1",
+            "squadronRole": "frigates"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 4800.0,
+                "y": -600.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-bottom-wing-1",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 5100.0,
+                "y": -750.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-bottom-wing-1",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 5100.0,
+                "y": -450.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-bottom-wing-1",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -4800.0,
+                "y": 600.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-top-wing-2",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -5100.0,
+                "y": 450.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-top-wing-2",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -5100.0,
+                "y": 750.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-top-wing-2",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_medium",
+            "position": {
+                "x": -5000.0,
+                "y": 1300.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-frigates-2",
+            "squadronRole": "frigates"
+        },
+        {
+            "designName": "enemy_heavy",
+            "position": {
+                "x": -5000.0,
+                "y": 1600.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-cruiser-2",
+            "squadronRole": "cruiser"
+        },
+        {
+            "designName": "enemy_medium",
+            "position": {
+                "x": -5000.0,
+                "y": 1900.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-frigates-2",
+            "squadronRole": "frigates"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -4800.0,
+                "y": 2600.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-bottom-wing-2",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -5100.0,
+                "y": 2450.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-bottom-wing-2",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -5100.0,
+                "y": 2750.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-bottom-wing-2",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 4800.0,
+                "y": 600.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-top-wing-2",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 5100.0,
+                "y": 450.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-top-wing-2",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 5100.0,
+                "y": 750.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-top-wing-2",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_medium",
+            "position": {
+                "x": 5000.0,
+                "y": 1300.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-frigates-2",
+            "squadronRole": "frigates"
+        },
+        {
+            "designName": "enemy_heavy",
+            "position": {
+                "x": 5000.0,
+                "y": 1600.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-cruiser-2",
+            "squadronRole": "cruiser"
+        },
+        {
+            "designName": "enemy_medium",
+            "position": {
+                "x": 5000.0,
+                "y": 1900.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-frigates-2",
+            "squadronRole": "frigates"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 4800.0,
+                "y": 2600.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-bottom-wing-2",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 5100.0,
+                "y": 2450.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-bottom-wing-2",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 5100.0,
+                "y": 2750.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-bottom-wing-2",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -4800.0,
+                "y": 3800.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-top-wing-3",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -5100.0,
+                "y": 3650.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-top-wing-3",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -5100.0,
+                "y": 3950.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-top-wing-3",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_medium",
+            "position": {
+                "x": -5000.0,
+                "y": 4500.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-frigates-3",
+            "squadronRole": "frigates"
+        },
+        {
+            "designName": "enemy_heavy",
+            "position": {
+                "x": -5000.0,
+                "y": 4800.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-cruiser-3",
+            "squadronRole": "cruiser"
+        },
+        {
+            "designName": "enemy_medium",
+            "position": {
+                "x": -5000.0,
+                "y": 5100.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-frigates-3",
+            "squadronRole": "frigates"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -4800.0,
+                "y": 5800.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-bottom-wing-3",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -5100.0,
+                "y": 5650.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-bottom-wing-3",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": -5100.0,
+                "y": 5950.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-bottom-wing-3",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 4800.0,
+                "y": 3800.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-top-wing-3",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 5100.0,
+                "y": 3650.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-top-wing-3",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 5100.0,
+                "y": 3950.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-top-wing-3",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_medium",
+            "position": {
+                "x": 5000.0,
+                "y": 4500.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-frigates-3",
+            "squadronRole": "frigates"
+        },
+        {
+            "designName": "enemy_heavy",
+            "position": {
+                "x": 5000.0,
+                "y": 4800.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-cruiser-3",
+            "squadronRole": "cruiser"
+        },
+        {
+            "designName": "enemy_medium",
+            "position": {
+                "x": 5000.0,
+                "y": 5100.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-frigates-3",
+            "squadronRole": "frigates"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 4800.0,
+                "y": 5800.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-bottom-wing-3",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 5100.0,
+                "y": 5650.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-bottom-wing-3",
+            "squadronRole": "gunship wing"
+        },
+        {
+            "designName": "enemy_light",
+            "position": {
+                "x": 5100.0,
+                "y": 5950.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-bottom-wing-3",
+            "squadronRole": "gunship wing"
+        }
+    ]
+}

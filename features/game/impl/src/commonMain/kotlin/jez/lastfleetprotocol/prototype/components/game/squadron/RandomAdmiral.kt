@@ -217,9 +217,13 @@ class RandomAdmiral(
             )
             EngagementPosture(movement, range)
         }
+        // Sample only the two *combat* bands, never Far: Far is a Phase-4 doctrine/player-toggle-only
+        // kite band (a squadron enters it via BattleplanAdmiral or an explicit toggle, not at random),
+        // and pinning the set here keeps the RandomAdmiral order stream byte-identical to its pre-Far
+        // baseline (`[Effective, Close]` == the old `EngagementRange.entries[0..1]`) — R7.
         Mode.PURE_RANDOM -> EngagementPosture(
             MovementBehaviour.entries[random.nextInt(MovementBehaviour.entries.size)],
-            EngagementRange.entries[random.nextInt(EngagementRange.entries.size)],
+            PURE_RANDOM_RANGES[random.nextInt(PURE_RANDOM_RANGES.size)],
         )
     }
 
@@ -313,5 +317,12 @@ class RandomAdmiral(
          * readable situation before the admiral re-asserts pressure.
          */
         const val MAX_COMMITTED_MS = 12_000f
+
+        /**
+         * The engagement bands `PURE_RANDOM` may pick — the two combat bands only, excluding
+         * [EngagementRange.Far] (the doctrine/player kite band). Order matches the historical
+         * `EngagementRange.entries[0..1]` so the seeded pick is byte-identical to the pre-Far baseline.
+         */
+        private val PURE_RANDOM_RANGES = arrayOf(EngagementRange.Effective, EngagementRange.Close)
     }
 }

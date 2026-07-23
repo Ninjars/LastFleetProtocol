@@ -18,6 +18,8 @@ import jez.lastfleetprotocol.prototype.components.game.ai.AIModule
 import jez.lastfleetprotocol.prototype.components.game.ai.BasicAI
 import jez.lastfleetprotocol.prototype.components.game.utils.centroidOrNull
 import jez.lastfleetprotocol.prototype.components.game.audio.BattleSoundPlayer
+import jez.lastfleetprotocol.prototype.components.game.combat.AttritionAdjudicator
+import jez.lastfleetprotocol.prototype.components.game.combat.BattleClockConfig
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.CombatEventLogger
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleSeeds
@@ -32,9 +34,14 @@ import jez.lastfleetprotocol.prototype.components.game.squadron.Admiral
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.AdmiralKind
 import jez.lastfleetprotocol.prototype.components.game.squadron.CombatState
 import jez.lastfleetprotocol.prototype.components.game.squadron.OrbitDirection
+import jez.lastfleetprotocol.prototype.components.game.squadron.BattleplanAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.PassiveAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.RandomAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.ScriptedAdmiral
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.PlanExecutionMode
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Battleplan
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.BattleplanAssignment
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.BattleplanFormation
 import jez.lastfleetprotocol.prototype.components.game.squadron.Squadron
 import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronController
 import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
@@ -873,10 +880,36 @@ class GameStateManager(
     private val battleTheme: BattleTheme,
 ) : Manager(), Unique {
 
-    enum class GameResult { VICTORY, DEFEAT, NO_DECISION }
+    enum class GameResult {
+        VICTORY,
+        DEFEAT,
+        NO_DECISION,
+
+        /**
+         * Battle-clock draw (R20 / Unit A4): the sim-time cap was hit and neither side destroyed
+         * proportionally more of the enemy's start mass than the draw band. Only ever produced when a
+         * [BattleClockConfig] is supplied to [startScene] (battleplan scenarios); the shipped
+         * elimination-only game never reaches it.
+         */
+        DRAW,
+    }
 
     private val playerShips = mutableListOf<Ship>()
     private val enemyShips = mutableListOf<Ship>()
+
+    /**
+     * Battle-clock config (R20 / Unit A4), or `null` when the clock is off (the shipped default —
+     * elimination-only resolution with the historical [MAX_BATTLE_DURATION_MS] `NO_DECISION` timeout).
+     * Set per scene in [startScene]; rebuilt each launch.
+     */
+    private var battleClock: BattleClockConfig? = null
+
+    /**
+     * Per-side starting total ship mass, snapshotted once at scene start (R20 attrition currency). The
+     * clock adjudicates on the fraction of these destroyed by the cap. `0f` until the first scene spawns.
+     */
+    private var playerStartMass: Float = 0f
+    private var enemyStartMass: Float = 0f
 
     /**
      * Battle-scoped deterministic RNG seam (Phase 3 / U7, KTD8). One [CombatRandom] per battle hands
@@ -901,6 +934,17 @@ class GameStateManager(
 
     val activePlayerShips: List<Ship> get() = playerShips
     val activeEnemyShips: List<Ship> get() = enemyShips
+
+    /**
+     * R20 attrition-scoring surface (A5 harness): each side's snapshotted starting total mass and its
+     * current surviving (Active + Withdrawing, i.e. [isContesting]) mass. Exposed because `Ship.spec`
+     * is `internal` to this module — the sim-runner recorder can't sum ship mass itself, so the manager
+     * hands it the four numbers the [AttritionAdjudicator] scores on.
+     */
+    val playerStartTotalMass: Float get() = playerStartMass
+    val enemyStartTotalMass: Float get() = enemyStartMass
+    val playerSurvivingMass: Float get() = playerShips.filter { it.isContesting() }.sumOf { it.spec.totalMass.toDouble() }.toFloat()
+    val enemySurvivingMass: Float get() = enemyShips.filter { it.isContesting() }.sumOf { it.spec.totalMass.toDouble() }.toFloat()
 
     /**
      * Runtime command squadrons built at spawn from the scenario grouping (Unit 2),
@@ -1104,7 +1148,18 @@ class GameStateManager(
         masterSeed: Long? = null,
         playerAdmiral: AdmiralKind = AdmiralKind.PASSIVE,
         enemyAdmiral: AdmiralKind = AdmiralKind.RANDOM,
+        battleplans: BattleplanAssignment? = null,
+        playerPlanMode: PlanExecutionMode = PlanExecutionMode.STATIC,
+        enemyPlanMode: PlanExecutionMode = PlanExecutionMode.STATIC,
+        battleClock: BattleClockConfig? = null,
     ) {
+        // Battle clock (R20 / A4): off by default → elimination-only + NO_DECISION timeout (R7).
+        this.battleClock = battleClock
+
+        // Tier-1 plan-driven formation (Phase 4): a side with an assigned battleplan deploys in its
+        // doctrine's shape — Assault concentrated, Skirmish dispersed. No-op (byte-identical) when no
+        // plan is assigned. Applied before spawn so the whole spawn path + restart cache use it.
+        val deployedSlots = BattleplanFormation.apply(slots, battleplans)
         stateManager.updateIsRunning(true)
 
         // Master-seed override (harness plan U2, R2): when supplied, re-seed combat from a
@@ -1138,7 +1193,7 @@ class GameStateManager(
         // across multiple slots, e.g., two player ships share player_ship).
         // Slice B Unit 4: replaces the Slice A `.getOrThrow()` calls that would
         // crash the whole scene on any bundled design failing conversion.
-        val gateResults: Map<String, SpawnGateResult> = slots
+        val gateResults: Map<String, SpawnGateResult> = deployedSlots
             .map { it.designName }.distinct()
             .associateWith { name ->
                 val design = designs[name]
@@ -1176,7 +1231,7 @@ class GameStateManager(
         // slowest ship's terminal forward speed, closing toward the enemy. This is a spawn-path SEAM,
         // not a data-model change: nothing is serialized, and the slot positions stay authored — we
         // only translate each side rigidly along the closing axis and hand createShip a velocity.
-        val spawnableSlots = slots.filter { gateResults.getValue(it.designName) is SpawnGateResult.Ready }
+        val spawnableSlots = deployedSlots.filter { gateResults.getValue(it.designName) is SpawnGateResult.Ready }
         val fleetStats = spawnableSlots.map { slot ->
             fleetShipStatsFor(slot.teamId, (gateResults.getValue(slot.designName) as SpawnGateResult.Ready).config)
         }
@@ -1196,7 +1251,7 @@ class GameStateManager(
         // Spawn loop — one slot at a time. Unready gates log and skip, letting
         // every other slot proceed independently. No single failure aborts the
         // scene setup.
-        for (slot in slots) {
+        for (slot in deployedSlots) {
             when (val gate = gateResults.getValue(slot.designName)) {
                 is SpawnGateResult.Ready -> {
                     // Battle-start seam (Unit 9, R18): translate this slot rigidly along the closing
@@ -1277,6 +1332,12 @@ class GameStateManager(
         playerBindings.addAll(player)
         enemyBindings.addAll(enemy)
 
+        // Snapshot each side's starting total mass once (R20 attrition currency, A4). Captured after
+        // the spawn loop, when every surviving ship is on the field and still Active. Used only by the
+        // battle clock; harmless (a couple of sums) when the clock is off.
+        playerStartMass = playerShips.sumOf { it.spec.totalMass.toDouble() }.toFloat()
+        enemyStartMass = enemyShips.sumOf { it.spec.totalMass.toDouble() }.toFloat()
+
         // Fresh enemy admiral per scene (Unit 6): a new RandomAdmiral re-seeds its timers/RNG so a
         // restart replays an identical, reproducible enemy order stream. Ticked from tickSquadrons.
         // U10 ablation lever (b): mode comes from Phase2AblationConfig (baseline AGGRESSION_WEIGHTED;
@@ -1286,32 +1347,41 @@ class GameStateManager(
         // master seed it keeps RandomAdmiral's own default seed unchanged (R7).
         // Default RANDOM keeps the exact prior seeding/behaviour (R7 byte-identical); the launcher
         // can pick PASSIVE (a quiet enemy — good for isolating the player's behaviour) or SCRIPTED.
-        this.enemyAdmiral = when (enemyAdmiral) {
-            AdmiralKind.PASSIVE -> PassiveAdmiral
-            AdmiralKind.RANDOM -> RandomAdmiral(
-                random = masterSeed
-                    ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.ENEMY_ADMIRAL)) }
-                    ?: Random(RandomAdmiral.DEFAULT_SEED),
-                mode = Phase2AblationConfig.ADMIRAL_MODE,
-            )
-            AdmiralKind.SCRIPTED -> ScriptedAdmiral()
-        }
+        // Phase 4 (doctrine): an assigned battleplan drives the side via a BattleplanAdmiral — the
+        // L3/L2 executor on the same Admiral seam — overriding the AdmiralKind selector for that side.
+        // Phase A always runs a passive enemy (battleplans?.enemy == null), so this branch is dormant
+        // on the enemy side for the agency gate; the seam is in place for the Phase-B enemy admiral.
+        this.enemyAdmiral = battleplans?.enemy?.let { plan -> BattleplanAdmiral(plan, Ship.TEAM_ENEMY, enemyPlanMode) }
+            ?: when (enemyAdmiral) {
+                AdmiralKind.PASSIVE -> PassiveAdmiral
+                AdmiralKind.RANDOM -> RandomAdmiral(
+                    random = masterSeed
+                        ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.ENEMY_ADMIRAL)) }
+                        ?: Random(RandomAdmiral.DEFAULT_SEED),
+                    mode = Phase2AblationConfig.ADMIRAL_MODE,
+                )
+                AdmiralKind.SCRIPTED -> ScriptedAdmiral()
+            }
 
         // Player-side admiral (harness plan U6, agency delta). PASSIVE (the default) is the shipped
         // behaviour — the player side runs on human input, so a no-op admiral is a behaviour-neutral
         // addition (R7). The harness supplies RANDOM/SCRIPTED to measure the win-rate lift of issuing
         // orders. A RANDOM player admiral draws from its OWN decorrelated sub-seed so a mirrored fleet
         // with a random admiral on each side is symmetric, not seed-sharing.
-        this.playerAdmiral = when (playerAdmiral) {
-            AdmiralKind.PASSIVE -> PassiveAdmiral
-            AdmiralKind.RANDOM -> RandomAdmiral(
-                random = masterSeed
-                    ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.PLAYER_ADMIRAL)) }
-                    ?: Random(RandomAdmiral.DEFAULT_SEED),
-                mode = Phase2AblationConfig.ADMIRAL_MODE,
-            )
-            AdmiralKind.SCRIPTED -> ScriptedAdmiral()
-        }
+        // The player side runs its assigned plan (the plan-static/plan-active rungs of the agency
+        // gate — Unit A5 supplies the plan); with no plan it falls back to the AdmiralKind selector,
+        // whose PASSIVE default is the shipped human-commanded behaviour (R7 behaviour-neutral).
+        this.playerAdmiral = battleplans?.player?.let { plan -> BattleplanAdmiral(plan, Ship.TEAM_PLAYER, playerPlanMode) }
+            ?: when (playerAdmiral) {
+                AdmiralKind.PASSIVE -> PassiveAdmiral
+                AdmiralKind.RANDOM -> RandomAdmiral(
+                    random = masterSeed
+                        ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.PLAYER_ADMIRAL)) }
+                        ?: Random(RandomAdmiral.DEFAULT_SEED),
+                    mode = Phase2AblationConfig.ADMIRAL_MODE,
+                )
+                AdmiralKind.SCRIPTED -> ScriptedAdmiral()
+            }
 
         // Cache lastLaunched as soon as the spawn loop is done (item B unit 2a
         // pattern). Doing this BEFORE the camera setup means a hypothetical
@@ -1319,8 +1389,9 @@ class GameStateManager(
         // restartScene replaying the previous scene — it correctly re-runs
         // whatever just spawned. Camera setup is best-effort; an exception
         // there is recoverable on next Restart, but lastLaunched needs to
-        // reflect what's actually live on the field.
-        lastLaunched = slots
+        // reflect what's actually live on the field. Cache the *deployed* slots (post-formation) so a
+        // Restart reproduces the same formation even though restartScene doesn't re-pass the battleplan.
+        lastLaunched = deployedSlots
 
         // Item C unit 7: centre the camera on the player-team centroid at scene
         // start so the battlefield is framed without requiring an immediate pan.
@@ -1411,11 +1482,48 @@ class GameStateManager(
 
         if (_gameResult.value != null) return
         if (!stateManager.isRunning.value) return
-        elapsedBattleMs += deltaTimeInMilliseconds
-        if (elapsedBattleMs >= MAX_BATTLE_DURATION_MS) {
+        advanceBattleClock(deltaTimeInMilliseconds)
+    }
+
+    /**
+     * Advance the battle clock by [deltaMs] of sim time and, at the cap, resolve the result. With a
+     * [battleClock] set (R20 / A4) the cap adjudicates on proportional mass-attrition (VICTORY / DEFEAT
+     * / DRAW); with no clock (shipped default) the historical [MAX_BATTLE_DURATION_MS] stalemate timeout
+     * fires `NO_DECISION`, unchanged (R7). Split out of [onUpdate] so it is testable without the
+     * Kubriko-only `isRunning` / squadron-tick preamble; gated on an unresolved result so it can't
+     * re-fire.
+     */
+    private fun advanceBattleClock(deltaMs: Int) {
+        if (_gameResult.value != null) return
+        elapsedBattleMs += deltaMs
+        val clock = battleClock
+        if (clock != null) {
+            if (elapsedBattleMs >= clock.capMs) {
+                val result = adjudicateOnAttrition(clock)
+                println("[combat] battle clock hit ${clock.capMs}ms of sim time — adjudicated on attrition: $result")
+                resolveResult(result, settleBeforeDisplay = true)
+            }
+        } else if (elapsedBattleMs >= MAX_BATTLE_DURATION_MS) {
             println("[combat] no decision within ${MAX_BATTLE_DURATION_MS}ms of sim time — declaring stalemate")
             resolveResult(GameResult.NO_DECISION, settleBeforeDisplay = true)
         }
+    }
+
+    /**
+     * Adjudicate the battle on proportional mass-attrition at the clock cap (R20 / A4). Sums each side's
+     * *surviving* mass (Active + Withdrawing — consistent with [isContesting]) and defers to the pure
+     * [AttritionAdjudicator] against the snapshotted start masses and the config's draw band.
+     */
+    private fun adjudicateOnAttrition(clock: BattleClockConfig): GameResult {
+        val playerCurrentMass = playerShips.filter { it.isContesting() }.sumOf { it.spec.totalMass.toDouble() }.toFloat()
+        val enemyCurrentMass = enemyShips.filter { it.isContesting() }.sumOf { it.spec.totalMass.toDouble() }.toFloat()
+        return AttritionAdjudicator.adjudicate(
+            playerStartMass = playerStartMass,
+            playerCurrentMass = playerCurrentMass,
+            enemyStartMass = enemyStartMass,
+            enemyCurrentMass = enemyCurrentMass,
+            drawBandFraction = clock.drawBandFraction,
+        )
     }
 
     /**
@@ -1677,6 +1785,27 @@ class GameStateManager(
             Ship.TEAM_ENEMY -> enemyShips.add(ship)
         }
     }
+
+    /**
+     * Arm the battle clock (R20 / A4) for a unit test and snapshot the start masses from the ships
+     * already registered — the [startScene] path can't run without a live Kubriko harness (see
+     * [registerShipForTest]). Register all ships first, then call this, then apply attrition and drive
+     * [onUpdate].
+     */
+    internal fun configureBattleClockForTest(clock: BattleClockConfig) {
+        battleClock = clock
+        playerStartMass = playerShips.sumOf { it.spec.totalMass.toDouble() }.toFloat()
+        enemyStartMass = enemyShips.sumOf { it.spec.totalMass.toDouble() }.toFloat()
+    }
+
+    /**
+     * Advance the battle clock from a unit test, bypassing [onUpdate]'s Kubriko-only `isRunning` /
+     * squadron-tick preamble (the manager isn't attached to a live Kubriko here).
+     */
+    internal fun advanceBattleClockForTest(deltaMs: Int) = advanceBattleClock(deltaMs)
+
+    /** The clock-off stalemate timeout, exposed for the flag-off characterization test. */
+    internal val maxBattleDurationMsForTest: Long get() = MAX_BATTLE_DURATION_MS
 
     /**
      * Restart the most recently launched scene. Replays the cached

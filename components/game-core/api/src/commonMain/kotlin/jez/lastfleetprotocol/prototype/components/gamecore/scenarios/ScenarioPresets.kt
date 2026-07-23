@@ -34,6 +34,11 @@ object ScenarioPresets {
     val FALCHION_DUEL: Scenario =
         Scenario(name = "falchion-duel", slots = FalchionDuelPreset.SLOTS)
 
+    /** Battleplans (Phase 4 / A5): the symmetric mirror scale ladder for the agency sweep. */
+    val MIRROR_9V9: Scenario = MirrorLadderPresets.MIRROR_9V9
+    val MIRROR_18V18: Scenario = MirrorLadderPresets.MIRROR_18V18
+    val MIRROR_36V36: Scenario = MirrorLadderPresets.MIRROR_36V36
+
     /** Every built-in preset, in corpus order. */
     val ALL: List<Scenario> = listOf(
         DEMO,
@@ -42,6 +47,9 @@ object ScenarioPresets {
         PETREL_VS_HEAVY,
         PETREL_VS_SCREEN,
         FALCHION_DUEL,
+        MIRROR_9V9,
+        MIRROR_18V18,
+        MIRROR_36V36,
     )
 }
 
@@ -80,6 +88,20 @@ object ScenarioCatalog {
             label = "Heavy mirror — 4 v 4 cruisers",
             description = "All-heavy symmetric brawl. Post-retune this is a decisive result, not the " +
                 "old mutual-annihilation stalemate.",
+        ),
+        ScenarioChoice(
+            scenario = ScenarioPresets.MIRROR_18V18,
+            label = "Mirror — 18 v 18 (doctrine)",
+            description = "The battleplans agency ladder at 18v18. Pick a Player/Enemy doctrine above " +
+                "(Assault = van fixes + hammer envelops the weakest wing; Skirmish = dispersed Far-kite " +
+                "screen) to watch the L3/L2 command layer drive the fleet.",
+        ),
+        ScenarioChoice(
+            scenario = ScenarioPresets.MIRROR_36V36,
+            label = "Mirror — 36 v 36 (doctrine)",
+            description = "The agency ladder's top rung. Watch concentration-and-defeat-in-detail at " +
+                "scale; try Player=Assault + Intervention=Active vs Enemy=Assault to see the plan-active " +
+                "re-targeting against a plan-executing foe.",
         ),
         ScenarioChoice(
             scenario = ScenarioPresets.PETREL_VS_HEAVY,

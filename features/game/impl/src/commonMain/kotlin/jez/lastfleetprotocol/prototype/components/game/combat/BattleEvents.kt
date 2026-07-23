@@ -166,6 +166,25 @@ data class UnderFireChanged(
 ) : BattleEvent
 
 /**
+ * A battleplan advanced from one [jez.lastfleetprotocol.prototype.components.gamecore.scenarios.PlanPhase]
+ * to the next (Phase 4 — doctrine layer). Emitted from the
+ * [jez.lastfleetprotocol.prototype.components.game.squadron.BattleplanAdmiral] at the phase transition
+ * (never diffed by an observer), so the recorder and the future CIC callout read the same signal. The
+ * "the van has fixed the enemy — commit the hammer" moment. Additive telemetry (R7): no subscriber in
+ * the shipped game → a no-op broadcast.
+ */
+data class PlanPhaseChanged(
+    /** Owning admiral side (`Ship.TEAM_PLAYER` / `TEAM_ENEMY`). */
+    val teamId: String,
+    /** The plan whose phase changed ([Battleplan.id]). */
+    val planId: String,
+    /** Phase id advanced *from*. */
+    val fromPhaseId: String,
+    /** Phase id advanced *into*. */
+    val toPhaseId: String,
+) : BattleEvent
+
+/**
  * Periodic squadron position telemetry, emitted by the sim loop
  * ([jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager]) on a fixed sim-time
  * cadence — the cadence is the loop's, not an observer's, so a recorder never has to poll live actor

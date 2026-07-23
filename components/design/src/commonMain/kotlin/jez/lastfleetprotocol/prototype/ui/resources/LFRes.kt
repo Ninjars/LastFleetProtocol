@@ -92,6 +92,7 @@ import lastfleetprotocol.components.design.generated.resources.desc_toggle_music
 import lastfleetprotocol.components.design.generated.resources.desc_toggle_range_rings
 import lastfleetprotocol.components.design.generated.resources.desc_toggle_sound_effects
 import lastfleetprotocol.components.design.generated.resources.game_defeat
+import lastfleetprotocol.components.design.generated.resources.game_draw
 import lastfleetprotocol.components.design.generated.resources.game_no_decision
 import lastfleetprotocol.components.design.generated.resources.game_paused
 import lastfleetprotocol.components.design.generated.resources.game_speed_fast
@@ -132,6 +133,14 @@ import lastfleetprotocol.components.design.generated.resources.admiral_auto
 import lastfleetprotocol.components.design.generated.resources.admiral_passive
 import lastfleetprotocol.components.design.generated.resources.admiral_random
 import lastfleetprotocol.components.design.generated.resources.admiral_scripted
+import lastfleetprotocol.components.design.generated.resources.scenario_launcher_player_doctrine
+import lastfleetprotocol.components.design.generated.resources.scenario_launcher_enemy_doctrine
+import lastfleetprotocol.components.design.generated.resources.scenario_launcher_intervention
+import lastfleetprotocol.components.design.generated.resources.doctrine_none
+import lastfleetprotocol.components.design.generated.resources.doctrine_assault
+import lastfleetprotocol.components.design.generated.resources.doctrine_skirmish
+import lastfleetprotocol.components.design.generated.resources.intervention_static
+import lastfleetprotocol.components.design.generated.resources.intervention_active
 import lastfleetprotocol.components.design.generated.resources.scenario_overwrite_confirm_message
 import lastfleetprotocol.components.design.generated.resources.scenario_overwrite_confirm_title
 import lastfleetprotocol.components.design.generated.resources.scenario_player_team
@@ -216,6 +225,7 @@ object LFRes {
         val game_victory: StringResource = Res.string.game_victory
         val game_defeat: StringResource = Res.string.game_defeat
         val game_no_decision: StringResource = Res.string.game_no_decision
+        val game_draw: StringResource = Res.string.game_draw
         val game_speed_half: StringResource = Res.string.game_speed_half
         val game_speed_normal: StringResource = Res.string.game_speed_normal
         val game_speed_fast: StringResource = Res.string.game_speed_fast
@@ -338,6 +348,14 @@ object LFRes {
         val admiral_passive: StringResource = Res.string.admiral_passive
         val admiral_random: StringResource = Res.string.admiral_random
         val admiral_scripted: StringResource = Res.string.admiral_scripted
+        val scenario_launcher_player_doctrine: StringResource = Res.string.scenario_launcher_player_doctrine
+        val scenario_launcher_enemy_doctrine: StringResource = Res.string.scenario_launcher_enemy_doctrine
+        val scenario_launcher_intervention: StringResource = Res.string.scenario_launcher_intervention
+        val doctrine_none: StringResource = Res.string.doctrine_none
+        val doctrine_assault: StringResource = Res.string.doctrine_assault
+        val doctrine_skirmish: StringResource = Res.string.doctrine_skirmish
+        val intervention_static: StringResource = Res.string.intervention_static
+        val intervention_active: StringResource = Res.string.intervention_active
 
         // Squadron command bar (fleet-relative command model)
         val command_order_ready: StringResource = Res.string.command_order_ready

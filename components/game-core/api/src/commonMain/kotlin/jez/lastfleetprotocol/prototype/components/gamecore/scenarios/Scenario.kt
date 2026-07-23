@@ -21,6 +21,15 @@ data class Scenario(
     val formatVersion: Int = CURRENT_VERSION,
     val slots: List<SpawnSlotConfig> = emptyList(),
     val terrain: List<TerrainConfig> = emptyList(),
+    /**
+     * Optional per-side battleplan assignment (Phase 4 — doctrine layer). `null` = no doctrine on
+     * either side (the shipped default: passive / human-commanded). **Additive and nullable — does
+     * NOT bump [formatVersion]:** `requireSupportedVersion` is exact-match, so a bump would reject the
+     * whole test-locked v2 corpus. A legacy v2 scenario with no doctrine block decodes to `null`
+     * (back-compat), and `encodeDefaults = false` keeps the field out of doctrine-free JSON so the
+     * on-disk bytes of existing scenarios are unchanged (R7).
+     */
+    val battleplans: BattleplanAssignment? = null,
 ) {
     companion object {
         /**

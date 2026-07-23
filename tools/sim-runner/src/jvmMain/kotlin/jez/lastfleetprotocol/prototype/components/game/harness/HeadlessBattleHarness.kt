@@ -8,9 +8,13 @@ import com.pandulapeter.kubriko.helpers.TickSource
 import com.pandulapeter.kubriko.manager.ActorManager
 import com.pandulapeter.kubriko.manager.StateManager
 import com.pandulapeter.kubriko.manager.ViewportManager
+import jez.lastfleetprotocol.prototype.components.game.combat.BattleClockConfig
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvent
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.PlanExecutionMode
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Battleplan
+import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.BattleplanAssignment
 import jez.lastfleetprotocol.prototype.components.game.managers.AudioManager
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.GameResult
@@ -76,8 +80,18 @@ object HeadlessBattleHarness {
         masterSeed: Long? = null,
         recorder: BattleRecorder? = null,
         playerAdmiral: AdmiralKind = AdmiralKind.PASSIVE,
+        enemyAdmiral: AdmiralKind = AdmiralKind.RANDOM,
+        playerBattleplan: Battleplan? = null,
+        playerPlanMode: PlanExecutionMode = PlanExecutionMode.STATIC,
+        enemyBattleplan: Battleplan? = null,
+        enemyPlanMode: PlanExecutionMode = PlanExecutionMode.STATIC,
+        battleClock: BattleClockConfig? = null,
     ): Outcome =
-        run(scenario.requireSupportedVersion(scenario.name).slots, maxTicks, masterSeed, recorder, playerAdmiral)
+        run(
+            scenario.requireSupportedVersion(scenario.name).slots,
+            maxTicks, masterSeed, recorder, playerAdmiral,
+            enemyAdmiral, playerBattleplan, playerPlanMode, enemyBattleplan, enemyPlanMode, battleClock,
+        )
 
     /**
      * Load a [Scenario] from its serialized JSON [content] via the shared [ScenarioJson] codec —
@@ -93,8 +107,18 @@ object HeadlessBattleHarness {
         masterSeed: Long? = null,
         recorder: BattleRecorder? = null,
         playerAdmiral: AdmiralKind = AdmiralKind.PASSIVE,
+        enemyAdmiral: AdmiralKind = AdmiralKind.RANDOM,
+        playerBattleplan: Battleplan? = null,
+        playerPlanMode: PlanExecutionMode = PlanExecutionMode.STATIC,
+        enemyBattleplan: Battleplan? = null,
+        enemyPlanMode: PlanExecutionMode = PlanExecutionMode.STATIC,
+        battleClock: BattleClockConfig? = null,
     ): Outcome =
-        run(ScenarioJson.decode(source, content), maxTicks, masterSeed, recorder, playerAdmiral)
+        run(
+            ScenarioJson.decode(source, content),
+            maxTicks, masterSeed, recorder, playerAdmiral,
+            enemyAdmiral, playerBattleplan, playerPlanMode, enemyBattleplan, enemyPlanMode, battleClock,
+        )
 
     /**
      * Run [slots] to a decision or [maxTicks]. When [masterSeed] is supplied the battle is fully
@@ -106,6 +130,12 @@ object HeadlessBattleHarness {
         masterSeed: Long? = null,
         recorder: BattleRecorder? = null,
         playerAdmiral: AdmiralKind = AdmiralKind.PASSIVE,
+        enemyAdmiral: AdmiralKind = AdmiralKind.RANDOM,
+        playerBattleplan: Battleplan? = null,
+        playerPlanMode: PlanExecutionMode = PlanExecutionMode.STATIC,
+        enemyBattleplan: Battleplan? = null,
+        enemyPlanMode: PlanExecutionMode = PlanExecutionMode.STATIC,
+        battleClock: BattleClockConfig? = null,
     ): Outcome =
         // The tick loop must run ON the (single) Default worker so engine coroutines interleave with
         // it only at suspension points, in queue order.
@@ -168,7 +198,22 @@ object HeadlessBattleHarness {
 
             try {
                 tick.start()
-                gameStateManager.startScene(slots, masterSeed = masterSeed, playerAdmiral = playerAdmiral)
+                gameStateManager.startScene(
+                    slots,
+                    masterSeed = masterSeed,
+                    playerAdmiral = playerAdmiral,
+                    enemyAdmiral = enemyAdmiral,
+                    // A plan rung drives a side via a BattleplanAdmiral. The Phase-A gate leaves the
+                    // enemy passive (enemyBattleplan == null); a head-to-head assigns both sides a plan.
+                    battleplans = if (playerBattleplan == null && enemyBattleplan == null) {
+                        null
+                    } else {
+                        BattleplanAssignment(player = playerBattleplan, enemy = enemyBattleplan)
+                    },
+                    playerPlanMode = playerPlanMode,
+                    enemyPlanMode = enemyPlanMode,
+                    battleClock = battleClock,
+                )
                 drain()
                 recorder?.onBattleStart(gameStateManager.activePlayerSquadrons, gameStateManager.activeEnemySquadrons)
                 val startNanos = System.nanoTime()
@@ -188,6 +233,10 @@ object HeadlessBattleHarness {
                     durationMs = simMs,
                     playerShips = gameStateManager.activePlayerShips,
                     enemyShips = gameStateManager.activeEnemyShips,
+                    playerStartMass = gameStateManager.playerStartTotalMass,
+                    enemyStartMass = gameStateManager.enemyStartTotalMass,
+                    playerSurvivingMass = gameStateManager.playerSurvivingMass,
+                    enemySurvivingMass = gameStateManager.enemySurvivingMass,
                 )
                 Outcome(
                     result = gameStateManager.gameResult.value,

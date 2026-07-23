@@ -48,6 +48,7 @@ data class ShipSpec(
          */
         private fun String.toEngagementPosture(): EngagementPosture = when (this) {
             CombatPosture.CLOSE -> EngagementPosture(MovementBehaviour.Chase, EngagementRange.Close)
+            CombatPosture.KITE -> EngagementPosture(MovementBehaviour.Orbit, EngagementRange.Far)
             else -> EngagementPosture(MovementBehaviour.Orbit, EngagementRange.Effective)
         }
     }

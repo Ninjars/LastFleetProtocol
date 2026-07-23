@@ -63,6 +63,10 @@ object CombatBehaviour {
 object CombatPosture {
     const val STANDOFF = "standoff"
     const val CLOSE = "close"
+
+    /** Phase-4 (battleplans): kite at the outer firing edge (Orbit + `EngagementRange.Far`). No
+     *  shipped fleet authors this, so adding it leaves the impact digest byte-identical (R7). */
+    const val KITE = "kite"
 }
 
 /**
