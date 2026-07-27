@@ -272,7 +272,13 @@ swap. No production change in this unit.
 **Verification:** a recorded baseline (digest + per-metric) + an explicit, complete list of goldens
 Unit 2 will change.
 
-- [ ] **Unit 1b: Arc/facing debug overlay (toggleable, like range rings)**
+- [x] **Unit 1b: Arc/facing debug overlay (toggleable, like range rings)** — DONE 2026-07-26. New
+  `showTurretArcs` display layer (defaults **OFF** → combat byte-identical, golden intact), mirroring the
+  range-rings toggle across `GameStateManager`/`GameVM`/`DisplayLayersControl`/`GameScreen`/`RadarOverlay`.
+  Pure `TurretArcSnapshot` + `turretArcWedge()` geometry helper (draws arc wedge, null-arc→full ring,
+  facing tick). Strings + icon added (no hardcoded UI text). Tests: `GameStateManagerTest` toggle
+  round-trip + `TurretArcWedgeTest` (4 geometry cases). `:tools:sim-runner:jvmTest` +
+  `:features:game:impl:jvmTest` green.
 
 **Goal:** A radar overlay that draws each turret's firing arc (wedge from `defaultFacing ± min/max`) and
 current facing, toggled like the range rings — a dev aid for authoring/tuning arcs (R8) and understanding

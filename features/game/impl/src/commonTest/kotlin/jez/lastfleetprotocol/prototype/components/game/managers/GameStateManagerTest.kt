@@ -436,6 +436,26 @@ class GameStateManagerTest {
         assertNull(result)
     }
 
+    // --- Turret-arc debug display layer (U1b): toggle round-trips through the manager StateFlow ---
+
+    @Test
+    fun turretArcsLayer_defaultsOff_andRoundTripsThroughStateFlow() {
+        // GameVM's ToggleTurretArcsClicked flips this flag via setTurretArcsVisible; the manager owns
+        // the value (the RadarOverlay reads it directly). Default OFF keeps the default layers — and
+        // all goldens — byte-identical.
+        val manager = newManager()
+        assertFalse(manager.showTurretArcs.value, "arc debug layer must default off")
+
+        manager.setTurretArcsVisible(true)
+        assertTrue(manager.showTurretArcs.value)
+
+        manager.setTurretArcsVisible(false)
+        assertFalse(manager.showTurretArcs.value)
+
+        // Sibling range-ring layer is unaffected by the arc toggle.
+        assertTrue(manager.showRangeRings.value, "range rings still default on, independent of arcs")
+    }
+
     // --- R20 battle clock + proportional-attrition adjudication (A4) ---
 
     @Test

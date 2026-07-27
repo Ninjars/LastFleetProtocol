@@ -27,6 +27,7 @@ import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.managers.CommandUiState
 import jez.lastfleetprotocol.prototype.ui.theme.BattleTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -70,6 +71,20 @@ import kotlin.math.hypot
 class RadarOverlay(
     private val theme: BattleTheme,
     private val showRangeRings: StateFlow<Boolean>,
+    /**
+     * Arc/facing debug overlay (Turret-Arcs U1b): whether the radar draws each turret's firing
+     * wedge + facing tick. Same display-layer shape as [showRangeRings]; defaults OFF so the
+     * default layers (and goldens) are unchanged, and any call-site/test that omits it keeps the
+     * prior behaviour.
+     */
+    private val showTurretArcs: StateFlow<Boolean> = MutableStateFlow(false),
+    /**
+     * Live per-turret arc snapshots for the arc overlay (Turret-Arcs U1b) — the same
+     * "inject a live-data provider" shape as [squadronSnapshots]: the manager resolves each
+     * turret into a pure [TurretArcSnapshot] once per frame, so this overlay never touches the
+     * turret model. Empty default keeps Phase-1 behaviour for call-sites/tests that omit it.
+     */
+    private val turretArcs: () -> List<TurretArcSnapshot> = { emptyList() },
     /**
      * Live command-layer data (Phase 2, Unit 8). Same "inject a live-data provider" shape as
      * [showRangeRings] and the actor list: `GameStateManager` resolves each squadron's canonical
@@ -188,6 +203,15 @@ class RadarOverlay(
         if (showRangeRings.value) {
             for (ship in ships) {
                 drawRangeRing(ship, cameraPosition, scaleFactor, viewportCenter)
+            }
+        }
+
+        // 2b. Turret firing arcs + facing ticks (Turret-Arcs U1b) — a dev debug layer, drawn just
+        // above the range rings and gated on its own toggle (default off). Reads the pre-resolved
+        // per-turret snapshots so it never touches the turret model.
+        if (showTurretArcs.value) {
+            for (arc in turretArcs()) {
+                drawTurretArc(arc, cameraPosition, scaleFactor, viewportCenter)
             }
         }
 
@@ -508,6 +532,71 @@ class RadarOverlay(
             radius = rangeWorld * scaleFactor.horizontal,
             center = worldToScreen(ship.body.position, cameraPosition, scaleFactor, viewportCenter),
             style = Stroke(width = theme.ringStrokeWidth),
+        )
+    }
+
+    /**
+     * Turret firing arc + facing tick (Turret-Arcs U1b, a dev debug aid). Constant-screen-px
+     * symbology (R4) drawn at the turret's mount position:
+     *
+     *  - A **bounded** mount draws a wedge — two radial edges at the arc bounds plus a polyline arc
+     *    between them (`[defaultFacing+minArc, defaultFacing+maxArc]`, lifted into world angles by
+     *    the hull heading).
+     *  - A **free-360** mount (null arc — the default fleet) draws a faint full ring instead, so a
+     *    limited-arc mount and a free mount read differently at a glance.
+     *  - The live hull-relative facing is a short brighter tick from the apex.
+     *
+     * World angles map straight to screen angles because [worldToScreen] preserves orientation
+     * (positive scale, no axis flip), so edge endpoints are `apex + r·(cosθ, sinθ)` in px.
+     */
+    private fun DrawScope.drawTurretArc(
+        snapshot: TurretArcSnapshot,
+        cameraPosition: SceneOffset,
+        scaleFactor: Scale,
+        viewportCenter: Offset,
+    ) {
+        val apex = worldToScreen(snapshot.position, cameraPosition, scaleFactor, viewportCenter)
+        val wedge = turretArcWedge(
+            hullRotationRad = snapshot.hullRotationRad,
+            defaultFacing = snapshot.defaultFacing,
+            minArc = snapshot.minArc,
+            maxArc = snapshot.maxArc,
+            currentRotationRad = snapshot.currentRotationRad,
+        )
+        val r = TURRET_ARC_RADIUS_PX
+        val edgeColor = theme.rangeRing
+        if (wedge.isFree360) {
+            // Free traverse — a faint full ring (no bounded wedge).
+            drawCircle(
+                color = edgeColor.copy(alpha = edgeColor.alpha * TURRET_ARC_FREE_ALPHA),
+                radius = r,
+                center = apex,
+                style = Stroke(width = theme.ringStrokeWidth),
+            )
+        } else {
+            fun edge(angle: Float) = Offset(apex.x + cos(angle) * r, apex.y + sin(angle) * r)
+            // Two radial edges.
+            drawLine(edgeColor, apex, edge(wedge.startAngleRad), strokeWidth = theme.ringStrokeWidth)
+            drawLine(edgeColor, apex, edge(wedge.endAngleRad), strokeWidth = theme.ringStrokeWidth)
+            // Arc between the edges, approximated by a short polyline.
+            var previous = edge(wedge.startAngleRad)
+            val span = wedge.endAngleRad - wedge.startAngleRad
+            for (step in 1..TURRET_ARC_SEGMENTS) {
+                val current = edge(wedge.startAngleRad + span * step / TURRET_ARC_SEGMENTS)
+                drawLine(edgeColor, previous, current, strokeWidth = theme.ringStrokeWidth)
+                previous = current
+            }
+        }
+        // Live facing tick — brighter, slightly longer than the wedge radius.
+        val tickEnd = Offset(
+            apex.x + cos(wedge.facingAngleRad) * (r + TURRET_ARC_TICK_PX),
+            apex.y + sin(wedge.facingAngleRad) * (r + TURRET_ARC_TICK_PX),
+        )
+        drawLine(
+            color = theme.velocityVector,
+            start = apex,
+            end = tickEnd,
+            strokeWidth = theme.vectorStrokeWidth,
         )
     }
 
@@ -933,6 +1022,20 @@ class RadarOverlay(
         /** Faint debug collision-bounds outline: alpha (fraction of neutral) and stroke px. */
         const val HULL_BOUNDS_ALPHA = 0.18f
         const val HULL_BOUNDS_STROKE_PX = 1f
+
+        // --- Turret arc debug overlay (U1b) — constant screen-px symbology ---
+
+        /** Wedge radius (px) — the arc apex-to-edge length of a turret firing arc. */
+        const val TURRET_ARC_RADIUS_PX = 22f
+
+        /** How far the live facing tick extends past the wedge radius (px). */
+        const val TURRET_ARC_TICK_PX = 6f
+
+        /** Polyline segments approximating the arc between the two wedge edges. */
+        const val TURRET_ARC_SEGMENTS = 10
+
+        /** Alpha (fraction of the ring token) for a free-360 mount's faint full ring. */
+        const val TURRET_ARC_FREE_ALPHA = 0.4f
 
         // --- Command layer (Unit 8) — constant screen-px symbology sizes ---
 

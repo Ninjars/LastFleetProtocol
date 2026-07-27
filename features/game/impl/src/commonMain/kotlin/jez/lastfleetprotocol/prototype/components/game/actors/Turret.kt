@@ -75,6 +75,18 @@ class Turret(
 ) {
     /** True iff this mount has a bounded firing arc (both edges authored). */
     private val hasArc: Boolean = minArc != null && maxArc != null
+
+    /**
+     * Read-only arc geometry, surfaced for the arc/facing debug overlay (Turret-Arcs U1b). Same
+     * hull-relative frame the turret traverses in: [arcDefaultFacing] is the mount's rest bearing,
+     * [arcMinOffset]/[arcMaxOffset] the signed traverse edges about it (both null = free 360°), and
+     * [turretFacingRad] the live hull-relative facing the overlay draws its tick from. These are the
+     * existing Spinal-Weapons U1 fields, not a new arc model — the overlay only reads them.
+     */
+    internal val arcDefaultFacing: Float get() = defaultFacing
+    internal val arcMinOffset: Float? get() = minArc
+    internal val arcMaxOffset: Float? get() = maxArc
+    internal val turretFacingRad: Float get() = currentRotation.raw
     /**
      * Shooter rig — read for velocity (lead-aim relative motion + bullet
      * inheritance at spawn). Same instance the [Child] base captures privately;
