@@ -58,8 +58,16 @@ class AdmiralSeamTest {
          * contact and fights, so a passive-driven battle resolves *more* combat. The signal + reflex
          * are pure/RNG-free (integer/float maths over a stable member order), so same-seed determinism
          * — asserted by the sibling test — is unchanged; only the trajectory shifted.
+         *
+         * **Re-pinned for turret-arc balance (Unit 2): `4e3bb3b97a98` → `a8f9376dd9b2`** (164 impacts /
+         * 14 lost → 142 / 13). Deliberate and the point of the change: the bundled fleet's primary-gun
+         * mounts now author a ±135° forward firing arc (bundled `default_ships` JSON, reusing the Spinal U1
+         * arc fields), so a turret cannot bear on a target outside its forward arc (e.g. astern while
+         * manoeuvring) — fewer impacts, a shifted trajectory. Arc gating is pure geometry over a stable
+         * order, so same-seed determinism (the sibling test + `[u2/replay]`/`[u3/json-drive]`, which
+         * print the identical `a8f9376dd9b2`) is unchanged; only the trajectory moved.
          */
-        const val PASSIVE_GOLDEN_5EED = "4e3bb3b97a98"
+        const val PASSIVE_GOLDEN_5EED = "a8f9376dd9b2"
     }
 
     private fun run(kind: AdmiralKind) =

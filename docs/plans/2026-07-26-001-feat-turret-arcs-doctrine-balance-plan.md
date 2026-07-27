@@ -316,7 +316,16 @@ spinal mount (micro-wedge), and show `currentRotation` as a facing tick so slew 
 **Verification:** the overlay toggles like range rings and correctly draws arcs + facings for arc, null,
 and spinal mounts; usable to eyeball the Unit-2 arc authoring live.
 
-- [ ] **Unit 2: Author forward-weighted firing arcs on the bundled fleet's hull weapon slots**
+- [x] **Unit 2: Author forward-weighted firing arcs on the bundled fleet's hull weapon slots** — DONE
+  2026-07-26. Authored ±135° (`minArc/maxArc = ∓2.3562` rad) on both primary-gun mounts of the 4
+  mirror-fleet designs (`enemy_light/medium/heavy`, `player_ship`); `falchion`/`petrel` (spinal/PDC,
+  not in the mirror ladder) left untouched = sentinels. Directional sweep (9v9, 40 seeds): Skirmish
+  dominance ~94% → **~65–78%** (A-vs-S assault 4%→10%, S-vs-A skirmish 94%→65%) — reproduces the ±135°
+  spike, elimination (cap ≤6). Golden re-pinned deliberately: `AdmiralSeamTest.PASSIVE_GOLDEN_5EED`
+  `4e3bb3b97a98` → `a8f9376dd9b2` (164 impacts/14 lost → 142/13); determinism held (`[u2/replay]` +
+  `[u3/json-drive]` print the identical new digest, sibling determinism test green). Arc authoring
+  guarded by the golden + `ShipDesignConverterTest` round-trip + `TurretArcTests` gate. Full tuning to
+  55–65% target is Unit 4's gate.
 
 **Goal:** Replace the reverted global spike hack with real per-hull arcs: forward-weighted
 `defaultFacing/minArc/maxArc` on the fleet's turret mounts, tuned to the ≈ ±135–150° sweet spot, so
