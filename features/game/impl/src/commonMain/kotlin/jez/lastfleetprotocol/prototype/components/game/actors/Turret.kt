@@ -40,7 +40,7 @@ class Turret(
     offsetFromParentPivot: SceneOffset,
     private val gunData: GunData,
     val teamId: String,
-    private val rotationSpeed: AngleRadians = 10f.deg.rad,
+    private val rotationSpeed: AngleRadians = gunData.traverseDegPerSec.deg.rad,
     /**
      * Whether this turret's backing [jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType.WEAPON]
      * module is online (Phase 3 / U6, R6). The owning [Ship] supplies a closure over the linked

@@ -380,7 +380,15 @@ mis-signed `defaultFacing` or a slew-order non-determinism hiding inside the mas
 rear; ShipDesignConverter round-trip green; the sentinel stays byte-identical; every re-pin is bounded
 and justified.
 
-- [ ] **Unit 2b: Authored per-weapon turret traverse speed (deg/sec)**
+- [x] **Unit 2b: Authored per-weapon turret traverse speed (deg/sec)** — DONE 2026-07-26 (capability;
+  differentiated values tuned in Unit 4 per the deferred-to-implementation note). Added
+  `GunData.traverseDegPerSec: Float = 10f` (@Serializable additive; default reproduces the historical
+  hardcoded `Turret.rotationSpeed = 10f.deg.rad`); `Turret` now derives `rotationSpeed =
+  gunData.traverseDegPerSec.deg.rad` (no Ship change — Turret already holds gunData). Golden
+  `a8f9376dd9b2` **unchanged** (byte-identical default proven end-to-end). Tests:
+  `GunDataSerializationTest` (default=10, authored value round-trips). Live slew-rate is engine-coupled
+  (like the arc math) so the golden is the end-to-end guard. Authoring heavy-slow/light-fast values on
+  the fleet is folded into the Unit 4 tuning gate.
 
 **Goal:** Promote the hardcoded `Turret.rotationSpeed` (10°/s) to an authored per-weapon stat so heavy
 weapons traverse slowly and light weapons quickly (R7) — a second positioning lever (a slow gun can't
