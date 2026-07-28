@@ -491,7 +491,11 @@ kiting; if AImin was added, the draw/cap profile improves without erasing the an
   (`GameStateManager.sideFor`) that was cosmetic under 360° turrets. **Failure branch:** fix side-symmetric
   orbit handedness (AI/geometry change), then re-run the gate; the ±135° arc value + in-band 18v18/36v36
   edge are reusable. Traverse (Unit 2b) reserved for the 9v9 hot cell. **B3 remains blocked until the
-  fairness fix + gate re-run pass.**
+  fairness fix + gate re-run pass.** **Fix attempt #1 (mirror-odd orbit-handedness tie-break) did NOT
+  resolve it** (9v9 S-v-S 33/66→70/30, 18v18 A-v-A 37/63→30/70 — flipped, not fair; reverted). Handedness
+  is a big driver but the residual asymmetry is deeper (arcs amplify a player/enemy execution-path or RNG
+  side-asymmetry that was cosmetic under 360° turrets) → needs a focused debugging pass, not a one-liner.
+  See the gate note's "Fix attempt #1" + "Deeper diagnosis".
 
 **Goal:** The formal balance gate that unblocks B3: with authored arcs (and any Unit-3 AImin), the
 Skirmish↔Assault edge is soft (~55–65%) across 9v9/18v18/36v36 by elimination, and self-mirrors stay

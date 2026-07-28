@@ -68,3 +68,22 @@ lands, re-run this gate. The ±135° arc value + the 18v18/36v36 in-band soft-ed
 mirror is fair again. Traverse-speed authoring (Unit 2b) stays a reserved lever for final tuning of the
 9v9 hot cell.
 
+### Fix attempt #1 (orbit-handedness tie-break) — did NOT resolve it (2026-07-26)
+
+Made `GameStateManager.sideFor`'s on-axis tie-break mirror-odd (tie on `sign(axis.first)` so the two
+mirror sides pick opposite handedness). Quick re-check (40 seeds): 9v9 Skirmish-v-Skirmish **33/66 →
+70/30** (flipped, still ~2:1), 18v18 Assault-v-Assault **37/63 → 30/70** (still biased). Golden
+unchanged, cross soft-edge intact (~65%). **Reverted** — it changed the winner but not the fairness.
+
+**Deeper diagnosis:** orbit handedness is a *large* driver (flipping it swings the winner), but no single
+handedness assignment reaches 50/50, so there is a **residual asymmetry beyond handedness**. The mirror
+ladder is symmetric-by-construction and was ~50/50 pre-arc, so forward arcs are *amplifying* a small,
+previously-cosmetic player/enemy asymmetry into a decisive bias — candidates: (a) the player (`plan-static`
+harness admiral) vs enemy (`--enemy-plan`) execution paths differ in order timing / first-mover, so with
+orientation-sensitive arcs whoever reorients first wins; (b) the CombatRandom stream is interleaved
+between the two sides (not per-side symmetric), so a given seed doesn't treat the sides identically and
+arcs make that matter; (c) a sub-metre spawn/centroid asymmetry in the tiled formation. **This is a real
+investigation, not a one-liner.** B3 stays blocked. Recommend a focused debugging pass to isolate the
+asymmetry source (instrument per-side first-shot time / reorientation, and test RNG side-symmetry) before
+re-attempting the arc balance — or reconsider whether forward arcs are worth the fairness-hardening cost.
+
