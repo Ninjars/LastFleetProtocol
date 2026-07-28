@@ -428,7 +428,16 @@ is `deg/sec`, converted to the per-frame `rotateTowards` step exactly as `rotati
 **Verification:** traverse speed is per-weapon authored; heavy guns visibly lag fast targets (via Unit 1b
 overlay); unauthored weapons byte-identical; the sweep can tune traverse as a lever.
 
-- [ ] **Unit 3: Positional-reward / turn-to-fire validation (+ minimal AImin only if needed)**
+- [x] **Unit 3: Positional-reward / turn-to-fire validation (+ minimal AImin only if needed)** — DONE
+  2026-07-26. **Verdict: arcs reward positioning; NO AImin needed.** Positional mechanism proven pure
+  (`TurretArcTests.fleetArc_forwardAndBroadsideTargets_bearGuns` — forward/±90° broadside within the
+  ±135° arc → guns bear; `fleetArc_sternTarget_isTaxed` — ~±180° stern outside → no shot, the intended
+  kite tax). Lethality preserved at both scales by **elimination, not clock**: 9v9 cap ≤6/draw ≤5 (Unit 2),
+  18v18 cap ≤5/draw ≤2 (A-vs-S assault 20%→45%, S-vs-A skirmish 82%→78%; Skirmish dominance ~50–78%,
+  avg ~64% → toward target). So the lethality dip is localised to the retreat posture (not a general
+  nerf) and does not produce a clock artifact → the conditional AImin is **not** built (its risk of
+  recovering the kiter's lethality is moot). Direction asymmetry (50 vs 78) + full cap/draw guard resolve
+  in the Unit 4 100-seed gate.
 
 **Goal:** Confirm arcs *reward positioning* rather than flatly nerfing lethality — ships at station and
 in orbit still bring guns to bear; the lethality dip is localised to the fleeing/kiting case. Add a
