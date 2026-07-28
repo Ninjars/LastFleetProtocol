@@ -483,7 +483,15 @@ pure-object AI testing pattern.
 **Verification:** normal combat lethality preserved at station/orbit; the lethality tax is localised to
 kiting; if AImin was added, the draw/cap profile improves without erasing the anti-kite effect.
 
-- [ ] **Unit 4: Balance gate — cross-scale h2h sweep + self-mirror fairness verdict**
+- [~] **Unit 4: Balance gate — cross-scale h2h sweep + self-mirror fairness verdict** — RAN 2026-07-26,
+  **VERDICT: FAIL (fairness)** (`docs/playtest-notes/2026-07-26-turret-arcs-balance-gate.md`). Cross
+  soft-edge is close (mean Skirmish dominance 18v18 **62%**, 36v36 **64%** — in band, by elimination;
+  9v9 hot at 73%), BUT self-mirror fairness fails in 2/4 cells (9v9 S-v-S **33/66**, 18v18 A-v-A
+  **37/63**). Root cause: forward arcs expose a latent **fixed-CCW orbit-handedness** bias
+  (`GameStateManager.sideFor`) that was cosmetic under 360° turrets. **Failure branch:** fix side-symmetric
+  orbit handedness (AI/geometry change), then re-run the gate; the ±135° arc value + in-band 18v18/36v36
+  edge are reusable. Traverse (Unit 2b) reserved for the 9v9 hot cell. **B3 remains blocked until the
+  fairness fix + gate re-run pass.**
 
 **Goal:** The formal balance gate that unblocks B3: with authored arcs (and any Unit-3 AImin), the
 Skirmish↔Assault edge is soft (~55–65%) across 9v9/18v18/36v36 by elimination, and self-mirrors stay
