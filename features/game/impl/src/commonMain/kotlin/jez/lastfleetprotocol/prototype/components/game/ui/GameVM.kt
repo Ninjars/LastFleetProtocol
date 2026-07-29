@@ -32,6 +32,9 @@ sealed interface GameIntent {
     /** Display-layers control (Radar View Phase 1 / U4, R8): flip the range-ring layer. */
     data object ToggleRangeRingsClicked : GameIntent
 
+    /** Display-layers control (Turret-Arcs U1b): flip the turret firing-arc debug layer. */
+    data object ToggleTurretArcsClicked : GameIntent
+
     /** Time controls (Radar View Phase 1 / U6, R15): set the sim-rate multiplier. */
     data class SetSimSpeed(val multiplier: Float) : GameIntent
 
@@ -68,6 +71,11 @@ data class GameState(
      * because the `RadarOverlay` it spawns reads it directly.
      */
     val showRangeRings: Boolean = true,
+    /**
+     * Turret-Arcs U1b: whether the radar draws each turret's firing arc + facing tick.
+     * Mirrors `GameStateManager.showTurretArcs`. A dev debug layer, so it defaults **off**.
+     */
+    val showTurretArcs: Boolean = false,
     /**
      * Radar View Phase 1 / U6 (R15): current sim-rate multiplier. Read by the
      * GameScreen frame loop to scale the per-frame delta fed to the manual tick
@@ -125,10 +133,13 @@ class GameVM(
     override val state: StateFlow<GameState> = combine(
         gameStateManager.displayedResult,
         _isPaused,
-        gameStateManager.showRangeRings,
+        // The two display-layer flags folded into one arg so the typed 5-ary combine still fits.
+        combine(gameStateManager.showRangeRings, gameStateManager.showTurretArcs) { rings, arcs ->
+            rings to arcs
+        },
         _simSpeed,
         gameStateManager.commandState,
-    ) { result, paused, showRangeRings, simSpeed, commandState ->
+    ) { result, paused, layers, simSpeed, commandState ->
         GameState(
             kubriko = gameStateHolder.gameKubriko,
             viewportManager = viewportManager,
@@ -136,7 +147,8 @@ class GameVM(
             gameResult = result,
             isPaused = paused && result == null, // Don't show pause when game is over
             canShowDebugOverlay = canShowDebugOverlay,
-            showRangeRings = showRangeRings,
+            showRangeRings = layers.first,
+            showTurretArcs = layers.second,
             simSpeedMultiplier = simSpeed,
             commandState = commandState,
         )
@@ -172,6 +184,10 @@ class GameVM(
 
             GameIntent.ToggleRangeRingsClicked -> gameStateManager.setRangeRingsVisible(
                 !gameStateManager.showRangeRings.value,
+            )
+
+            GameIntent.ToggleTurretArcsClicked -> gameStateManager.setTurretArcsVisible(
+                !gameStateManager.showTurretArcs.value,
             )
 
             is GameIntent.SetSimSpeed -> _simSpeed.value = intent.multiplier

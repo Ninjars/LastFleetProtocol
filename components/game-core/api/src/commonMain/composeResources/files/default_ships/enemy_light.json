@@ -145,7 +145,9 @@
                                 "x": 8.0,
                                 "y": 0.0
                             },
-                            "defaultFacing": 0.0
+                            "defaultFacing": 0.0,
+                            "minArc": -2.3562,
+                            "maxArc": 2.3562
                         }
                     },
                     {
@@ -175,7 +177,9 @@
                                 "x": -8.0,
                                 "y": 0.0
                             },
-                            "defaultFacing": 0.0
+                            "defaultFacing": 0.0,
+                            "minArc": -2.3562,
+                            "maxArc": 2.3562
                         }
                     }
                 ]

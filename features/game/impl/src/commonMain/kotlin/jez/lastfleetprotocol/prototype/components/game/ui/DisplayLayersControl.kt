@@ -24,6 +24,8 @@ import org.jetbrains.compose.resources.stringResource
 fun DisplayLayersControl(
     rangeRingsVisible: Boolean,
     onToggleRangeRings: () -> Unit,
+    turretArcsVisible: Boolean,
+    onToggleTurretArcs: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -41,6 +43,18 @@ fun DisplayLayersControl(
             },
         ) {
             onToggleRangeRings()
+        }
+        // Turret firing-arc debug layer (Turret-Arcs U1b) — a second toggle in the same row.
+        LFIconButton(
+            drawable = LFRes.Drawable.ic_turret_arcs,
+            contentDescription = stringResource(LFRes.String.desc_toggle_turret_arcs),
+            tint = if (turretArcsVisible) {
+                activeTint
+            } else {
+                activeTint.copy(alpha = INACTIVE_LAYER_ALPHA)
+            },
+        ) {
+            onToggleTurretArcs()
         }
     }
 }

@@ -91,6 +91,7 @@ import lastfleetprotocol.components.design.generated.resources.button_ship_build
 import lastfleetprotocol.components.design.generated.resources.desc_toggle_music
 import lastfleetprotocol.components.design.generated.resources.desc_toggle_range_rings
 import lastfleetprotocol.components.design.generated.resources.desc_toggle_sound_effects
+import lastfleetprotocol.components.design.generated.resources.desc_toggle_turret_arcs
 import lastfleetprotocol.components.design.generated.resources.game_defeat
 import lastfleetprotocol.components.design.generated.resources.game_draw
 import lastfleetprotocol.components.design.generated.resources.game_no_decision
@@ -107,6 +108,7 @@ import lastfleetprotocol.components.design.generated.resources.ic_menu
 import lastfleetprotocol.components.design.generated.resources.ic_music_off
 import lastfleetprotocol.components.design.generated.resources.ic_music_on
 import lastfleetprotocol.components.design.generated.resources.ic_range_rings
+import lastfleetprotocol.components.design.generated.resources.ic_turret_arcs
 import lastfleetprotocol.components.design.generated.resources.ic_sound_effects_off
 import lastfleetprotocol.components.design.generated.resources.ic_sound_effects_on
 import lastfleetprotocol.components.design.generated.resources.ic_warning
@@ -200,6 +202,7 @@ object LFRes {
         val ic_sound_effects_on: DrawableResource = Res.drawable.ic_sound_effects_on
         val ic_add: DrawableResource = Res.drawable.ic_add_2
         val ic_range_rings: DrawableResource = Res.drawable.ic_range_rings
+        val ic_turret_arcs: DrawableResource = Res.drawable.ic_turret_arcs
         val ic_warning: DrawableResource = Res.drawable.ic_warning
         val sprite_ship: DrawableResource = Res.drawable.sprite_ship
         val sprite_alien_ship: DrawableResource = Res.drawable.sprite_alien_ship
@@ -220,6 +223,7 @@ object LFRes {
         val desc_toggle_music: StringResource = Res.string.desc_toggle_music
         val desc_toggle_sound_effects: StringResource = Res.string.desc_toggle_sound_effects
         val desc_toggle_range_rings: StringResource = Res.string.desc_toggle_range_rings
+        val desc_toggle_turret_arcs: StringResource = Res.string.desc_toggle_turret_arcs
 
         val game_paused: StringResource = Res.string.game_paused
         val game_victory: StringResource = Res.string.game_victory

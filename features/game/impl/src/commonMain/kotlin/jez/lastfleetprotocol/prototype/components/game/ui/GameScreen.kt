@@ -192,6 +192,8 @@ private fun GameScreen(
             DisplayLayersControl(
                 rangeRingsVisible = state.showRangeRings,
                 onToggleRangeRings = { eventHandler.accept(GameIntent.ToggleRangeRingsClicked) },
+                turretArcsVisible = state.showTurretArcs,
+                onToggleTurretArcs = { eventHandler.accept(GameIntent.ToggleTurretArcsClicked) },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .windowInsetsPadding(WindowInsets.navigationBars)

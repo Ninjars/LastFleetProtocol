@@ -30,6 +30,7 @@ import jez.lastfleetprotocol.prototype.components.game.debug.DebugVisualiser
 import jez.lastfleetprotocol.prototype.components.game.input.InputController
 import jez.lastfleetprotocol.prototype.components.game.render.radar.RadarOverlay
 import jez.lastfleetprotocol.prototype.components.game.render.radar.SquadronCommandSnapshot
+import jez.lastfleetprotocol.prototype.components.game.render.radar.TurretArcSnapshot
 import jez.lastfleetprotocol.prototype.components.game.squadron.Admiral
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.AdmiralKind
 import jez.lastfleetprotocol.prototype.components.game.squadron.CombatState
@@ -1105,6 +1106,42 @@ class GameStateManager(
     }
 
     /**
+     * Display-layer toggle: per-turret firing arcs + facing ticks on the radar plot
+     * (Turret-Arcs U1b — a dev debugging aid). Sibling of [showRangeRings] with the
+     * identical ownership: lives here because [RadarOverlay] reads the flow directly,
+     * the VM mirrors it into UI state and flips it via [setTurretArcsVisible]. Defaults
+     * **off** so the default display layers (and all goldens) stay byte-identical.
+     */
+    private val _showTurretArcs = MutableStateFlow(false)
+    val showTurretArcs: StateFlow<Boolean> = _showTurretArcs
+
+    fun setTurretArcsVisible(visible: Boolean) {
+        _showTurretArcs.value = visible
+    }
+
+    /**
+     * Build the per-turret arc render snapshots (Turret-Arcs U1b) for the arc debug overlay.
+     * Resolves each live ship's turrets into a pure [TurretArcSnapshot] (mount world position, hull
+     * heading, and the turret's existing Spinal-Weapons U1 arc fields + live hull-relative facing),
+     * so [RadarOverlay] never reaches into the turret model — the same live-data shape as
+     * `showRangeRings`. Destroyed ships are already off the team lists, so nothing filters here.
+     */
+    internal fun buildTurretArcSnapshots(): List<TurretArcSnapshot> =
+        (playerShips + enemyShips).flatMap { ship ->
+            val hullRotation = ship.body.rotation.raw
+            ship.turrets.map { turret ->
+                TurretArcSnapshot(
+                    position = turret.body.position,
+                    hullRotationRad = hullRotation,
+                    defaultFacing = turret.arcDefaultFacing,
+                    minArc = turret.arcMinOffset,
+                    maxArc = turret.arcMaxOffset,
+                    currentRotationRad = turret.turretFacingRad,
+                )
+            }
+        }
+
+    /**
      * Most recently launched slot list. Updated on every `startScene` call;
      * read by `restartScene` so the result-screen "Restart" button replays
      * whatever scene the dev launched (custom scenario or demo). Deliberately
@@ -1417,6 +1454,10 @@ class GameStateManager(
             RadarOverlay(
                 theme = battleTheme,
                 showRangeRings = showRangeRings,
+                // Arc/facing debug overlay (Turret-Arcs U1b): live per-turret arc snapshots, read
+                // each frame the same way as showRangeRings, gated on its own display-layer flag.
+                showTurretArcs = showTurretArcs,
+                turretArcs = ::buildTurretArcSnapshots,
                 // Command layer (Unit 8): live, position-resolved snapshots + the MVI command
                 // surface + the awaiting-point cursor — all read live each frame, the same shape as
                 // showRangeRings, so the plot and the command bar agree on every squadron's state.

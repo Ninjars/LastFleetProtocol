@@ -71,6 +71,28 @@ class TurretArcTests {
         assertFalse(TurretArc.withinHullArc(0.07f, minArc, maxArc, halfExtent = 0f))
     }
 
+    // -- Unit 3: the fleet's ±135° forward arc rewards facing — broadside bears, stern is taxed --
+
+    private val fleetMin = -2.3562f // −135° (rear-blind 90°)
+    private val fleetMax = 2.3562f // +135°
+
+    @Test
+    fun fleetArc_forwardAndBroadsideTargets_bearGuns() {
+        // A ship holding station / orbiting presents the enemy ahead (0) or abeam (±90°): guns bear —
+        // arcs do NOT break normal combat, they reward positioning.
+        assertTrue(TurretArc.withinHullArc(0f, fleetMin, fleetMax, halfExtent = 0f))
+        assertTrue(TurretArc.withinHullArc(PI.toFloat() / 2f, fleetMin, fleetMax, halfExtent = 0f))
+        assertTrue(TurretArc.withinHullArc(-PI.toFloat() / 2f, fleetMin, fleetMax, halfExtent = 0f))
+    }
+
+    @Test
+    fun fleetArc_sternTarget_isTaxed() {
+        // A fleeing ship points its stern (~±180°) at the pursuer: outside the forward arc → no shot.
+        // This is the intended anti-kite tax, localised to the retreat posture.
+        assertFalse(TurretArc.withinHullArc(PI.toFloat(), fleetMin, fleetMax, halfExtent = 0f))
+        assertFalse(TurretArc.withinHullArc(-2.9f, fleetMin, fleetMax, halfExtent = 0f))
+    }
+
     @Test
     fun withinHullArc_hullClipShot_firesAtEdge() {
         // Same bearing just outside the strict arc, but a big enough hull half-extent overlaps the

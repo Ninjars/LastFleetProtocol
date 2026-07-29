@@ -6,6 +6,7 @@ import jez.lastfleetprotocol.prototype.components.gamecore.data.AmmoType
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ArmourStats
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ProjectileStats
 import jez.lastfleetprotocol.prototype.components.gamecore.data.effectiveBurstDamage
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
@@ -14,12 +15,15 @@ import kotlin.math.sqrt
  * cruiser.
  *
  * ```
- * score = hitChance(evasion − toHit) × expectedDamage(effAP vs expected facing hardness / HE strip-pierce)
+ * score = hitChance(evasion − toHit) × leadFactor(relative crossing speed) × expectedDamage(…)
  * ```
  *
- * The two levers of `docs/fleet_design.md`'s combined-arms design:
+ * The levers of `docs/fleet_design.md`'s combined-arms design:
  * - **hitChance** — a light, fast target's [evasion][jez.lastfleetprotocol.prototype.components.gamecore.data.CombatStats.evasionModifier]
  *   disperses low-to-hit weapons; a high-to-hit PDC still connects. Mirrors the resolver's R15 miss check.
+ * - **leadFactor** — the target's velocity *relative to the shooter*, across the line of sight, makes it
+ *   harder to lead; a faster shell (less lead) is penalised less. So a fast crosser is rated harder to
+ *   hit, and a shooter is not fooled into ignoring its own motion (matches the [LeadAim] solver).
  * - **expectedDamage** — a mean-value proxy for [KineticImpactResolver]'s AP/HE branches: an AP shell
  *   that can't out-penetrate the belt collapses to a chip; HE strips a facing until it's compromised.
  *
@@ -45,18 +49,40 @@ internal object TargetSuitability {
         val evasion = target.evasionModifier
         val armour = target.expectedArmourToward(shooter.body.position)
         val distance = shooter.distanceToM(target)
+        val crossingSpeed = crossingSpeedM(shooter, target, distance)
 
         var best = 0f
         for (turret in shooter.turrets) {
             if (!turret.isOperational()) continue
             if (distance > turret.effectiveRangeM) continue
             val gun = turret.projectileStats
-            val hitChance = hitChance(evasion, gun.toHitModifier)
+            // Relative crossing motion disperses the shot: the faster the target crosses this shooter's
+            // line of sight, the larger the required lead and the lead error — so a fast crosser is
+            // rated harder to hit. A faster shell needs less lead, so it is penalised less. leadFactor ∈
+            // (0,1], = 1 when there is no crossing motion. Uses relative velocity, so a shooter matching
+            // the target's motion still reads it as easy (consistent with the lead-aim solver).
+            val leadFactor = gun.speed / (gun.speed + crossingSpeed)
+            val hitChance = hitChance(evasion, gun.toHitModifier) * leadFactor
             val expected = expectedDamage(gun, effectiveApAt(gun, distance), armour)
             val gunScore = hitChance * expected
             if (gunScore > best) best = gunScore
         }
         return best
+    }
+
+    /**
+     * Magnitude of the target's velocity **relative to the shooter**, projected perpendicular to the
+     * line of sight (the crossing component `|los × relVel|`). This is the motion that drives lead and
+     * lead error; radial closing/opening motion barely affects aim, so it is excluded. Reads both
+     * ships' velocities. 0 when coincident (no defined line of sight).
+     */
+    private fun crossingSpeedM(shooter: Ship, target: Ship, distance: Float): Float {
+        if (distance < 1f) return 0f
+        val lx = (target.body.position.x.raw - shooter.body.position.x.raw) / distance
+        val ly = (target.body.position.y.raw - shooter.body.position.y.raw) / distance
+        val rvx = target.velocity.x.raw - shooter.velocity.x.raw
+        val rvy = target.velocity.y.raw - shooter.velocity.y.raw
+        return abs(lx * rvy - ly * rvx)
     }
 
     /**
