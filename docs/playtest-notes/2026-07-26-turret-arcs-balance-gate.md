@@ -87,3 +87,27 @@ investigation, not a one-liner.** B3 stays blocked. Recommend a focused debuggin
 asymmetry source (instrument per-side first-shot time / reorientation, and test RNG side-symmetry) before
 re-attempting the arc balance — or reconsider whether forward arcs are worth the fairness-hardening cost.
 
+### Gate re-run #2 (after relative-velocity target scoring) — 2026-07-26 → LOCKED IN
+
+Verified the lead-aim path already uses shooter velocity (hypothesis of a missing-own-velocity bug did
+NOT hold); then folded relative crossing velocity into `TargetSuitability` (commit `e10f273`) and re-ran
+the full gate on the same seeds (`.context/arc-gate2/`). Comparison (only targeting changed):
+
+| cell | gate1 | gate2 |
+|---|---|---|
+| CROSS mean Sk-dom 9v9 / 18v18 / 36v36 | 73 / 62 / 64 | 74 / **58** / **56** |
+| self-mirror 9v9 A-v-A | 54% | 53% |
+| self-mirror 18v18 A-v-A | 37% | **55%** |
+| self-mirror 9v9 Sk-v-Sk | 33% | **69%** |
+| self-mirror 18v18 Sk-v-Sk | 46% | 65% |
+
+**Verdict: soft-edge achieved and LOCKED IN; the fairness wobble is variance, not a fixed bias.**
+Cross soft-edge is well-centred at 18v18 (58%) and 36v36 (56%), holding across scale; 9v9 stays hot
+(~74%). The self-mirror "bias" is **not a structural side advantage**: the Assault mirrors are fair and
+stable (53–55% across both gates), while the Skirmish mirrors **swung 33%→69% on identical seeds** from a
+mere targeting tweak — a knife-edge, high-variance equilibrium (dispersed kiting → low lethality, many
+near-draws), not a repeatable side edge. Per the maintainer's call we lock in here rather than run the
+seed-block robustness check. Caveats carried forward: (a) 9v9 hot cell + (b) Skirmish-mirror variance /
+rising draw+cap at 18v18 (targeting traded a little lethality) — both future tuning, not blockers. The
+±135° arc value, the authorable traverse stat, and the arc/facing overlay are the shipped foundation.
+

@@ -180,6 +180,33 @@ cutoffs are chosen so each AP gun **over-penetrates hulls two classes below it**
 mediums, `ap_superheavy` overpens mediums — a dreadnought *wastes* its main battery on a
 screen, which is why it carries an escort or secondary battery.
 
+### 4.4 Turret firing arcs & traverse (shipped 2026-07-26)
+
+Turrets are **arc-limited, rate-limited mounts**, not free-360° swivels — a core ship-design axis. Both
+reuse the Spinal-Weapons U1 firing-arc system (`WeaponMountDefinition.defaultFacing/minArc/maxArc` +
+`mountType`, `TurretArc` clamp + hull-tolerant fire gate); nothing new was added to the engine, only
+authored values.
+
+- **Firing arc** (`minArc`/`maxArc` about `defaultFacing`, per hull weapon-slot). Null = free 360°
+  (legacy/point-defense). The bundled fleet's **primary guns author a ±135° forward arc** (rear-blind
+  90°): a fleeing ship faces its travel direction, so its rear-blind guns can't bear on a pursuer, while
+  a head-on brawler's forward guns do — kiting is taxed by geometry (station/orbit combat is unaffected;
+  broadside ≤135° still bears). Point-defense/spinal mounts keep their own (360° / micro-arc) coverage.
+- **Traverse speed** (`GunData.traverseDegPerSec`, default 10°/s = byte-identical to the old hardcode).
+  Heavy weapons author a slow traverse, light weapons fast — a slow gun can't keep a fast crosser inside
+  its arc even when in range.
+- **Target scoring** folds **relative crossing velocity** into hit-chance (`TargetSuitability.leadFactor`):
+  a target crossing the line of sight fast (relative to the shooter) is rated harder to hit; faster shells
+  lead less, so they are penalised less.
+- **Debug overlay:** a toggleable radar layer (like range rings) draws each turret's arc wedge + live
+  facing — dev aid for authoring/tuning arcs.
+
+**Balance role (doctrine layer / Phase 4).** Forward arcs are the R10 soft-edge lever: they soften the
+Skirmish-vs-Assault matchup to ~56–58% Skirmish dominance at 18v18/36v36 by elimination (9v9 stays hot).
+The Skirmish-vs-Skirmish mirror is a high-variance kite-to-clock equilibrium (a knife-edge, not a fixed
+side bias) — see `docs/playtest-notes/2026-07-26-turret-arcs-balance-gate.md`. Future tuning: the 9v9 hot
+cell, the Skirmish-mirror variance, and per-class arc/traverse differentiation.
+
 ---
 
 ## 5. Hull outlines

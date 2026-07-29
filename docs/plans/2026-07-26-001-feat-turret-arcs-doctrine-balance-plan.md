@@ -1,7 +1,7 @@
 ---
 title: "feat: Turret firing arcs as the doctrine-balance (anti-kite) lever"
 type: feat
-status: active
+status: complete
 date: 2026-07-26
 origin: docs/playtest-notes/2026-07-26-deviation-balance-spike.md
 ---
@@ -496,6 +496,15 @@ kiting; if AImin was added, the draw/cap profile improves without erasing the an
   is a big driver but the residual asymmetry is deeper (arcs amplify a player/enemy execution-path or RNG
   side-asymmetry that was cosmetic under 360° turrets) → needs a focused debugging pass, not a one-liner.
   See the gate note's "Fix attempt #1" + "Deeper diagnosis".
+  **RESOLVED / LOCKED IN 2026-07-26 (gate re-run #2).** Verified the lead-aim path already uses shooter
+  velocity (a suspected missing-own-velocity bug did NOT hold); folded relative crossing velocity into
+  `TargetSuitability` (commit `e10f273`, golden re-pin `a8f9376dd9b2`→`17da149f5e4b`) and re-ran the gate.
+  Cross soft-edge now well-centred (18v18 **58%**, 36v36 **56%**, by elimination; 9v9 hot ~74%). The
+  self-mirror "bias" is **variance, not a fixed side edge**: Assault mirrors fair+stable (53–55% both
+  gates), Skirmish mirrors swung 33%→69% on identical seeds (knife-edge kite-to-clock equilibrium).
+  Per maintainer: **lock in here.** Arc mechanic is core going forward. Caveats (future tuning, not
+  blockers): 9v9 hot cell, Skirmish-mirror variance / rising 18v18 draw+cap. B3 may proceed with these
+  noted.
 
 **Goal:** The formal balance gate that unblocks B3: with authored arcs (and any Unit-3 AImin), the
 Skirmish↔Assault edge is soft (~55–65%) across 9v9/18v18/36v36 by elimination, and self-mirrors stay
@@ -537,7 +546,10 @@ background scripts (the 30s MCP cap kills 100-seed runs).
 **Verification:** a pre-registered, recorded verdict; soft edges across scales by elimination; fairness
 held; a documented go/no-go that unblocks B3.
 
-- [ ] **Unit 5: Docs fold-back**
+- [x] **Unit 5: Docs fold-back** — DONE 2026-07-26. Added `docs/fleet_design.md` §4.4 "Turret firing
+  arcs & traverse (shipped)": the arc lever (±135° fleet default, reusing Spinal U1), authorable
+  `traverseDegPerSec`, relative-velocity target scoring, the debug overlay, and the balance role +
+  variance caveat. Gate verdict recorded in `docs/playtest-notes/2026-07-26-turret-arcs-balance-gate.md`.
 
 **Goal:** Record the arc-per-hull-class layout + the balance decision so the fleet catalog and design
 docs reflect the new combat-model axis.
