@@ -1,11 +1,13 @@
 # Battleplans B3 — Agency Re-Gate vs a Plan-Executing Enemy (Pre-Registration + Pilot)
 
-**Date:** 2026-07-29 · **Status:** DONE · **Verdict: FAIL** on the numerator — `active − static = +0` at
-every scale (no rise), even vs a plan-executing enemy — BUT a more useful fail than A6: the intervention
-now genuinely acts (streams differ 100/100) yet is **outcome-neutral**, so the bottleneck is the *scripted
-policy*, not the opponent; and `static − passive` is a strong, scale-rising **+54 pts at 36v36** (the real
-signal lives on the plan-vs-no-plan axis). Recommend retiring the scripted `active−static` gate and moving
-agency to the human-in-the-loop (B4/B5) + felt-agency. · **Plan:**
+**Date:** 2026-07-29 · **Status:** DONE · **Verdict: Round 1 FAIL → Round 2 PASS (directional)** after
+strengthening the intervention policy. Round 1 (focus-fire-only ACTIVE) was outcome-neutral
+(`active − static = +0`); the diagnosis was a *policy-quality* problem, not the opponent. Round 2 added a
+physical **mass-concentration** lever (send the hammer onto the weakest enemy wing's side — the real R11
+defeat-in-detail) and re-measured: `active − static` = **+1 / +18 / +14** at 9v9/18v18/36v36 — positive
+and scale-present (flat at 9v9 as the thesis predicts, clearly positive at scale, above the pre-registered
+~+10 watch-line), **elimination-driven** (cap-hit ≤1%, win-by-timer 0). The concentration+intervention
+pillar (R11) holds once the intervention has a mass lever → **Phase B authorized on that claim.** · **Plan:**
 `docs/plans/2026-07-12-001-feat-battleplans-doctrine-plan.md` Unit B3 · **Supersedes the opponent of:**
 `docs/playtest-notes/2026-07-15-battleplans-phaseA-agency-gate.md` (A6 FAIL vs a *passive* enemy).
 
@@ -161,3 +163,65 @@ claim.** The maintainer chooses among (given the directional stance + unfinished
 passivity vs a competent (plan-executing) enemy. The battleplan *layer* earns its place; the *scripted
 intervention numerator* does not, and should probably stop being the gate. Reproduce via
 `.context/b3-regate.sh` (resumable) + `.context/b3-pilot.sh`.
+
+---
+
+## Round 2 — strengthen the intervention policy (maintainer chose option A), then re-measure
+
+Round 1's FAIL was diagnosed as a *policy-quality* problem, so per option (A) we interrogated and
+strengthened the scripted policy, then re-ran the primary numerator.
+
+### Diagnosis (why Round-1 ACTIVE was outcome-neutral despite streams differing)
+
+Both ACTIVE levers were **near-inert** for the Assault plan:
+- **Re-time is dead.** Assault is a *single* phase (`[VAN, HAMMER]` committed from tick 0,
+  `advanceOn = null`) — `ScriptedInterventionPolicy.shouldForceAdvance` has no next phase to advance to.
+- **Re-target only moved focus-*fire*, not mass.** Both van and hammer already focus-fire the *same*
+  weakest wing in STATIC and ACTIVE; the only ACTIVE difference was *which* wing when the weakest shifts.
+  In a symmetric mirror the weakest wing is an oscillating near-tie, so focusing wing A vs B is a wash —
+  and movement stayed **lane-aware**, so the hammer never physically concentrated on the read.
+
+### The fix — a physical **mass-concentration** lever (the real R11 defeat-in-detail)
+
+`DoctrineGeometry.flankSideTowardWeakest(own, opposing)` computes the weakest enemy wing's *side*
+(matching the squadron tick's `sideFor` convention exactly, pure-object tested). In ACTIVE, the enveloping
+(hammer) division is given that side as a `flankOverride`, so it physically concentrates mass on the wing
+the read identifies — while the STATIC enemy (faithful, non-adapting) does not counter-concentrate, so the
+ACTIVE side achieves genuine local superiority. STATIC leaves the override null → stays lane-aware, so
+faithful execution and all existing goldens are **byte-identical** (verified). (Commit on
+`feat/battleplans-b3-enemy-executor`.)
+
+### Confirmation sweep — Assault-v-Assault ladder, 100 seeds, static vs strengthened-active
+
+`.context/b3-confirm.sh`, `--ticks 40000`, enemy `plan-static` Assault.
+
+| scale | plan-static | plan-active | **active − static** | 95% CI | outcome flips | cap-hit% | win-by-timer |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| 9v9 | 53 | 54 | **+1** | ±14 | 50 | 0 | 0 |
+| 18v18 | 55 | 73 | **+18** | ±13 | 60 | 0 | 0 |
+| 36v36 | 55 | 69 | **+14** | ±13 | 46 | 0 | 0 |
+
+- **Positive and scale-present:** ~0 at 9v9 (as the "agency rises with scale" thesis predicts for small
+  scale), **+18 / +14** at 18v18 / 36v36 — both above the pre-registered ~+10 watch-line and outside
+  noise. Non-decreasing 9v9→18v18; the 18→36 dip (−4) is within the ±13 CI. Meets the pre-registered
+  directional PASS (positive, non-decreasing within noise, ≈+10 at 36v36).
+- **Elimination-driven, not a clock artifact:** cap-hit ≤1%, win-by-timer 0; median duration 6–8k ticks
+  ≪ the 40k cap. The edge is real defeat-in-detail (concentrate mass → destroy a wing → roll up).
+- **The lever bites:** ACTIVE now flips ~50% of per-seed outcomes vs STATIC (Round 1 flipped 0), and nets
+  a systematic positive — concentrating *mass* (not just fire) is what converts the read into wins.
+
+### Round-2 verdict — **PASS (directional)** on the concentration+intervention claim
+
+Option (A) succeeded: the scripted route was **not** exhausted — it needed a physical mass lever, not just
+focus-fire. With it, an actively-intervening admiral beats faithful execution by **+14–18 pts at scale**,
+elimination-driven, 36v36 playable. **Phase B is authorized on the concentration+intervention (R11)
+claim** — the load-bearing gate that A6 and B3-round-1 could not clear.
+
+**Honest scope of the result:**
+- The mass lever is **Assault-specific by design** — Skirmish has no concentrating (`ENVELOP_WEAK_WING`)
+  role, so SvS `active − static` stays ~0 (kiting has no mass to concentrate; not a failure). SvS and the
+  cross-doctrine AvS cell were **not** re-run with the strengthened lever (they have nothing for it to
+  drive / are the imbalanced colour cell); re-run only if a cross-matchup agency number is wanted.
+- The `static − passive` scaling from Round 1 still stands as the plan-vs-no-plan backbone (+54 at 36v36).
+- This validates *scripted* intervention as a stand-in; the *human-in-the-loop* verbs (B4/B5) remain the
+  product goal, now on firmer footing (a scripted proxy demonstrably wins, so the mechanic is real).

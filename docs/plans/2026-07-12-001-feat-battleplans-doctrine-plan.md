@@ -545,12 +545,14 @@ recorded; a documented Phase-B go/no-go scoped to the concentration+intervention
 
 ### Phase B — Full doctrine build (only if A6 passes; units firm up post-gate)
 
-> **A6 FAILED (2026-07-15, re-confirmed 2026-07-17):** `agency = active − static` was −14/−1/−1 vs a
-> **passive** enemy — nothing to intervene on. Phase B is **not authorized as scoped**; we are on the
-> origin **R19b failure branch → option 1: pull Unit B3 forward and re-run the agency gate vs a
-> plan-executing enemy** (`docs/playtest-notes/2026-07-15-battleplans-phaseA-agency-gate.md`). B3 is
-> therefore **re-scoped and de-coupled from B1** (uses the existing Assault + Skirmish pair). B1/B2/B4–B6
-> stay gated on the *re-gate* verdict, not the original A6. **Balance stance (maintainer, 2026-07-29):**
+> **A6 FAILED (2026-07-15) → B3 re-gate PASSED (2026-07-29).** A6's `active − static` was −14/−1/−1 vs a
+> **passive** enemy (nothing to intervene on). Unit B3 pulled the plan-executing enemy forward and, after
+> strengthening the intervention with a physical mass-concentration lever (Round 2), measured
+> `active − static` = **+1 / +18 / +14** at 9v9/18v18/36v36 — positive, scale-present, elimination-driven.
+> **The concentration+intervention (R11) pillar holds → Phase B is authorized on that claim**
+> (`docs/playtest-notes/2026-07-29-battleplans-b3-agency-regate.md`). B3 was **de-coupled from B1** (used
+> the existing Assault + Skirmish pair). B1/B2/B4–B6 may now proceed; the *doctrine-reading* (classify +
+> counter) half still firms up via B2 + an enemy plan-selector. **Balance stance (maintainer, 2026-07-29):**
 > current matchups are measured on an unfinished design (formations aren't intelligently positioned;
 > evasive movement, shot deviation × ship-size, and ship resilience/TTK are all unlanded and will move
 > interactions substantially). So the re-gate uses a **basic, non-onerous matchup collection covering a
@@ -575,17 +577,18 @@ with firming confidence — feeding both the CIC callout and the future AI admir
 + test; event/state seam consumed by UI (B5). **Test scenarios:** each of the 5 plans' first-60 s
 signature classifies correctly; confidence rises over time; ambiguous early frames read low-confidence.
 
-- [~] **Unit B3: Agency re-gate vs a plan-executing enemy (R19b failure-branch, pulled forward)** —
-  **RAN 2026-07-29, VERDICT: FAIL on the numerator.** `active − static = +0` at every scale/matchup (no
-  rise), even vs a plan-executing enemy. BUT the A6 defect is gone: intervention now genuinely acts
-  (streams differ 100/100 seeds) yet is **outcome-neutral** (0/100 winner flips) — the bottleneck is the
-  *scripted intervention policy*, not the opponent. The real, scale-rising signal is on the plan-vs-passive
-  axis: `static − passive` = −7 / +37 / **+54** at 9v9/18v18/36v36 (executing a doctrine crushes passivity
-  and scales; scripted micro-intervention adds nothing). Kite-clean, 36v36 playable. → **still R19b
-  failure branch; Phase B not authorized on the scripted-intervention claim.** Recommend retiring the
-  scripted `active−static` gate, moving agency to the human-in-the-loop (B4/B5) + felt-agency, with the
-  `static−passive` scaling as the quantitative backbone. Maintainer to choose (A) strengthen policy /
-  (B) human-in-the-loop / (C) reflex-gating. See
+- [x] **Unit B3: Agency re-gate vs a plan-executing enemy (R19b failure-branch, pulled forward)** —
+  **DONE 2026-07-29. Round 1 FAIL → Round 2 PASS (directional).** Round 1 (focus-fire-only ACTIVE) was
+  outcome-neutral (`active − static = +0`, streams differ 100/100 but 0/100 winner flips) — diagnosed as a
+  *policy-quality* problem (Assault is single-phase → re-time inert; re-target moved only focus-fire, a
+  wash in a symmetric mirror), not the opponent. Maintainer chose **(A) strengthen the policy**: added a
+  physical **mass-concentration** lever (`DoctrineGeometry.flankSideTowardWeakest` → ACTIVE sends the
+  hammer onto the weakest enemy wing's side; STATIC stays lane-aware, byte-identical). Re-measured
+  (AvA ladder, 100 seeds): `active − static` = **+1 / +18 / +14** at 9v9/18v18/36v36 — positive,
+  scale-present (flat at 9v9 as predicted; > the ~+10 watch-line at scale), **elimination-driven**
+  (cap-hit ≤1%, win-by-timer 0), 36v36 playable. → **concentration+intervention (R11) pillar holds; Phase B
+  authorized on that claim.** Lever is Assault-specific by design (Skirmish has no concentrating role). The
+  `static − passive` backbone from Round 1 stands (+54 at 36v36). See
   `docs/playtest-notes/2026-07-29-battleplans-b3-agency-regate.md`.
 
 **Goal:** Re-run the 3-control-rung agency measurement (`passive` / `plan-static` / `plan-active`
