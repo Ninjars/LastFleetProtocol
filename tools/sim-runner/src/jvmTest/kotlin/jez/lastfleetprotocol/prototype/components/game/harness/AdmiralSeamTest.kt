@@ -66,8 +66,15 @@ class AdmiralSeamTest {
          * manoeuvring) — fewer impacts, a shifted trajectory. Arc gating is pure geometry over a stable
          * order, so same-seed determinism (the sibling test + `[u2/replay]`/`[u3/json-drive]`, which
          * print the identical `a8f9376dd9b2`) is unchanged; only the trajectory moved.
+         *
+         * **Re-pinned for relative-velocity target scoring: `a8f9376dd9b2` → `17da149f5e4b`** (142
+         * impacts / 13 lost → 114 / 11). Deliberate: `TargetSuitability` now multiplies hitChance by a
+         * `leadFactor` from the target's crossing velocity **relative to the shooter**, so ships stop
+         * prioritising fast crossers their shells can't lead onto — fewer wasted long-lead impacts, a
+         * shifted target-selection trajectory. Pure float over a stable order (no RNG), so same-seed
+         * determinism is unchanged; only which targets get engaged moved.
          */
-        const val PASSIVE_GOLDEN_5EED = "a8f9376dd9b2"
+        const val PASSIVE_GOLDEN_5EED = "17da149f5e4b"
     }
 
     private fun run(kind: AdmiralKind) =
