@@ -96,6 +96,15 @@ class BattleplanAdmiral(
         // --- Resolve the concentration target (the wing to focus fire on). ---------------------
         concentrationTargetId = chooseConcentrationTarget(opposingSquadrons, committed)
 
+        // ACTIVE-only mass lever: the weakest enemy wing's *side*, so the enveloping (hammer) division
+        // physically concentrates there (defeat-in-detail) instead of flanking on its own lane. Null in
+        // STATIC (never re-derives a flank side) or when the geometry is degenerate → keep Auto.
+        val concentrationFlankSide = if (mode == PlanExecutionMode.ACTIVE) {
+            ScriptedInterventionPolicy.concentrationFlankSide(ownSquadrons, opposingSquadrons)
+        } else {
+            null
+        }
+
         // --- Compile each division's role into Phase-2 orders. ---------------------------------
         val ownById = ownSquadrons.associateBy { it.squadronId }
         for (division in plan.divisions) {
@@ -103,7 +112,7 @@ class BattleplanAdmiral(
             for (squadronId in division.squadronIds) {
                 val squadron = ownById[squadronId] ?: continue
                 if (squadron.isEliminated()) continue
-                applyRole(squadron, division.role, isCommitted)
+                applyRole(squadron, division.role, isCommitted, concentrationFlankSide)
             }
         }
     }
@@ -126,25 +135,37 @@ class BattleplanAdmiral(
         }
     }
 
-    private fun applyRole(squadron: Squadron, role: DivisionRole, committed: Boolean) {
+    private fun applyRole(
+        squadron: Squadron,
+        role: DivisionRole,
+        committed: Boolean,
+        concentrationFlankSide: OrbitDirection?,
+    ) {
         if (!committed) {
-            // Staged: hold Ready (ready to engage on contact) and drop any concentration focus.
+            // Staged: hold Ready (ready to engage on contact) and drop any concentration focus/mass.
             squadron.designateFocusFire(FocusFire.None)
+            squadron.setFlankOverride(null)
             reissueIfChanged(squadron, StandingOrder.Ready)
             return
         }
         val profile = role.profile
         squadron.setPosture(profile.toEngagementPosture())
-        // Concentration is a FOCUS-FIRE effect on the weakest wing — the actual damage lever. Movement
-        // is left **lane-aware**: a flanking role (AttackFlank) sweeps to the enemy flank on the
-        // squadron's OWN side (the squadron tick's `sideFor`), so a hammer squadron never crosses the
-        // formation to the opposite wing / through the centre to reach a single designated flank. No
-        // flank-side override — that is what previously forced every hammer squadron onto one wing.
+        // Concentration has two levers: FOCUS-FIRE (which wing to shoot) for any concentrating role, and
+        // — ACTIVE only — MASS (which wing to physically flank onto) for the enveloping hammer.
         val focusTarget = concentrationTargetId
         if (profile.movement.concentratesFire && focusTarget != null) {
             squadron.designateFocusFire(FocusFire.Squadron(focusTarget))
         } else {
             squadron.designateFocusFire(FocusFire.None)
+        }
+        // ACTIVE mass concentration: send the enveloping (hammer) division onto the weakest enemy wing's
+        // side (defeat-in-detail) via a flank override. STATIC leaves [concentrationFlankSide] null, so
+        // the hammer stays **lane-aware** (the tick's own `sideFor`) — faithful execution never crosses
+        // the formation to a single designated wing. Non-enveloping roles keep Auto.
+        if (profile.movement == MovementDirective.ENVELOP_WEAK_WING) {
+            squadron.setFlankOverride(concentrationFlankSide)
+        } else {
+            squadron.setFlankOverride(null)
         }
         reissueIfChanged(squadron, profile.movement.toStandingOrder())
     }
