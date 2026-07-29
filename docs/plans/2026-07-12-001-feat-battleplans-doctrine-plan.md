@@ -600,13 +600,19 @@ existing Assault + Skirmish pair is sufficient to give the enemy an evolving str
 - The 3-rung player-policy sweep (A5) and determinism harness exist.
 
 **Remaining work (minimal, per the maintainer's minimal-scope call):**
-- Wire the **agency sweep to hold the enemy on a chosen plan** across all three player rungs (today the
-  sweep's enemy is `PASSIVE`; make the enemy plan an explicit sweep axis). Confirm the enemy runs
-  `plan-static` (faithful) so the *player's* active/static contrast is the only moving part.
+- **The CLI already composes** `--player-admiral {passive|plan-static|plan-active} --plan <player>
+  --enemy-plan <enemy>` (verified 2026-07-29): the enemy plan is an independent, already-wired axis, and
+  both plans running turns on gate mode (fixed clock). So **no harness/Main change is needed** — the
+  re-gate is a *sweep script* looping the three player policies with `--enemy-plan` set (the enemy runs
+  `plan-static`, faithful, so the player's active/static contrast is the only moving part).
+- Add one **determinism/honoured-axis test** (`AgencySweepHarnessTest`) locking (1) byte-identical JSONL
+  per `(scenario, seed, player-policy, enemy-plan)` and (2) that a plan-executing enemy produces a
+  *different* battle than a passive one (it emits its own orders) — the guard that the sweep measures
+  intervention against an evolving foe. **DONE.**
 - **Composition-weighted enemy plan-*selector* is DEFERRED** to a later B-unit (in-game use / R18b). For
   the gate the enemy plan is set explicitly per matchup cell — a selector would only add noise to the
   numerator.
-- Optional: an R21 placeholder cooldown already applies to `plan-active` (A5) — keep it.
+- An R21 placeholder cooldown already applies to `plan-active` (A5) — keep it.
 
 **Matchup collection (basic, non-onerous, variety over rigor — maintainer stance):**
 - **Primary (agency numerator):** player doctrine == enemy doctrine (**symmetric**, engine-fair ~50/50
@@ -632,12 +638,11 @@ existing Assault + Skirmish pair is sufficient to give the enemy an evolving str
   reading half of Phase B; a *flat or wrong-signed* delta even here sends us to the remaining R19b options.
 
 **Files:**
-- Modify: `tools/sim-runner/.../harness/HeadlessBattleHarness.kt` + `.../Main.kt` — let the agency sweep
-  set the enemy plan (not just `PASSIVE`) while varying the player rung; `AgencySweep.kt` matchup loop.
-- Modify (docs): create `docs/playtest-notes/YYYY-MM-DD-battleplans-b3-agency-regate.md` (pre-registration
-  → results → directional verdict), and a `.context/` sweep script (resumable, background).
-- Test: `AgencySweepHarnessTest` — assert the enemy-plan axis is honoured and JSONL stays byte-identical
-  per `(scenario, seed, player-policy, enemy-plan)`.
+- Test: `tools/sim-runner/.../harness/AgencySweepHarnessTest.kt` — enemy-plan axis honoured + byte-
+  identical per `(scenario, seed, player-policy, enemy-plan)`. **DONE** (no production code change: the
+  `--enemy-plan` × `--player-admiral` composition already exists in `Main.kt`).
+- Create: `docs/playtest-notes/YYYY-MM-DD-battleplans-b3-agency-regate.md` (pre-registration → results →
+  directional verdict), and a `.context/` sweep script (resumable, background).
 
 **Test scenarios:** enemy holds its plan across all three player rungs deterministically; `plan-active`
 vs `plan-static` diverge **semantically** vs a *plan-executing* (not passive) enemy; symmetric matchup
