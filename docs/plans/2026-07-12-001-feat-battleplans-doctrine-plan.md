@@ -575,7 +575,18 @@ with firming confidence — feeding both the CIC callout and the future AI admir
 + test; event/state seam consumed by UI (B5). **Test scenarios:** each of the 5 plans' first-60 s
 signature classifies correctly; confidence rises over time; ambiguous early frames read low-confidence.
 
-- [ ] **Unit B3: Agency re-gate vs a plan-executing enemy (R19b failure-branch, pulled forward)**
+- [~] **Unit B3: Agency re-gate vs a plan-executing enemy (R19b failure-branch, pulled forward)** —
+  **RAN 2026-07-29, VERDICT: FAIL on the numerator.** `active − static = +0` at every scale/matchup (no
+  rise), even vs a plan-executing enemy. BUT the A6 defect is gone: intervention now genuinely acts
+  (streams differ 100/100 seeds) yet is **outcome-neutral** (0/100 winner flips) — the bottleneck is the
+  *scripted intervention policy*, not the opponent. The real, scale-rising signal is on the plan-vs-passive
+  axis: `static − passive` = −7 / +37 / **+54** at 9v9/18v18/36v36 (executing a doctrine crushes passivity
+  and scales; scripted micro-intervention adds nothing). Kite-clean, 36v36 playable. → **still R19b
+  failure branch; Phase B not authorized on the scripted-intervention claim.** Recommend retiring the
+  scripted `active−static` gate, moving agency to the human-in-the-loop (B4/B5) + felt-agency, with the
+  `static−passive` scaling as the quantitative backbone. Maintainer to choose (A) strengthen policy /
+  (B) human-in-the-loop / (C) reflex-gating. See
+  `docs/playtest-notes/2026-07-29-battleplans-b3-agency-regate.md`.
 
 **Goal:** Re-run the 3-control-rung agency measurement (`passive` / `plan-static` / `plan-active`
 *player* policy) but with the **enemy executing a battleplan** instead of sitting passive, so its

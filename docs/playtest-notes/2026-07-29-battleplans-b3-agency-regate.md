@@ -1,6 +1,11 @@
 # Battleplans B3 — Agency Re-Gate vs a Plan-Executing Enemy (Pre-Registration + Pilot)
 
-**Date:** 2026-07-29 · **Status:** IN PROGRESS (pre-registered; full sweep running) · **Plan:**
+**Date:** 2026-07-29 · **Status:** DONE · **Verdict: FAIL** on the numerator — `active − static = +0` at
+every scale (no rise), even vs a plan-executing enemy — BUT a more useful fail than A6: the intervention
+now genuinely acts (streams differ 100/100) yet is **outcome-neutral**, so the bottleneck is the *scripted
+policy*, not the opponent; and `static − passive` is a strong, scale-rising **+54 pts at 36v36** (the real
+signal lives on the plan-vs-no-plan axis). Recommend retiring the scripted `active−static` gate and moving
+agency to the human-in-the-loop (B4/B5) + felt-agency. · **Plan:**
 `docs/plans/2026-07-12-001-feat-battleplans-doctrine-plan.md` Unit B3 · **Supersedes the opponent of:**
 `docs/playtest-notes/2026-07-15-battleplans-phaseA-agency-gate.md` (A6 FAIL vs a *passive* enemy).
 
@@ -93,17 +98,66 @@ Written now, against the anchor, not to be moved after seeing results:
 
 ## Full-sweep results
 
-_(pending — `.context/b3-regate.sh` running; fill the table + cap-hit/timer + 36v36 cost on completion)_
+Ran 18 rungs × 100 seeds = 1800 battles, `--ticks 40000`, gate mode (fixed clock), enemy executing its
+plan (`plan-static`). `.context/b3-regate/`.
 
-| matchup | scale | passive win% | plan-static win% | plan-active win% | **agency = active − static** | cap-hit% (active) | win-by-timer% (active) |
-|---|---|---:|---:|---:|---:|---:|---:|
-| Assault-v-Assault | 9v9 | | | | | | |
-| Assault-v-Assault | 18v18 | | | | | | |
-| Assault-v-Assault | 36v36 | | | | | | |
-| Skirmish-v-Skirmish | 9v9 | | | | | | |
-| Skirmish-v-Skirmish | 36v36 | | | | | | |
-| Assault-v-Skirmish (colour) | 18v18 | | | | | | |
+| matchup | scale | passive | plan-static | plan-active | **active − static** | static − passive | cap-hit% (ac) | win-timer% (ac) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Assault-v-Assault | 9v9 | 60 | 53 | 53 | **+0** | −7 | 1 | 0 |
+| Assault-v-Assault | 18v18 | 18 | 55 | 55 | **+0** | +37 | 0 | 0 |
+| Assault-v-Assault | 36v36 | 1 | 55 | 55 | **+0** | +54 | 0 | 0 |
+| Skirmish-v-Skirmish | 9v9 | 3 | 65 | 65 | **+0** | +62 | 6 | 0 |
+| Skirmish-v-Skirmish | 36v36 | 0 | 57 | 57 | **+0** | +57 | 6 | 5 |
+| Assault-v-Skirmish (colour) | 18v18 | 0 | 32 | 32 | **+0** | +32 | 15 | 0 |
 
-## Verdict
+**Per-seed forensics (Assault-v-Assault, all scales):** `plan-active` event streams **differ from
+`plan-static` on 100/100 seeds** — the intervention *is* running and making different choices — but the
+**outcome flips on 0/100 seeds**: intervention never changes who wins. Order *counts* are identical
+(4/8/16 at 9v9/18v18/36v36 for both rungs), so ACTIVE re-targets/re-times within the same cadence; those
+different choices are **outcome-neutral**.
 
-_(pending full sweep)_
+**Kite-disqualifier: clean.** Cap-hit ≤15%, win-by-timer ≤5% everywhere; wins are by elimination
+(AvA 36v36 median duration ≈6.1k ticks ≪ 40k cap). The (non-)result is not a clock artifact.
+**36v36 cost gate: passes** (playable, ~150× as in A6).
+
+## Verdict — **FAIL** on the pre-registered numerator (`active − static = +0` at every scale, no rise)
+
+The scripted intervention buys **zero** win-rate edge over faithful execution — at every scale, in both
+symmetric matchups, and in the cross-doctrine cell. Both pre-registered PASS conditions miss (no positive
+36v36 delta; no rise). **But this is a materially different — and more useful — FAIL than A6:**
+
+1. **The A6 defect is gone; the opponent is no longer the problem.** Vs a *plan-executing* enemy the
+   intervention now visibly acts (streams differ 100/100, where A6-vs-passive was byte-identical). There
+   *is* something to read. The bottleneck moved from **the opponent** to **the intervention policy**: the
+   scripted `ScriptedInterventionPolicy` (re-target the weakest wing, commit early) makes different but
+   **outcome-neutral** choices. Two independent gates (A6 vs passive, B3 vs plan-executing) now agree that
+   *this scripted stand-in for a human* does not demonstrate agency — which is evidence the **scripted
+   proxy is the wrong instrument**, not (yet) that timed human intervention is worthless.
+
+2. **The load-bearing scale signal is real — it just lives on the plan-vs-no-plan axis, not
+   active-vs-static.** `static − passive` is **−7 / +37 / +54** across 9v9/18v18/36v36 (AvA): passivity
+   actually *wins* at 9v9 (the defender's edge at small scale — the attacker crosses the gap under fire)
+   but is **annihilated at scale** (1% at 36v36). That is precisely the "concentrate and defeat-in-detail
+   rises with numbers" thesis — executing a plan vs sitting passive is worth **+54 pts at 36v36 and grows
+   monotonically**. Having/executing a doctrine matters enormously and scales; scripted micro-intervention
+   on top of an already-good plan adds nothing.
+
+**Decision → still the origin R19b failure branch; Phase B not authorized on the *scripted*-intervention
+claim.** The maintainer chooses among (given the directional stance + unfinished combat model):
+
+- **(A) Interrogate/strengthen the intervention policy, re-measure (cheap).** The scripted policy may be
+  re-targeting to wings that don't matter in a symmetric mirror, or committing early in a way attrition
+  washes out. If a stronger closed-form policy still nets ~0, that's strong evidence the *scripted* route
+  is exhausted.
+- **(B) Retire the scripted `active − static` gate; move agency to the human-in-the-loop (B4/B5) and
+  measure *felt* agency, with the strong `static − passive` scaling as the quantitative backbone
+  (recommended).** The scripted proxy has failed twice; the honest remaining agency question is whether a
+  *human* reading doctrine + intervening wins/feels-in-control — which needs the player verbs + legibility
+  UI, not another scripted sweep.
+- **(C) Reflex-posture-gating (reserved knob)** — lower priority now: passivity is *already* punished at
+  scale, so the reflex isn't masking a plan-vs-passive edge here.
+
+**What is NOT in question after this gate:** default plan execution is a large, scale-rising win over
+passivity vs a competent (plan-executing) enemy. The battleplan *layer* earns its place; the *scripted
+intervention numerator* does not, and should probably stop being the gate. Reproduce via
+`.context/b3-regate.sh` (resumable) + `.context/b3-pilot.sh`.
