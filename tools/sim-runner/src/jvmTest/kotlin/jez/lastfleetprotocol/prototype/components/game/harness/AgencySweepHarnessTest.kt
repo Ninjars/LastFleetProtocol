@@ -38,7 +38,11 @@ class AgencySweepHarnessTest {
         val CLOCK = BattleClockConfig(capMs = CAP_TICKS.toLong() * HeadlessBattleHarness.TICK_MS, drawBandFraction = 0.1f)
     }
 
-    private fun runPlan(policy: PlayerPolicy, recorder: BattleRecorder? = null) =
+    private fun runPlan(
+        policy: PlayerPolicy,
+        recorder: BattleRecorder? = null,
+        enemyPlan: DoctrineKind? = null,
+    ) =
         HeadlessBattleHarness.run(
             ScenarioPresets.MIRROR_9V9,
             maxTicks = CAP_TICKS,
@@ -48,6 +52,7 @@ class AgencySweepHarnessTest {
             enemyAdmiral = AdmiralKind.PASSIVE,
             playerBattleplan = if (policy.isPlan) buildPlayerBattleplan(DoctrineKind.ASSAULT, ScenarioPresets.MIRROR_9V9) else null,
             playerPlanMode = policy.planMode,
+            enemyBattleplan = enemyPlan?.let { buildEnemyBattleplan(it, ScenarioPresets.MIRROR_9V9) },
             battleClock = CLOCK,
         )
 
@@ -85,6 +90,29 @@ class AgencySweepHarnessTest {
             val b = BattleRecorder("mirror-9v9", SEED, playerPolicy = policy.cliToken)
             runPlan(policy, b)
             assertEquals(a.eventsJsonl(), b.eventsJsonl(), "$policy diverged across identical runs")
+        }
+    }
+
+    @Test
+    fun enemyPlanAxisIsHonouredAndDeterministic() {
+        // Unit B3 re-gate: the enemy now executes a battleplan (not passive). Lock two invariants the
+        // re-gate sweep depends on — (1) the composed player-plan × enemy-plan run is byte-identical per
+        // (scenario, seed, policy, enemy-plan), and (2) a plan-executing enemy actually changes the
+        // battle vs a passive enemy (the enemy admiral emits its own orders), so the sweep is genuinely
+        // measuring intervention against an evolving foe, not a passive one.
+        for (policy in listOf(PlayerPolicy.PASSIVE, PlayerPolicy.PLAN_STATIC, PlayerPolicy.PLAN_ACTIVE)) {
+            val a = BattleRecorder("mirror-9v9", SEED, playerPolicy = policy.cliToken)
+            runPlan(policy, a, enemyPlan = DoctrineKind.ASSAULT)
+            val b = BattleRecorder("mirror-9v9", SEED, playerPolicy = policy.cliToken)
+            runPlan(policy, b, enemyPlan = DoctrineKind.ASSAULT)
+            assertEquals(a.eventsJsonl(), b.eventsJsonl(), "$policy vs plan-enemy diverged across identical runs")
+
+            val passiveEnemy = BattleRecorder("mirror-9v9", SEED, playerPolicy = policy.cliToken)
+            runPlan(policy, passiveEnemy, enemyPlan = null)
+            assertTrue(
+                a.eventsJsonl() != passiveEnemy.eventsJsonl(),
+                "$policy: a plan-executing enemy must produce a different battle than a passive enemy",
+            )
         }
     }
 

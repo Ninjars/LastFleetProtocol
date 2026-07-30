@@ -545,6 +545,21 @@ recorded; a documented Phase-B go/no-go scoped to the concentration+intervention
 
 ### Phase B — Full doctrine build (only if A6 passes; units firm up post-gate)
 
+> **A6 FAILED (2026-07-15) → B3 re-gate PASSED (2026-07-29).** A6's `active − static` was −14/−1/−1 vs a
+> **passive** enemy (nothing to intervene on). Unit B3 pulled the plan-executing enemy forward and, after
+> strengthening the intervention with a physical mass-concentration lever (Round 2), measured
+> `active − static` = **+1 / +18 / +14** at 9v9/18v18/36v36 — positive, scale-present, elimination-driven.
+> **The concentration+intervention (R11) pillar holds → Phase B is authorized on that claim**
+> (`docs/playtest-notes/2026-07-29-battleplans-b3-agency-regate.md`). B3 was **de-coupled from B1** (used
+> the existing Assault + Skirmish pair). B1/B2/B4–B6 may now proceed; the *doctrine-reading* (classify +
+> counter) half still firms up via B2 + an enemy plan-selector. **Balance stance (maintainer, 2026-07-29):**
+> current matchups are measured on an unfinished design (formations aren't intelligently positioned;
+> evasive movement, shot deviation × ship-size, and ship resilience/TTK are all unlanded and will move
+> interactions substantially). So the re-gate uses a **basic, non-onerous matchup collection covering a
+> reasonable variety of interactions**, reads the agency signal **directionally**, and is willing to make
+> a go/no-go call **not 100% pinned by the win-rate outcome**. The deeper design-space features are
+> tracked below (see *Design-space backlog*), not blockers for B3.
+
 - [ ] **Unit B1: Remaining plans (Line, Encircle, Flank) + role-library completion**
 
 **Goal:** Author the other three plans + any additional division roles; close the 5-plan roster.
@@ -562,14 +577,94 @@ with firming confidence — feeding both the CIC callout and the future AI admir
 + test; event/state seam consumed by UI (B5). **Test scenarios:** each of the 5 plans' first-60 s
 signature classifies correctly; confidence rises over time; ambiguous early frames read low-confidence.
 
-- [ ] **Unit B3: Plan-executing enemy admiral v1 (R18) + static-readable-enemy resolution (R18b)**
+- [x] **Unit B3: Agency re-gate vs a plan-executing enemy (R19b failure-branch, pulled forward)** —
+  **DONE 2026-07-29. Round 1 FAIL → Round 2 PASS (directional).** Round 1 (focus-fire-only ACTIVE) was
+  outcome-neutral (`active − static = +0`, streams differ 100/100 but 0/100 winner flips) — diagnosed as a
+  *policy-quality* problem (Assault is single-phase → re-time inert; re-target moved only focus-fire, a
+  wash in a symmetric mirror), not the opponent. Maintainer chose **(A) strengthen the policy**: added a
+  physical **mass-concentration** lever (`DoctrineGeometry.flankSideTowardWeakest` → ACTIVE sends the
+  hammer onto the weakest enemy wing's side; STATIC stays lane-aware, byte-identical). Re-measured
+  (AvA ladder, 100 seeds): `active − static` = **+1 / +18 / +14** at 9v9/18v18/36v36 — positive,
+  scale-present (flat at 9v9 as predicted; > the ~+10 watch-line at scale), **elimination-driven**
+  (cap-hit ≤1%, win-by-timer 0), 36v36 playable. → **concentration+intervention (R11) pillar holds; Phase B
+  authorized on that claim.** Lever is Assault-specific by design (Skirmish has no concentrating role). The
+  `static − passive` backbone from Round 1 stands (+54 at 36v36). See
+  `docs/playtest-notes/2026-07-29-battleplans-b3-agency-regate.md`.
 
-**Goal:** Enemy picks a composition-weighted plan and executes it faithfully (reusing the A2
-interpreter on the enemy side); resolve R18b (withhold full pre-commit legibility, or rename the v1
-thesis to pre-battle doctrine-reading). **Requirements:** R18, R18b, R11 affinities. **Dependencies:**
-B1. **Files:** enemy-side wiring in `GameStateManager.startScene` + a plan-selection policy.
-**Test scenarios:** composition→plan weighting picks sane plans; enemy executes without mid-battle
-adaptation; determinism.
+**Goal:** Re-run the 3-control-rung agency measurement (`passive` / `plan-static` / `plan-active`
+*player* policy) but with the **enemy executing a battleplan** instead of sitting passive, so its
+concentration/weak-wing structure genuinely *evolves* and there is something for `plan-active`
+intervention to read. Record a directional verdict on the load-bearing R11 doctrine-reading claim that
+the A6 passive-enemy gate could not test. **This is the phase's real go/no-go**; a positive, scale-rising
+`active − static` re-authorizes the rest of Phase B (B1/B2/B4–B6), a flat/negative one sends us to the
+remaining R19b options (reflex-posture-gating; re-rest on legibility).
+
+**Requirements:** R18 (enemy executes a plan — *execution already built*), R19, R19b (the corrected
+`active − static` metric), R11 (doctrine-reading). R18b (static-readable-enemy tension) is **noted, not
+resolved here** — full pre-commit legibility is a B4/B5 concern.
+
+**Dependencies:** A2 (interpreter), A2b (`PlanExecutionMode`), A4 (clock), A5 (sweep). **NOT B1** — the
+existing Assault + Skirmish pair is sufficient to give the enemy an evolving structure.
+
+**What already exists (verified 2026-07-29 — most of the original B3 is done):**
+- Enemy plan *execution* is wired **both** in the harness (`--enemy-plan <name>`, `Main.kt`) **and
+  in-game** (`GameStateManager.startScene` builds a `BattleplanAdmiral` for `TEAM_ENEMY` when
+  `battleplans.enemy` is set, `GameStateManager.kt:1391`).
+- The `--enemy-plan` path currently forces `gateMode` (fixed clock) and runs the enemy `plan-static`.
+- The 3-rung player-policy sweep (A5) and determinism harness exist.
+
+**Remaining work (minimal, per the maintainer's minimal-scope call):**
+- **The CLI already composes** `--player-admiral {passive|plan-static|plan-active} --plan <player>
+  --enemy-plan <enemy>` (verified 2026-07-29): the enemy plan is an independent, already-wired axis, and
+  both plans running turns on gate mode (fixed clock). So **no harness/Main change is needed** — the
+  re-gate is a *sweep script* looping the three player policies with `--enemy-plan` set (the enemy runs
+  `plan-static`, faithful, so the player's active/static contrast is the only moving part).
+- Add one **determinism/honoured-axis test** (`AgencySweepHarnessTest`) locking (1) byte-identical JSONL
+  per `(scenario, seed, player-policy, enemy-plan)` and (2) that a plan-executing enemy produces a
+  *different* battle than a passive one (it emits its own orders) — the guard that the sweep measures
+  intervention against an evolving foe. **DONE.**
+- **Composition-weighted enemy plan-*selector* is DEFERRED** to a later B-unit (in-game use / R18b). For
+  the gate the enemy plan is set explicitly per matchup cell — a selector would only add noise to the
+  numerator.
+- An R21 placeholder cooldown already applies to `plan-active` (A5) — keep it.
+
+**Matchup collection (basic, non-onerous, variety over rigor — maintainer stance):**
+- **Primary (agency numerator):** player doctrine == enemy doctrine (**symmetric**, engine-fair ~50/50
+  baseline) so `active − static` isolates *intervention*, not the Skirmish≫Assault counter-matchup
+  (2026-07-18 head-to-head). Run **Assault-v-Assault** across the 9v9 / 18v18 / 36v36 ladder — the
+  concentration weak-wing *shifts* as both sides manoeuvre, the exact structure A6's passive enemy lacked.
+- **Second symmetric read:** **Skirmish-v-Skirmish** (kite equilibrium; here intervention = *when to
+  close*), at least at the top and bottom of the ladder.
+- **Cross-doctrine colour (not a pass/fail rung):** one **Assault-v-Skirmish** cell — expected imbalanced,
+  recorded to see whether active intervention narrows a losing matchup at all.
+- Keep the seed count adequate for direction (≥ ~50–100/rung; sweeps run in background at ~150× realtime),
+  but do **not** expand the matchup matrix chasing significance — the design underneath is unfinished.
+
+**Pre-registration (directional, written before running — anti-post-hoc, but not a hard statistical bar):**
+- **Direction:** the primary symmetric rung should show `active − static > 0` and **non-decreasing with
+  scale** (the "concentrate + defeat-in-detail rises with numbers" thesis). Working watch-line ≈ **+10 pts
+  at 36v36** — treated as a *signal*, not a certification threshold (contrast A6's committed +25 vs a
+  passive enemy).
+- **Kite-disqualifier** still applies: record cap-hit% / win-by-timer% per rung; a delta driven by
+  clock-exploitation doesn't count.
+- **Explicit judgment clause (maintainer stance):** a *weak-but-present, correctly-signed and
+  scale-rising* delta on an admittedly unfinished design is grounds to **proceed** with the doctrine-
+  reading half of Phase B; a *flat or wrong-signed* delta even here sends us to the remaining R19b options.
+
+**Files:**
+- Test: `tools/sim-runner/.../harness/AgencySweepHarnessTest.kt` — enemy-plan axis honoured + byte-
+  identical per `(scenario, seed, player-policy, enemy-plan)`. **DONE** (no production code change: the
+  `--enemy-plan` × `--player-admiral` composition already exists in `Main.kt`).
+- Create: `docs/playtest-notes/YYYY-MM-DD-battleplans-b3-agency-regate.md` (pre-registration → results →
+  directional verdict), and a `.context/` sweep script (resumable, background).
+
+**Test scenarios:** enemy holds its plan across all three player rungs deterministically; `plan-active`
+vs `plan-static` diverge **semantically** vs a *plan-executing* (not passive) enemy; symmetric matchup
+baseline is ~50/50 for `plan-static`-v-`plan-static`; determinism per `(scenario, seed, policy, enemy-plan)`.
+
+**Verification:** one sweep command produces the enemy-plan × player-policy × scale matrix with the
+corrected metric fields; a directional, pre-registered re-gate verdict is recorded; the doctrine-reading
+half of the thesis is tested against the opponent it actually requires.
 
 - [ ] **Unit B4: Player interaction — plan-gated verbs + R21 cooldown + detach/release + re-plan + pre-battle selection**
 
@@ -604,6 +699,32 @@ Phase-4 §9 checkpoint note + design-doc fold-back. **Requirements:** R10, R11, 
 **Dependencies:** B1–B5. **Files:** harness pentagram scenarios; `docs/playtest-notes/...-phase4-checkpoint.md`;
 `docs/game_design.md` §9/§10 fold-back. **Verification:** pentagram within tolerance (or documented
 fallback); tell probe ≥ ~80% at both scales; §9 verdict recorded.
+
+### Design-space backlog (surfaced at B3 kickoff, 2026-07-29 — must land before doctrine balance is meaningful)
+
+The maintainer's B3 balance stance rests on this: **current matchup outcomes are measured on an
+unfinished combat model.** Several features will move large/small-ship and concentrate/disperse
+interactions enough that tuning to soft pentagram edges (R10) now would be premature. These are tracked
+here as **upcoming plan segments** (own brainstorm→plan each; not blockers for the B3 re-gate), roughly
+in dependency order:
+
+- **Intelligent starting-formation positioning.** Spawn formations (Tier-1 concentrate/disperse) place
+  ships by simple rule, not by role/threat geometry. A doctrine's opening shape is a big lever on the
+  Assault-crosses-the-gap problem (2026-07-18). *→ separate plan; likely extends `Battleplan` formation
+  data + `GameStateManager` spawn.*
+- **Evasive ship movement (esp. large-vs-small).** Ships don't actively evade; small ships should exploit
+  agility vs large ships. This interacts strongly with the next two. *→ separate plan; L0 piloting.*
+- **Shot deviation × ship-size interaction.** The projectile-deviation mechanic is spiked but unlanded
+  (`docs/brainstorms/2026-07-26-projectile-deviation-doctrine-balance-requirements.md`,
+  `docs/playtest-notes/2026-07-26-deviation-balance-spike.md`); combined with evasion it reshapes
+  large-vs-small hit rates. *→ its own feature (built regardless, per prior direction).*
+- **Ship resilience / TTK tuning.** Ships die faster than the maintainer wants; raising resilience will
+  significantly change every interaction (kiting value, concentration risk, clock relevance). *→ separate
+  balance pass; touches `fleet_design.md` TTK targets + resolver.*
+
+**Implication for B3:** read the re-gate as *directional evidence on an evolving base*, re-validate the
+pentagram/balance only **after** these land (B6 or a later balance phase), and do not hard-tune matchups
+to the current numbers.
 
 ## System-Wide Impact
 
