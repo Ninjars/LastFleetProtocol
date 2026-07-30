@@ -170,4 +170,8 @@
     <string name="command_combat_engaged">Engaged</string>
     <string name="command_identity_format">%1$s · %2$s</string>
     <string name="command_posture_toggle_format">%1$s: %2$s</string>
+    <string name="command_doctrine_label">Doctrine</string>
+    <string name="command_doctrine_concentrate">Concentrate</string>
+    <string name="command_doctrine_faithful">Faithful</string>
+    <string name="command_doctrine_cooldown_format">%1$s (%2$ds)</string>
 </resources>

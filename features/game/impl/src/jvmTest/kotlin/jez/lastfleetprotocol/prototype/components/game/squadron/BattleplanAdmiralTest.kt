@@ -9,6 +9,7 @@ import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.BattleplanP
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -60,6 +61,41 @@ class BattleplanAdmiralTest {
         assertEquals(FocusFire.Squadron("e-weak"), hammer.focusFire)
         assertNull(hammer.flankOverride, "the hammer keeps its own lane — movement is lane-aware, not forced across")
         assertTrue(phaseEvents.isEmpty(), "single-phase plan — no phase transition")
+    }
+
+    @Test
+    fun manualIntervening_concentratesHammerMassOnTheWeakWing_thenRevertsWhenOff() {
+        // B4.1: a STATIC player plan executes faithfully until the human toggles Concentrate, at which
+        // point it drives the same mass-concentration lever the ACTIVE gate rung used (hammer flanks the
+        // weakest wing's side). Toggling back reverts to lane-aware faithful execution.
+        val van = squad("van", Ship.TEAM_PLAYER, member("v0", 0f, 0f))
+        val hammer = squad("hammer", Ship.TEAM_PLAYER, member("h0", 0f, 50f))
+        val own = listOf(van, hammer)
+        val enemy = listOf(strongEnemy(), weakEnemy()) // weak wing on +Y (CCW side)
+        val admiral = BattleplanAdmiral(
+            plan = BattleplanPresets.assault(vanSquadrons = listOf("van"), hammerSquadrons = listOf("hammer")),
+            teamId = Ship.TEAM_PLAYER,
+            cadenceMs = 1_000, // STATIC (faithful) by default
+        )
+        assertTrue(admiral.hasConcentratingRole, "Assault fields an enveloping division")
+
+        // Faithful: the hammer keeps its own lane (no mass override).
+        admiral.command(own, enemy, deltaMs = 1_000)
+        assertFalse(admiral.isIntervening)
+        assertNull(hammer.flankOverride, "faithful execution is lane-aware")
+
+        // Human toggles Concentrate → the hammer commits mass onto the weak (+Y/CCW) wing.
+        admiral.setManualIntervening(true)
+        admiral.command(own, enemy, deltaMs = 1_000)
+        assertTrue(admiral.isIntervening)
+        assertEquals(OrbitDirection.CounterClockwise, hammer.flankOverride, "mass concentrates on the weak wing's side")
+        assertEquals(FocusFire.Squadron("e-weak"), hammer.focusFire)
+
+        // Toggle back to faithful → the mass override is dropped.
+        admiral.setManualIntervening(false)
+        admiral.command(own, enemy, deltaMs = 1_000)
+        assertFalse(admiral.isIntervening)
+        assertNull(hammer.flankOverride, "reverting to faithful drops the mass override")
     }
 
     @Test

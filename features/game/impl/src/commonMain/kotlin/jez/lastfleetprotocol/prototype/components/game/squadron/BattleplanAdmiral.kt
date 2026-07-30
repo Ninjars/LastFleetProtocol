@@ -54,11 +54,31 @@ class BattleplanAdmiral(
     private var enemyStartCounts: Map<String, Int>? = null
 
     /**
-     * The squadron id concentration is focused on. Latched (static semantics): set on the first beat a
-     * concentrating role is committed and re-selected only when the current target is eliminated. A2b's
-     * active mode overrides [chooseConcentrationTarget] to re-pick every beat.
+     * The squadron id concentration is focused on. Latched (faithful semantics): set on the first beat a
+     * concentrating role is committed and re-selected only when the current target is eliminated. While
+     * intervening (ACTIVE or human-toggled) [chooseConcentrationTarget] re-picks the weakest wing every beat.
      */
     private var concentrationTargetId: String? = null
+
+    /**
+     * Human-commanded intervention latch (Unit B4). When `true`, a STATIC player plan executes the same
+     * [ScriptedInterventionPolicy] the ACTIVE gate rung uses (re-target + mass-concentrate the hammer on
+     * the weakest wing, commit early) — so a person can invoke, on demand, the lever B3 validated. Off by
+     * default; a plan authored ACTIVE always intervenes regardless. Toggled via [setManualIntervening].
+     */
+    private var manualIntervening: Boolean = false
+
+    /** Whether this admiral is currently intervening (authored ACTIVE, or human-toggled on a STATIC plan). */
+    val isIntervening: Boolean get() = mode == PlanExecutionMode.ACTIVE || manualIntervening
+
+    /** Turn the human intervention latch on/off (B4 "Concentrate" verb). No-op on an ACTIVE-authored plan. */
+    fun setManualIntervening(on: Boolean) {
+        manualIntervening = on
+    }
+
+    /** Whether this plan fields a concentrating (enveloping) division — gates the "Concentrate" verb UI. */
+    val hasConcentratingRole: Boolean
+        get() = plan.divisions.any { it.role.profile.movement.concentratesFire }
 
     override fun command(ownSquadrons: List<Squadron>, opposingSquadrons: List<Squadron>, deltaMs: Int) {
         msSinceDecision += deltaMs
@@ -77,8 +97,10 @@ class BattleplanAdmiral(
             anyOwnEngaged = anyOwnEngaged,
             minEnemyWingFraction = minEnemyWingFraction(opposingSquadrons),
         )
-        // ACTIVE intervention re-times: commit early off a live "opening" read, ahead of the trigger.
-        val forceAdvance = mode == PlanExecutionMode.ACTIVE && ScriptedInterventionPolicy.shouldForceAdvance(signals)
+        // Intervention (authored ACTIVE or human-toggled) re-times: commit early off a live "opening"
+        // read, ahead of the trigger.
+        val intervening = isIntervening
+        val forceAdvance = intervening && ScriptedInterventionPolicy.shouldForceAdvance(signals)
         val previous = phaseState
         phaseState = PlanPhaseMachine.advance(plan.phases, previous, beatMs, signals, forceAdvance = forceAdvance)
         if (phaseState.index != previous.index) {
@@ -94,12 +116,12 @@ class BattleplanAdmiral(
         val committed = PlanPhaseMachine.committedRoles(plan.phases, phaseState.index)
 
         // --- Resolve the concentration target (the wing to focus fire on). ---------------------
-        concentrationTargetId = chooseConcentrationTarget(opposingSquadrons, committed)
+        concentrationTargetId = chooseConcentrationTarget(opposingSquadrons, committed, intervening)
 
-        // ACTIVE-only mass lever: the weakest enemy wing's *side*, so the enveloping (hammer) division
-        // physically concentrates there (defeat-in-detail) instead of flanking on its own lane. Null in
-        // STATIC (never re-derives a flank side) or when the geometry is degenerate → keep Auto.
-        val concentrationFlankSide = if (mode == PlanExecutionMode.ACTIVE) {
+        // Intervention-only mass lever: the weakest enemy wing's *side*, so the enveloping (hammer)
+        // division physically concentrates there (defeat-in-detail) instead of flanking on its own lane.
+        // Null when faithful (never re-derives a flank side) or when the geometry is degenerate → Auto.
+        val concentrationFlankSide = if (intervening) {
             ScriptedInterventionPolicy.concentrationFlankSide(ownSquadrons, opposingSquadrons)
         } else {
             null
@@ -118,20 +140,23 @@ class BattleplanAdmiral(
     }
 
     /**
-     * Pick the squadron concentration focuses on. [PlanExecutionMode.STATIC] latches the weakest wing on
-     * the first committed concentrating beat and holds it (re-selecting only when the latched target is
-     * eliminated) — the "plan can't see the wing shift" control. [PlanExecutionMode.ACTIVE] delegates to
-     * [ScriptedInterventionPolicy.reTarget] and re-picks the currently-weakest wing every beat.
+     * Pick the squadron concentration focuses on. Faithful execution latches the weakest wing on the
+     * first committed concentrating beat and holds it (re-selecting only when the latched target is
+     * eliminated) — the "plan can't see the wing shift" control. While [intervening] (ACTIVE or
+     * human-toggled) it delegates to [ScriptedInterventionPolicy.reTarget], re-picking the weakest wing.
      */
-    private fun chooseConcentrationTarget(opposing: List<Squadron>, committedRoles: Set<DivisionRole>): String? {
+    private fun chooseConcentrationTarget(
+        opposing: List<Squadron>,
+        committedRoles: Set<DivisionRole>,
+        intervening: Boolean,
+    ): String? {
         val concentrationActive = committedRoles.any { it.profile.movement.concentratesFire }
         if (!concentrationActive) return concentrationTargetId
-        return when (mode) {
-            PlanExecutionMode.ACTIVE -> ScriptedInterventionPolicy.reTarget(opposing)
-            PlanExecutionMode.STATIC -> {
-                val latchedAlive = concentrationTargetId?.let { id -> opposing.any { it.squadronId == id && !it.isEliminated() } } ?: false
-                if (latchedAlive) concentrationTargetId else DoctrineGeometry.weakestOpposing(opposing)?.squadronId
-            }
+        return if (intervening) {
+            ScriptedInterventionPolicy.reTarget(opposing)
+        } else {
+            val latchedAlive = concentrationTargetId?.let { id -> opposing.any { it.squadronId == id && !it.isEliminated() } } ?: false
+            if (latchedAlive) concentrationTargetId else DoctrineGeometry.weakestOpposing(opposing)?.squadronId
         }
     }
 

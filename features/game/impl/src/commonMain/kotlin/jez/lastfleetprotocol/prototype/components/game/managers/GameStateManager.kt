@@ -986,6 +986,14 @@ class GameStateManager(
 
     val commandState: StateFlow<CommandUiState> get() = commandManager.state
 
+    /** The player's doctrine command seam (B4.1) — the plan-relative "Concentrate" verb + R21 cooldown. */
+    val doctrineCommandManager: DoctrineCommandManager = DoctrineCommandManager()
+
+    val doctrineCommandState: StateFlow<DoctrineCommandUiState> get() = doctrineCommandManager.state
+
+    /** Toggle the player plan's mass-concentration intervention (B4.1). No-op with no plan / on cooldown. */
+    fun toggleDoctrineConcentration() = doctrineCommandManager.toggleConcentration()
+
     /** Round-trip forwarders (mirrors [setRangeRingsVisible]); the VM calls these from `accept`. */
     fun selectSquadron(squadronId: String) = commandManager.selectSquadron(squadronId)
     fun issueOrder(order: StandingOrder) = commandManager.issueOrder(order)
@@ -1420,6 +1428,10 @@ class GameStateManager(
                 AdmiralKind.SCRIPTED -> ScriptedAdmiral()
             }
 
+        // B4.1: bind the doctrine command seam to the player's plan (null when the player runs none),
+        // so the "Concentrate" verb can toggle its mass-concentration intervention.
+        doctrineCommandManager.bind(this.playerAdmiral as? BattleplanAdmiral)
+
         // Cache lastLaunched as soon as the spawn loop is done (item B unit 2a
         // pattern). Doing this BEFORE the camera setup means a hypothetical
         // throw from setCameraPosition / setScaleFactor doesn't leave
@@ -1601,6 +1613,8 @@ class GameStateManager(
             opposingSquadrons = activeEnemySquadrons,
             deltaMs = deltaTimeInMilliseconds,
         )
+        // B4.1: advance the doctrine-command R21 cooldown clock (UI/gating only; no combat effect).
+        doctrineCommandManager.tick(deltaTimeInMilliseconds)
 
         // Per-frame fleet geometry (fleet-relative command model): compute the two fleet centres
         // ONCE before any per-squadron work, then derive each side's geometry (own/enemy centre)

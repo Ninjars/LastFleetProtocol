@@ -218,6 +218,20 @@ private fun GameScreen(
             )
         }
 
+        // Doctrine command bar (B4.1): fleet-level "Concentrate" verb, top-left, clear of the bottom
+        // squadron bar. Self-hides when the player runs no plan. Sibling to the viewport (no full-size
+        // pointerInput → pan/zoom unaffected).
+        if (!state.isPaused && state.gameResult == null) {
+            DoctrineCommandBar(
+                doctrineState = state.doctrineCommandState,
+                onIntent = { eventHandler.accept(it) },
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(16.dp),
+            )
+        }
+
         // Pause menu overlay
         if (state.isPaused) {
             OverlayMenu(

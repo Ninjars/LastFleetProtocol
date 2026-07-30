@@ -678,7 +678,21 @@ baseline is ~50/50 for `plan-static`-v-`plan-static`; determinism per `(scenario
 corrected metric fields; a directional, pre-registered re-gate verdict is recorded; the doctrine-reading
 half of the thesis is tested against the opponent it actually requires.
 
-- [ ] **Unit B4: Player interaction — plan-gated verbs + R21 cooldown + detach/release + re-plan + pre-battle selection**
+- [~] **Unit B4: Player interaction — plan-gated verbs + R21 cooldown + detach/release + re-plan + pre-battle selection**
+
+  - [x] **B4.1 — "command your doctrine" (DONE 2026-07-30, layer-on-top).** The player runs a battleplan
+    (`startScene(battleplans.player)`, STATIC by default) *and* can trigger the mass-concentration
+    intervention B3 validated via a fleet-level **Concentrate** verb, gated by an R21 cooldown — the human
+    doing, on demand, what the scripted ACTIVE proxy did. `BattleplanAdmiral` gains a human-toggled
+    `manualIntervening` latch that reuses the exact `intervening` path (STATIC-without-toggle stays
+    byte-identical → sweeps/determinism untouched); new `DoctrineCommandManager` (`bind`/`toggle`/`tick`
+    cooldown + `DoctrineCommandUiState`) owned by `GameStateManager`; `GameIntent.ToggleDoctrineConcentration`
+    + VM routing; `DoctrineCommandBar` (top-left, self-hides w/o a plan, disable-with-reason on cooldown);
+    strings in `:components:design`. Free-form per-squadron bar stays (layer-on-top). Reachable via the
+    launcher doctrine ladder (pick a Player doctrine). Tested: admiral latch 5/5, manager 4/4, geometry 5/5;
+    composeApp compiles. **Deferred to later B4 slices:** detach/release, re-plan, richer plan-gated verb
+    set, a dedicated pre-battle plan-picker UI (B4.1 uses the existing launcher assignment). R21-on-harness
+    re-verify N/A (manual verb isn't in the headless sweep; the sweep already respects the ACTIVE path).
 
 **Goal:** The agency verbs (R16): plan-gated/plan-relative tempo verbs from the plan phase machine +
 universal set (retreat, reassign-to-division) + detach/release escape hatch + re-plan (physical
