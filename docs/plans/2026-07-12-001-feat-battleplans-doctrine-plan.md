@@ -559,6 +559,18 @@ recorded; a documented Phase-B go/no-go scoped to the concentration+intervention
 > reasonable variety of interactions**, reads the agency signal **directionally**, and is willing to make
 > a go/no-go call **not 100% pinned by the win-rate outcome**. The deeper design-space features are
 > tracked below (see *Design-space backlog*), not blockers for B3.
+>
+> **Phase B sequencing decision (post-B3, 2026-07-30).** With the concentration+intervention pillar
+> validated via a *scripted* proxy, the product goal is to let a **human** do what the proxy did. So we
+> **lead Phase B with B4 → B5** (player plan-relative verbs + legibility UI) on the *existing* Assault +
+> Skirmish roster, and **DEFER B1** (the 3 extra plans Line/Encircle/Flank) and its balancing until the
+> combat design-space lands (formations, evasion, deviation×size, resilience/TTK — see *Design-space
+> backlog*). Rationale: more plans = more matchups to balance, and the maintainer's stance is that
+> balancing the current combat model is premature; B4/B5 deliver the actual agency (human-in-the-loop) and
+> depend only on the shipped sim + the two MVP plans. **B2** (doctrine classifier / CIC read) can slot
+> before or alongside B5 (it feeds the legibility callout). Revised order: **B4 → B5 (+ B2) →
+> [design-space features] → B1 → B6 validation.** B4's stated dependency on B1 is relaxed to A2 + the MVP
+> roster.
 
 - [ ] **Unit B1: Remaining plans (Line, Encircle, Flank) + role-library completion**
 
