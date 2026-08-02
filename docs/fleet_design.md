@@ -1,10 +1,11 @@
 # Fleet Design — Keels, Hulls, Ships & Weapons (v1 proposal)
 
-**Status:** Design proposal, 2026-07-03. Grounded in the Phase 3 impact model as implemented
+**Status:** Design proposal, updated 2026-08-02. Grounded in the Phase 3 impact model as implemented
 (`KineticImpactResolver`, directional hybrid armour, area bursts, seeded RNG, evasion to-hit).
 **Supersedes** the ad-hoc numbers in `default_ships/*.json` + `turret_guns.json` (the Phase 3
-validation fleet) once implemented. Subordinate to `docs/game_design.md`; feeds Phase 4
-("Ships you authored") and answers much of S1/S4 early.
+validation fleet) only as its relationships are validated. Subordinate to `docs/game_design.md`.
+Foundation A takes a curated light/medium/heavy subset from this proposal and may revise it to pass
+named interaction gates; authoring the complete roster belongs to the later mechanics/content expansion.
 
 **What this document is:** a coherent top-down derivation of keel classes → armour tiers →
 weapon tiers → hull outlines → ship roster, tuned so class roles are *expressible on the
@@ -18,7 +19,9 @@ rediscovering relationships.
 1. **Roles are expressed through the penetration matrix, not HP pools.** Who can hurt whom,
    on which facing, at what range — that matrix *is* the class system. Evasion and rate of
    fire express it against small targets; armour hardness/density express it against big guns.
-2. **The counter-triangle.** Screens kill lights. Lights harass mediums and raid heavy flanks.
+2. **The counter relationships.** Screens kill exposed lights. Lights harass mediums and punish an
+   isolated heavy by reaching and slowly degrading its rear, but are not a guaranteed counter when a
+   mixed formation can respond.
    Hunter-killers and bombers crack heavies. Heavies delete mediums and shrug off lights.
    Superheavies are siege pieces that need escorts. No class is safe from everything;
    no class kills everything.
@@ -29,8 +32,9 @@ rediscovering relationships.
    - Hard counter (screen vs interceptor): mission-kill in **15–30 s** of sustained fire.
    - Favourable (heavy vs medium): **30–60 s**, taking only superficial return damage.
    - Peer (like vs like, HK-pack vs heavy): **60–120 s**, mutual attrition.
-   - Mismatch (interceptor vs battleship): effectively **never** inside one battle, both ways,
-     barring a lucky deep hit — the "battleship gets lucky" story.
+   - Mismatch (single light vs heavy front/side): effectively **never** inside one battle. A coordinated
+     light squadron with sustained rear access can win slowly enough for supporting ships to respond;
+     heavy main-gun hits threaten lights but tend to over-penetrate and deposit limited damage.
 5. **The lift budget is mass.** A keel levitates a fixed total mass. Armour, turrets and
    modules spend it; the remainder is thrust-to-weight (speed/agility). This makes the
    armour-vs-guns-vs-speed trade physical and legible — it is Pillar 1's trade-off structure.
@@ -201,11 +205,10 @@ authored values.
 - **Debug overlay:** a toggleable radar layer (like range rings) draws each turret's arc wedge + live
   facing — dev aid for authoring/tuning arcs.
 
-**Balance role (doctrine layer / Phase 4).** Forward arcs are the R10 soft-edge lever: they soften the
-Skirmish-vs-Assault matchup to ~56–58% Skirmish dominance at 18v18/36v36 by elimination (9v9 stays hot).
-The Skirmish-vs-Skirmish mirror is a high-variance kite-to-clock equilibrium (a knife-edge, not a fixed
-side bias) — see `docs/playtest-notes/2026-07-26-turret-arcs-balance-gate.md`. Future tuning: the 9v9 hot
-cell, the Skirmish-mirror variance, and per-class arc/traverse differentiation.
+**Foundation-A role.** Forward arcs make threat-facing and rear access mechanically readable. The July
+Skirmish-vs-Assault softening result remains evidence that facing can affect outcomes, not a balance
+target. Foundation A retunes class-specific arcs and traverse against the isolated-heavy and staged
+condition-change behaviour gates; full doctrine matchup tuning waits until those behaviours pass.
 
 ---
 
@@ -447,7 +450,8 @@ nothing, so practical TTK runs ~1.5–2× the naive number; DC repair extends fu
 | Harrier vs Sparrowhawk | 3 PDCs bearing × 21 raw dps × 65% hit, immediate HE pierce vs ~120 HP pool | **15–30 s** | hard counter ✓ |
 | Harrier vs Petrel (frontal) | 80% hit but front face d4 > 1.6 → strip phase first | **~2 passes** | bombers need escorts ✓ |
 | Redoubt vs Harrier | 2 turrets bearing, 60% hit, full-payload bursts (margin 9 < cutoff 12) vs ~430 pool | **30–60 s** | favourable ✓ |
-| Harrier vs Redoubt (return) | 100% hit but d6 → pierce blocked for ~40+ hits/segment | **>4 min** | superficial ✓ |
+| Harrier squadron vs Redoubt (front/side) | light fire largely glances or strips armour slowly | **>4 min** | superficial ✓ |
+| Harrier squadron vs Redoubt (sustained rear) | coordinated rear access slowly opens thin armour and disables aft systems | **90–180 s total pressure; 30–90 s from clear failure to loss** | isolation threat; rescue window ✓ |
 | Sparrowhawk vs Redoubt | 10% hit × overpen (16 dmg) each way ≈ nothing | **≫ 5 min** both ways | mutual futility ✓ |
 | 2× Shrike vs Bastion (flank) | 6 Pikes, ~100% hit, 13 m pens deepening as segments weaken | **60–120 s** | peer/pack ✓ |
 | Bastion vs Shrike (return) | Rams 70% hit + Hammer wings vs ev 0.30 | kills one Shrike in **~45–60 s** | packs required ✓ |
@@ -491,11 +495,11 @@ The tier spread exposes real limits in the current resolver. In priority order:
   chord along the shot line, and over-penetrate when computed depth exceeds ~0.9× chord —
   making calibre-vs-hull-size emergent rather than encoded per-weapon (`apOverpenCutoff`
   becomes a fallback). Removes the current oddity of 40 m fuse depths inside 30 m hulls.
-- **R-D (recommended, Phase-2 payoff): speed-scaled evasion.**
+- **R-D (required by Foundation A): speed-scaled evasion plus bounded active evasion.**
   `effEvasion = authored × (0.35 + 0.65 × currentSpeed / maxSpeed)`. A parked interceptor is
-  a target; evasion becomes something ships *do*, not something they *have*. This directly
-  attacks the Phase 2 INCONCLUSIVE confound ("passive play is viable") — stationary
-  focus-fire fleets become punishable.
+  a target; evasion becomes something ships *do*, not something they *have*. Add small, threat-aware
+  speed and heading changes against distant incoming fire while preserving formation intent. Exact
+  bounds are characterized through Foundation A's isolated-heavy approach gate.
 - **R-E (verify): negative `toHitModifier`.** The Sunderer uses −0.10; confirm the resolver
   doesn't clamp toHit at 0 before the miss computation.
 
@@ -518,10 +522,11 @@ Fire-control / signals / aux modules remain deferred per `game_design.md` S4.
 
 ## 11. Validation checklist
 
-1. Author the seven weapons and eight ships as JSON; convexity + shared-edge check in the dev
-   builder; budget sheets recomputed from actual masses.
-2. Implement R-A and R-B (minimum); R-C/R-D behind the same tuning pass if cheap.
-3. Scripted scenario per §8 row (seeded RNG makes these reproducible regression baselines —
+1. Select and author the minimum real light/medium/heavy reference subset needed by Foundation A;
+   recompute actual masses and verify convexity/shared edges. Do not author the full roster yet.
+2. Implement only the mechanics required by the named gates, including the armour relationships,
+   bounded active evasion, and weapon-authored deviation. Characterize each before tuning.
+3. Scripted scenario per applicable §8 row (seeded RNG makes these reproducible regression baselines —
    the I3 payoff). Record TTK; tune to bands with the knob order given in §8. **Run these as
    `:tools:sim-runner` sweeps** (`docs/ai_workflows.md` Workflow 6): each §8 matchup is a scenario
    preset, `--seeds 0..N` gives the distribution, and `summary.jsonl` yields TTK/outcome directly.
@@ -529,10 +534,12 @@ Fire-control / signals / aux modules remain deferred per `game_design.md` S4.
    baseline. (Note: the current `default_ships`/`turret_guns` are the pre-rebalance validation fleet
    — a `heavy-mirror` sweep on them shows ~5 s mutual annihilation, exactly the gap this retune closes;
    see `docs/playtest-notes/2026-07-05-headless-sim-harness-u6-baseline-agency.md`.)
-4. Whole-fleet battles: mixed line (1 Redoubt + 2 Kestrel + 1 Harrier) vs mirror; then
-   asymmetric (Sovereign + screens vs Shrike/Petrel raiders ×8), driven as sim-runner sweeps.
-   Verify battle duration ~5 min and that the §8 stories actually occur and *read* on the radar
-   (turret-silenced icons, cook-off events, withdrawals).
+4. Run Foundation A's isolated-heavy gate, then its staged condition-change gate: even primary line
+   divisions of one heavy and two medium squadrons engage before a separate light division arrives on
+   one flank, threatens the heavies' rear arcs, and prompts defending mediums to screen. Mirror flank
+   ownership and vary range, bearing, offset, arrival geometry, and tuning/holdout seed; verify role
+   behaviour, opening-order contrast, reaction windows, and radar readability before any doctrine
+   matchup matrix.
 5. Fold results back: update this doc's numbers, revise `docs/ship.md` / `docs/weapons.md`
    per the docs-never-rot rule, and record baked-in assumptions in `docs/tech-debt.md`.
 

@@ -8,6 +8,10 @@ origin: docs/playtest-notes/2026-07-26-deviation-balance-spike.md
 
 # Turret Firing Arcs — Doctrine-Balance (Anti-Kite) Lever
 
+> **Roadmap note (2026-08-02):** implementation remains complete. Its doctrine matchup result is
+> historical evidence, not a current balance target. Foundation A reuses firing arcs as the mechanic
+> that makes heavy threat-facing and rear vulnerability readable.
+
 ## Overview
 
 Author real per-hull turret **firing arcs** on the bundled fleet so that limited rear coverage
@@ -604,10 +608,9 @@ the spike note and this plan.
 
 ## Documentation / Operational Notes
 
-- `docs/fleet_design.md` gains a per-hull-class firing-arc layout; `docs/ai_workflows.md` Workflow 6 can
-  note the arc-balance sweep alongside the agency sweep.
-- On B3 completion, the battleplans §9 fold-back should record arcs as the balance-model decision that
-  enabled the doctrine triangle.
+- `docs/fleet_design.md` records the shipped firing-arc layout and its Foundation-A role.
+- Preserve the arc-balance sweep as evidence that facing changes outcomes; do not tune back to its
+  July doctrine percentages before the autonomous behaviour gates pass.
 
 ## Sources & References
 

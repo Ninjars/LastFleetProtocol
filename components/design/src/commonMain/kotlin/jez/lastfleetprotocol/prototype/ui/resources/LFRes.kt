@@ -170,6 +170,10 @@ import lastfleetprotocol.components.design.generated.resources.command_combat_un
 import lastfleetprotocol.components.design.generated.resources.command_combat_engaged
 import lastfleetprotocol.components.design.generated.resources.command_identity_format
 import lastfleetprotocol.components.design.generated.resources.command_posture_toggle_format
+import lastfleetprotocol.components.design.generated.resources.command_doctrine_label
+import lastfleetprotocol.components.design.generated.resources.command_doctrine_concentrate
+import lastfleetprotocol.components.design.generated.resources.command_doctrine_faithful
+import lastfleetprotocol.components.design.generated.resources.command_doctrine_cooldown_format
 import lastfleetprotocol.components.design.generated.resources.megrim_regular
 import lastfleetprotocol.components.design.generated.resources.sairacondensed_black
 import lastfleetprotocol.components.design.generated.resources.sairacondensed_bold
@@ -381,6 +385,10 @@ object LFRes {
         val command_combat_engaged: StringResource = Res.string.command_combat_engaged
         val command_identity_format: StringResource = Res.string.command_identity_format
         val command_posture_toggle_format: StringResource = Res.string.command_posture_toggle_format
+        val command_doctrine_label: StringResource = Res.string.command_doctrine_label
+        val command_doctrine_concentrate: StringResource = Res.string.command_doctrine_concentrate
+        val command_doctrine_faithful: StringResource = Res.string.command_doctrine_faithful
+        val command_doctrine_cooldown_format: StringResource = Res.string.command_doctrine_cooldown_format
     }
 
     object Font {

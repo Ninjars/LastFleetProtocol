@@ -1,12 +1,34 @@
 ---
 title: "feat: Battleplans / doctrine layer (Phase 4)"
 type: feat
-status: active
+status: superseded
 date: 2026-07-12
+updated: 2026-08-02
 origin: docs/brainstorms/2026-07-04-battleplans-doctrine-requirements.md
 ---
 
 # Battleplans / Doctrine Layer (Phase 4)
+
+> **Superseded 2026-08-02.** Units A1–A6, B3, and B4.1 remain a record of shipped experiments and
+> reusable infrastructure. Every incomplete unit in this document is retired as an active task.
+> `docs/game_design.md` §9 is the roadmap; Foundation A is specified by
+> `docs/plans/2026-08-02-001-feat-autonomous-combat-foundation-plan.md`.
+
+## Roadmap disposition
+
+- **Foundation A:** replaces the old design-space backlog with one behaviour-first work unit covering
+  role-aware formations, persistent division intent, active evasion, projectile deviation, coordinated
+  fire control, threat-facing, the curated reference roster, and reaction-time tuning.
+- **Foundation B:** will define the human/AI Fleet Admiral surface around division goals, goal events,
+  and inter-division coordination. B4.1's Concentrate path may be reused as plumbing, but does not define
+  the interaction model.
+- **Mechanics/content expansion:** owns the broader roster and full balance work after Fleet Admiral
+  agency is validated.
+- **Foundation C:** may revisit additional plans, doctrine recognition, faction/commander doctrine,
+  and sophisticated multi-division choreography.
+- **Retired rather than deferred:** the five-plan pentagram as the next gate, the July classifier/CIC
+  scope, plan-gated squadron micro, detach/release and re-plan as assumed player verbs, and old-doctrine
+  win-rate targets.
 
 ## Overview
 
@@ -543,24 +565,16 @@ Phase B.
 **Verification:** a pilot-anchored, pre-registered verdict; kite-disqualifier and 36v36-cost checks
 recorded; a documented Phase-B go/no-go scoped to the concentration+intervention claim.
 
-### Phase B — Full doctrine build (only if A6 passes; units firm up post-gate)
+### Archived Phase B — superseded future scope
 
-> **A6 FAILED (2026-07-15) → B3 re-gate PASSED (2026-07-29).** A6's `active − static` was −14/−1/−1 vs a
-> **passive** enemy (nothing to intervene on). Unit B3 pulled the plan-executing enemy forward and, after
-> strengthening the intervention with a physical mass-concentration lever (Round 2), measured
-> `active − static` = **+1 / +18 / +14** at 9v9/18v18/36v36 — positive, scale-present, elimination-driven.
-> **The concentration+intervention (R11) pillar holds → Phase B is authorized on that claim**
-> (`docs/playtest-notes/2026-07-29-battleplans-b3-agency-regate.md`). B3 was **de-coupled from B1** (used
-> the existing Assault + Skirmish pair). B1/B2/B4–B6 may now proceed; the *doctrine-reading* (classify +
-> counter) half still firms up via B2 + an enemy plan-selector. **Balance stance (maintainer, 2026-07-29):**
-> current matchups are measured on an unfinished design (formations aren't intelligently positioned;
-> evasive movement, shot deviation × ship-size, and ship resilience/TTK are all unlanded and will move
-> interactions substantially). So the re-gate uses a **basic, non-onerous matchup collection covering a
-> reasonable variety of interactions**, reads the agency signal **directionally**, and is willing to make
-> a go/no-go call **not 100% pinned by the win-rate outcome**. The deeper design-space features are
-> tracked below (see *Design-space backlog*), not blockers for B3.
+> **Historical result:** A6 failed against a passive enemy, then B3 found a positive, scale-present
+> intervention signal against a plan-executing enemy after adding physical mass concentration
+> (`active − static` = +1 / +18 / +14 at 9v9/18v18/36v36). This remains useful evidence that geometry
+> and concentration can matter. It did not validate the final Fleet Admiral interaction model, and it
+> does not authorize the retired units below. The detailed result lives in
+> `docs/playtest-notes/2026-07-29-battleplans-b3-agency-regate.md`.
 
-- [ ] **Unit B1: Remaining plans (Line, Encircle, Flank) + role-library completion**
+- **Retired Unit B1: Remaining plans (Line, Encircle, Flank) + role-library completion**
 
 **Goal:** Author the other three plans + any additional division roles; close the 5-plan roster.
 **Requirements:** R6, R8, R9, R2b. **Dependencies:** A6 PASS. **Files:** extend `Battleplan.kt` roles,
@@ -569,7 +583,7 @@ recorded; a documented Phase-B go/no-go scoped to the concentration+intervention
 centre; Line advances as a formed front) in headless runs; determinism per seed. **Verification:** all
 5 plans execute coherently headless.
 
-- [ ] **Unit B2: Geometry classifier + CIC intel seam (one classifier, two consumers)**
+- **Retired Unit B2: Geometry classifier + CIC intel seam (one classifier, two consumers)**
 
 **Goal:** A classifier (cluster count, spread, closure, bearing drift) that names the enemy doctrine
 with firming confidence — feeding both the CIC callout and the future AI admiral.
@@ -591,17 +605,15 @@ signature classifies correctly; confidence rises over time; ambiguous early fram
   `static − passive` backbone from Round 1 stands (+54 at 36v36). See
   `docs/playtest-notes/2026-07-29-battleplans-b3-agency-regate.md`.
 
-**Goal:** Re-run the 3-control-rung agency measurement (`passive` / `plan-static` / `plan-active`
+**Historical goal:** Re-run the 3-control-rung agency measurement (`passive` / `plan-static` / `plan-active`
 *player* policy) but with the **enemy executing a battleplan** instead of sitting passive, so its
 concentration/weak-wing structure genuinely *evolves* and there is something for `plan-active`
 intervention to read. Record a directional verdict on the load-bearing R11 doctrine-reading claim that
-the A6 passive-enemy gate could not test. **This is the phase's real go/no-go**; a positive, scale-rising
-`active − static` re-authorizes the rest of Phase B (B1/B2/B4–B6), a flat/negative one sends us to the
-remaining R19b options (reflex-posture-gating; re-rest on legibility).
+the A6 passive-enemy gate could not test. Its former go/no-go authority is superseded.
 
-**Requirements:** R18 (enemy executes a plan — *execution already built*), R19, R19b (the corrected
+**Historical requirements:** R18 (enemy executes a plan — *execution already built*), R19, R19b (the corrected
 `active − static` metric), R11 (doctrine-reading). R18b (static-readable-enemy tension) is **noted, not
-resolved here** — full pre-commit legibility is a B4/B5 concern.
+resolved here**; any successor belongs to Foundation B or C rather than the retired B4/B5 scope.
 
 **Dependencies:** A2 (interpreter), A2b (`PlanExecutionMode`), A4 (clock), A5 (sweep). **NOT B1** — the
 existing Assault + Skirmish pair is sufficient to give the enemy an evolving structure.
@@ -666,7 +678,21 @@ baseline is ~50/50 for `plan-static`-v-`plan-static`; determinism per `(scenario
 corrected metric fields; a directional, pre-registered re-gate verdict is recorded; the doctrine-reading
 half of the thesis is tested against the opponent it actually requires.
 
-- [ ] **Unit B4: Player interaction — plan-gated verbs + R21 cooldown + detach/release + re-plan + pre-battle selection**
+- **Retired Unit B4: Player interaction — plan-gated verbs + R21 cooldown + detach/release + re-plan + pre-battle selection**
+
+  - [x] **B4.1 — "command your doctrine" (DONE 2026-07-30, layer-on-top).** The player runs a battleplan
+    (`startScene(battleplans.player)`, STATIC by default) *and* can trigger the mass-concentration
+    intervention B3 validated via a fleet-level **Concentrate** verb, gated by an R21 cooldown — the human
+    doing, on demand, what the scripted ACTIVE proxy did. `BattleplanAdmiral` gains a human-toggled
+    `manualIntervening` latch that reuses the exact `intervening` path (STATIC-without-toggle stays
+    byte-identical → sweeps/determinism untouched); new `DoctrineCommandManager` (`bind`/`toggle`/`tick`
+    cooldown + `DoctrineCommandUiState`) owned by `GameStateManager`; `GameIntent.ToggleDoctrineConcentration`
+    + VM routing; `DoctrineCommandBar` (top-left, self-hides w/o a plan, disable-with-reason on cooldown);
+    strings in `:components:design`. Free-form per-squadron bar stays (layer-on-top). Reachable via the
+    launcher doctrine ladder (pick a Player doctrine). Tested: admiral latch 5/5, manager 4/4, geometry 5/5;
+    composeApp compiles. **Deferred to later B4 slices:** detach/release, re-plan, richer plan-gated verb
+    set, a dedicated pre-battle plan-picker UI (B4.1 uses the existing launcher assignment). R21-on-harness
+    re-verify N/A (manual verb isn't in the headless sweep; the sweep already respects the ACTIVE path).
 
 **Goal:** The agency verbs (R16): plan-gated/plan-relative tempo verbs from the plan phase machine +
 universal set (retreat, reassign-to-division) + detach/release escape hatch + re-plan (physical
@@ -678,7 +704,7 @@ re-verify the A6 delta survives the throttle). **Test scenarios:** a verb is ava
 plan affords it; move-order cooldown blocks a second order within the window; detach drops a squadron
 to raw Phase-2 control; re-plan forces physical re-form (no abstract lockout).
 
-- [ ] **Unit B5: UI legibility — balance bar + battle-time bar, plan tells, CIC callout, verb affordances**
+- **Retired Unit B5: UI legibility — balance bar + battle-time bar, plan tells, CIC callout, verb affordances**
 
 **Goal:** Make doctrine + adjudication legible on the radar: top-edge balance bar (blue/red, draw-band
 shaded) above a battle-time bar (R20 UI); own-plan lanes/division brackets + plan-phase announcements
@@ -691,7 +717,7 @@ compose/UI tests for balance-bar mapping incl. draw band; verb disabled-state re
 cooldown indicator distinct from under-fire state. **Verification:** an observer names both plans from
 the radar picture inside the counter-window.
 
-- [ ] **Unit B6: Full-phase validation — pentagram (18v18) + tell-legibility probe (9v9 & 36v36) + §9 checkpoint**
+- **Retired Unit B6: Full-phase validation — pentagram (18v18) + tell-legibility probe (9v9 & 36v36) + §9 checkpoint**
 
 **Goal:** Run the 5×5 pentagram at 18v18 (soft edges ≈ 60–65%, with a committed fallback if edges
 won't tune), the tell-legibility probe at 9v9 AND 36v36, plus the felt-agency human signal; write the
@@ -700,13 +726,11 @@ Phase-4 §9 checkpoint note + design-doc fold-back. **Requirements:** R10, R11, 
 `docs/game_design.md` §9/§10 fold-back. **Verification:** pentagram within tolerance (or documented
 fallback); tell probe ≥ ~80% at both scales; §9 verdict recorded.
 
-### Design-space backlog (surfaced at B3 kickoff, 2026-07-29 — must land before doctrine balance is meaningful)
+### Design-space backlog — migrated into Foundation A
 
-The maintainer's B3 balance stance rests on this: **current matchup outcomes are measured on an
-unfinished combat model.** Several features will move large/small-ship and concentrate/disperse
-interactions enough that tuning to soft pentagram edges (R10) now would be premature. These are tracked
-here as **upcoming plan segments** (own brainstorm→plan each; not blockers for the B3 re-gate), roughly
-in dependency order:
+The B3 balance stance remains valid: **current matchup outcomes are measured on an unfinished combat
+model.** These concerns are no longer separate upcoming plans. Foundation A integrates them through a
+causal scenario ladder so each mechanic is accepted against a named readable behaviour:
 
 - **Intelligent starting-formation positioning.** Spawn formations (Tier-1 concentrate/disperse) place
   ships by simple rule, not by role/threat geometry. A doctrine's opening shape is a big lever on the
@@ -722,9 +746,9 @@ in dependency order:
   significantly change every interaction (kiting value, concentration risk, clock relevance). *→ separate
   balance pass; touches `fleet_design.md` TTK targets + resolver.*
 
-**Implication for B3:** read the re-gate as *directional evidence on an evolving base*, re-validate the
-pentagram/balance only **after** these land (B6 or a later balance phase), and do not hard-tune matchups
-to the current numbers.
+**Implication for B3:** retain the re-gate only as directional evidence that physical concentration can
+matter. Do not preserve its matchup numbers as targets. Full doctrine balance comes after the Foundation
+A behaviour gates and the later mechanics/content expansion, not through the retired B6 pentagram.
 
 ## System-Wide Impact
 
@@ -761,12 +785,11 @@ to the current numbers.
 
 ## Documentation / Operational Notes
 
-- On Phase-B completion: §9 fold-back inserts **Phase 4 — battleplans** (renumber sectional design to
-  Phase 5), records the consensual-battle premise + R20 clock + R21 cadence as battle-structure
-  decisions (origin fold-back spec).
-- `docs/ai_workflows.md` Workflow 6: document the 3-control-rung agency sweep + `plan-static/plan-active`
-  policies + the fixed-clock rule.
-- `docs/ai_kubriko_constraints.md`: the doctrine layer honours additive-only / byte-identical-digest.
+- This plan is closed; its pending documentation tasks are retired.
+- Preserve the deterministic sweep modes and fixed-clock support as diagnostic tools. They do not set
+  the roadmap or the final skirmish win condition.
+- Future docs must follow `docs/game_design.md` §9 and treat the Foundation A requirements as product
+  authority over this plan's old Phase-B assumptions.
 
 ## Sources & References
 

@@ -7,6 +7,7 @@ import com.pandulapeter.kubriko.manager.ViewportManager
 import com.pandulapeter.kubriko.pointerInput.PointerInputManager
 import jez.lastfleetprotocol.prototype.components.game.GameStateHolder
 import jez.lastfleetprotocol.prototype.components.game.managers.CommandUiState
+import jez.lastfleetprotocol.prototype.components.game.managers.DoctrineCommandUiState
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.GameResult
 import jez.lastfleetprotocol.prototype.components.game.managers.PostureAxis
@@ -51,6 +52,9 @@ sealed interface GameIntent {
 
     /** Cycle the selection's flank-side preference: Auto → Clockwise → Counter-clockwise → Auto. */
     data object CycleFlankPreference : GameIntent
+
+    /** B4.1: toggle the player plan's mass-concentration intervention (the "Concentrate" doctrine verb). */
+    data object ToggleDoctrineConcentration : GameIntent
 }
 
 data class GameState(
@@ -88,6 +92,12 @@ data class GameState(
      * overlay (Unit 8) reads `selectedSquadronId` + `mode` so the bar and plot agree.
      */
     val commandState: CommandUiState = CommandUiState(),
+    /**
+     * Unit B4.1: the player's doctrine command surface (the plan-relative "Concentrate" verb + R21
+     * cooldown), mirrored from `GameStateManager.doctrineCommandManager.state`. The command bar reads
+     * this to render the verb (disabled-with-reason when the player has no plan or the cooldown runs).
+     */
+    val doctrineCommandState: DoctrineCommandUiState = DoctrineCommandUiState(),
 )
 
 sealed interface GameSideEffect {
@@ -138,8 +148,11 @@ class GameVM(
             rings to arcs
         },
         _simSpeed,
-        gameStateManager.commandState,
-    ) { result, paused, layers, simSpeed, commandState ->
+        // Player command surfaces folded into one arg so the typed 5-ary combine still fits (B4.1).
+        combine(gameStateManager.commandState, gameStateManager.doctrineCommandState) { squad, doctrine ->
+            squad to doctrine
+        },
+    ) { result, paused, layers, simSpeed, command ->
         GameState(
             kubriko = gameStateHolder.gameKubriko,
             viewportManager = viewportManager,
@@ -150,7 +163,8 @@ class GameVM(
             showRangeRings = layers.first,
             showTurretArcs = layers.second,
             simSpeedMultiplier = simSpeed,
-            commandState = commandState,
+            commandState = command.first,
+            doctrineCommandState = command.second,
         )
     }.stateIn(
         viewModelScope,
@@ -198,6 +212,7 @@ class GameVM(
             is GameIntent.IssueOrder -> gameStateManager.issueOrder(intent.order)
             is GameIntent.TogglePosture -> gameStateManager.togglePosture(intent.axis)
             GameIntent.CycleFlankPreference -> gameStateManager.cycleFlankPreference()
+            GameIntent.ToggleDoctrineConcentration -> gameStateManager.toggleDoctrineConcentration()
         }
     }
 
