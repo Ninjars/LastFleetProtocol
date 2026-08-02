@@ -478,6 +478,7 @@ Foundation A lands in three phases that follow the product contract's causal sce
 - **Initial gate compositions:** Gate 1 = one light squadron (4 lights) vs 1 isolated heavy. Gate 2 = per side one line division (1 heavy + 2 medium squadrons of 3); one side adds a light division (1 squadron of 4) off-axis. Counts are starting points, tunable during characterization without contract change.
 - **Measurement approach:** all gate metrics derive from recorded events/samples in `battles/<seed>.jsonl` — formation adherence from sampled offset-vs-envelope, threat-facing from sampled facing-vs-dominant-threat bearing, approach survivability from shot-resolution + loss events, overkill from reservation/resolution deltas, response timing from decision-event timestamps vs triggering-condition timestamps.
 - **Presentation of masked legibility (AE14):** reuse the recorder + in-game Test Scenarios launcher — observer watches a live/recorded run with the decision log hidden, then reveals the structured event history for comparison. No new replay subsystem.
+- **Enemy armour class is observable for the estimators (maintainer-settled 2026-08-02):** the U12 expected-damage estimator and U11 threat evaluation may read enemy ship/armour class and facet layout as team-observable state (a ship's class and silhouette are externally visible). Privileged state remains internal: current module damage, goals, responses, and decision thresholds.
 
 ### Deferred to Implementation
 
