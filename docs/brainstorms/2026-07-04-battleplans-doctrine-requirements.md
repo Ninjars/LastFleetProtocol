@@ -1,11 +1,30 @@
 ---
 date: 2026-07-04
-updated: 2026-07-12
+updated: 2026-08-02
 topic: battleplans-doctrine
-status: draft — D1–D4 resolved + validation strategy set + 6-persona document review folded in (2026-07-12 session); ready for /ce:plan once the §9 Phase-3 checkpoint note is written. Not yet adopted into game_design.md §9.
+status: superseded — historical requirements and experiment rationale; no active tasks
 ---
 
 # The Clash of Doctrines — Battleplans (proposed new phase)
+
+> **Superseded 2026-08-02.** This document led to the implemented battleplan experiments, but its
+> central authority model — a standing battleplan coordinating divisions while the player directly
+> overrides squadrons — is no longer the product direction. `docs/game_design.md` §9 and
+> `docs/plans/2026-08-02-001-feat-autonomous-combat-foundation-plan.md` now govern the roadmap.
+> Requirements below remain as historical rationale and evidence, not a backlog.
+
+### Roadmap disposition
+
+- **Retained in Foundation A:** divisions, deterministic macro-events, risk posture, readable decision
+  signals, and the principle that lower layers preserve useful autonomy.
+- **Reframed for Foundation B:** the admiral, human or AI, owns division goals and inter-division
+  coordination; divisions own tactical paths, local targets, squadron commitment/recall, and
+  preservation while pursuing those goals.
+- **Deferred to Foundation C:** a broader battleplan roster, doctrine recognition/classification,
+  sophisticated multi-division choreography, and commander/faction doctrine weighting.
+- **Retired:** five-plan pentagram tuning as the next milestone, plan-gated squadron micro as the main
+  player surface, and the assumption that win-rate tuning can validate behaviour that is not yet
+  mechanically expressible or readable.
 
 ## Problem Frame
 
@@ -567,21 +586,5 @@ per the ship engaging) — the bearing + side are the v1 seed for that reasoning
 
 ## Next Steps
 
-1. Write the §9 Phase-3 checkpoint note ("do deaths tell stories?") — the last gate before planning.
-2. Apply the design-doc fold-back below (on adoption).
-3. `/ce:plan` — sequence the battleplan/division/role schema, the R20 clock+adjudication (consider
-   pulling forward if it unblocks the §9 checkpoint), the R19 harness ladder, and the v1 static-plan
-   admiral.
-
-**Design-doc fold-back (on adoption, per `game_design.md` §10 — NOT yet applied):**
-- §9: insert **Phase 4 — The clash of doctrines (battleplans)** after Phase 3; renumber sectional
-  design to Phase 5; update the "Future — the AI admiral" note (v1 static-plan admiral ships here;
-  the future phase becomes the *adaptive* admiral, reading R13 intel).
-- §8: add the **D-group** decisions above under a new "Doctrine & battleplans" heading.
-- §5: note that the fleet-level orchestrator promised there acquires a concrete default
-  implementation — the battleplan — for *both* admirals.
-- §9 Phase 2 outcome note: point the agency re-test at this phase, and record the 2026-07-12 result
-  (crude orders can't beat competent passive; agency is scale-dependent).
-- Record the **consensual-battle premise**, the **battle clock + proportional-attrition adjudication
-  (R20)**, and the **anti-micromanagement cadence (R21)** as battle-structure decisions (§1 scope
-  note / §6 timescale anchors — the cap is a new anchor row).
+None. This brainstorm is closed. Continue with Foundation A; open a fresh Foundation B requirements
+document only after A exposes stable division goal/decision events and validated response windows.

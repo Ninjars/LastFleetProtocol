@@ -1,6 +1,6 @@
 # Last Fleet Protocol — Core Design Document
 
-**Status:** Active — v2 ("skirmish reframe"), 2026-06-12.
+**Status:** Active — v3 ("Fleet Admiral foundations"), 2026-08-02.
 **Supersedes:** the v1 prototype framing previously in this file, and the sequencing in the
 old core-gameplay roadmap brainstorm (2026-04-24; removed in the 2026-07-04 docs cleanup —
 git history preserves it).
@@ -8,13 +8,12 @@ git history preserves it).
 where this document conflicts with them, this document wins and they get updated (same rule as
 the old CCD-4: docs never silently rot).
 
-> **Where we are (2026-07-12).** Phases 1 (radar), 2 (command), and 3 (impact model) have shipped and
-> merged to `main`. Phase 2 verdict INCONCLUSIVE on agency; **Phase 3 verdict PROCEED**
-> (`docs/playtest-notes/2026-07-12-damage-phase3-checkpoint.md`) — death is legible/attributable and
-> battles tell different stories run-to-run. The spinal-weapons/combat-AI plan (`2026-07-03-001`) and
-> the post-spinal agency re-test (`docs/playtest-notes/2026-07-12-agency-retest-post-spinal.md`) are
-> also merged/done. **Next phase: battleplans/doctrine** (`docs/brainstorms/2026-07-04-battleplans-doctrine-requirements.md`,
-> proposed §9 Phase 4; entering planning). Keep this line current as phases advance.
+> **Where we are (2026-08-02).** The radar, command-model, and impact-model phases have shipped.
+> Battleplan experiments proved that physical concentration can change outcomes, but also exposed that
+> doctrine win-rate tuning is premature while autonomous formations, evasion, fire control, and reaction
+> time remain incoherent. **Current phase: Foundation A — Autonomous Combat Foundation**
+> (`docs/plans/2026-08-02-001-feat-autonomous-combat-foundation-plan.md`). The roadmap in §9 supersedes
+> the pending work in the July battleplans brainstorm and implementation plan.
 
 ---
 
@@ -175,45 +174,29 @@ What the reframe **changes in emphasis**:
 
 ### The model
 
-> **Command-model reframe (2026-06-20, `docs/plans/2026-06-20-001-feat-fleet-relative-command-model.md`).**
-> Playtesting the first cut showed tap-a-point movement + an explicit Engage commit invited *micro*
-> (hand-dodging fire), and the verbs read as redundant. The model below is the reframe: **fleet-relative
-> orders × combat state, with contact-driven engagement.** It *reverses* the original C2 "explicit
-> commit seam" (see §8); the C1 agency line — geometry + commitment timing — is preserved, but
-> commitment is now expressed by *which order* you give, not a separate act.
+> **Fleet-Admiral authority reframe (2026-08-02).** The Phase-2 fleet-relative squadron commands
+> remain useful implementation vocabulary and diagnostic controls, but they are no longer the target
+> player altitude. The intended product surface is **admiral goals to divisions; autonomous tactical
+> execution below them**. This supersedes the pending command expansion in the July battleplans plan.
 
-- **The player commands squadrons, not ships, with broad fleet-relative orders.** Ships are grouped
-  into squadrons at setup. A squadron carries a persistent **standing order** — **Ready** (hold
-  position, fight on contact), **Hold** (hold, never engage), **Assault** (drive at the enemy centre),
-  **Attack Flank** (swing wide to the enemy's flank), **Withdraw** (fall back) — whose movement target
-  is *computed from fleet geometry* (the inter-fleet centres/axis), not a tapped point. Orders are
-  immediate; the player re-orders at will.
-- **Engagement is contact-driven (combat state), not a separate command.** Layered on the standing
-  order is a reactive **combat state**: **Unengaged** (executing the order; turrets fire at any
-  in-range target) → **Engaged** (locked onto the *closest* enemy squadron in range, orbiting/closing
-  per posture) the moment an enemy enters firing range. Hold and Withdraw never engage; Ready/Assault/
-  Attack-Flank do. The lock releases (resuming the order) when the target squadron dies or a new order
-  is issued.
-- **Engagement posture sets behavioural intent while Engaged**, on **two orthogonal axes** (supersedes
-  the original single *aggressive/defensive* stance): *movement behaviour* (**orbit / chase**) — orbit
-  sweeps in the squadron's flank-derived direction (CW/CCW), chase closes straight in — and
-  *engagement range* (**effective ≈ 50–75% / close ≈ 30–40%** of main-weapon range). A minimum-viable
-  set intended to expand; the coarse knob that must be enough to play on a phone.
-- **The AI is layered, and symmetric with the player.** Every ship runs its own local
-  decision-making AI, beneath a squadron-level decision layer and (potentially) a
-  fleet-level orchestrator. The player *is* the fleet-level layer for their side; the
-  enemy fleet's orchestrator is an AI admiral that may eventually issue the same command
-  vocabulary the player uses — one command surface, two kinds of admiral.
-- **Ships are autonomous and intelligent within orders.** Ship-level AI handles: maintaining
-  formation station, target selection within fire intent, **presenting strongest armour facing
-  toward the dominant threat axis**, and self-preservation repositioning (a damaged ship slips
-  behind healthier squadmates). The player should never feel ships are dumb; the player should
-  also never need to micro a ship.
-- **Two-tier input fidelity, one command model.** Mobile gets the coarse interface: select
-  squadron, tap order, set stance. Desktop gets the same verbs plus richer expression
-  (drag-drawn movement paths, facing hints, finer target priority). Depth comes from the
-  *systems interacting*, not from a bigger desktop-only command vocabulary — otherwise mobile
-  becomes a second game.
+- **The admiral commands divisions through strategic goals.** A goal describes an intended enemy,
+  position, role, or outcome and a risk posture. The admiral coordinates across divisions and changes
+  their goals when circumstances demand; they do not steer ships or continuously plot squadron paths.
+- **Divisions own tactics.** A division chooses its tactical path, target priorities, squadron
+  commitments and recalls, regrouping, and preservation response while pursuing the goal. A battleplan
+  provides the opening goal set; it is not a standing coordinator that competes with the admiral.
+- **Squadrons and ships make the order look intelligent.** Squadrons maintain role-aware formation
+  intent through contact. Ships handle station-keeping, bounded evasion, weapon-suitable fire control,
+  threat-facing, and self-preservation, then re-form when the local need ends.
+- **Authority is symmetric between human and AI admirals.** Both consume the same division state and
+  decision events and issue the same goal vocabulary. A fleet without an active admiral still fights
+  through local division judgement, but cannot redistribute forces or create cross-division schemes.
+- **Decision moments are visible.** Goal completion, infeasibility, commitment, regrouping, initiative,
+  and preservation requests are battle events with division-anchored cues. They are the prompts around
+  which a human or AI admiral acts.
+- **One strategic surface across input devices.** Mobile and desktop may expose different inspection
+  density, but neither gains per-ship or continuous squadron move-and-attack control as a substitute for
+  autonomy.
 
 ### Decision cadence (the pacing contract)
 
@@ -225,9 +208,10 @@ often, the game is an auto-battler.
 
 ### Existing assets
 
-`BasicAI` (orbit-and-engage) is the seed of ship-level autonomy. Squadron structure, orders,
-and stances are new layers above it. The old roadmap's item G (per-ship tap-commands) is
-superseded: per-ship override is *not* a goal; squadron command is.
+`BasicAI`, Phase-2 squadron orders, and the first battleplan interpreter are implementation seeds and
+diagnostic seams. They are not acceptance authorities: per-ship override and continuous squadron
+command are not goals, and the existing battleplan must relinquish recurring tactical coordination to
+divisions before Fleet Admiral agency can be judged.
 
 ---
 
@@ -438,104 +422,94 @@ for its own brainstorm when its phase (§9) comes up. **Bold** = highest leverag
 
 ---
 
-## 9. Validation path
+## 9. Validation roadmap
 
-The build order exists to answer feel questions in risk order, cheapest first. Each phase has
-a question and a checkpoint; **a failed checkpoint stops forward motion and reframes** —
-that's the lesson of v1, where checkpoints slipped behind structural work. Phases produce
-their own brainstorm + plan docs when they start; this section is the contract between them.
+The first three shipped phases established the radar presentation, a deterministic command/simulation
+seam, and legible sectional damage. They did **not** validate the final player-command altitude: Phase 2
+was inconclusive on agency, and later doctrine experiments showed that win rates were dominated by
+unfinished autonomous behaviour and lethality. The roadmap therefore validates the product from the
+bottom of the command stack upward.
 
-### Phase 1 — The plot comes alive (presentation + timescale)
+Each foundation has its own question and checkpoint. A failed checkpoint returns to the layer that
+cannot yet express the intended behaviour; it is not repaired by tuning a doctrine matchup above it.
 
-Render the *existing* simulation through the radar view: vector field, ship icons with heading
-and velocity vectors, trails, range arcs, salvo tracks. Retune ship and projectile speeds to
-the experiential anchors (§6). Two AI fleets, no player commands yet. Watch battles.
+### Shipped foundation — presentation, simulation, and impact model
 
-- **Question:** does watching two fleets maneuver and trade salvos in this presentation, at
-  this tempo, feel tense and legible — something you'd lean toward?
-- **Checkpoint:** if no amount of symbol-language iteration makes it compelling, the radar bet
-  fails → revisit presentation (close-view-primary? hybrid?) before building anything on top.
-- Answers: T1, T2 (display side), T3; first pass at timescale anchors.
+- **Retained:** radar language, deterministic seeds and harness, squadron/order plumbing, directional
+  armour, projectile flight, sectional damage, and turret arcs.
+- **Evidence:** Phase 3 verdict **PROCEED**
+  (`docs/playtest-notes/2026-07-12-damage-phase3-checkpoint.md`); B3 later showed that physical mass
+  concentration can create a meaningful outcome difference
+  (`docs/playtest-notes/2026-07-29-battleplans-b3-agency-regate.md`).
+- **Not established:** coherent autonomous formations, role execution, reaction time, or Fleet Admiral
+  agency. The old battleplan outcomes are diagnostic baselines, not balance targets.
 
-### Phase 2 — The admiral's hand (squadrons + command)
+### Foundation A — Autonomous Combat Foundation (current)
 
-Squadron grouping, the command verbs, the two-axis engagement posture (see §5), and the
-ship-level behaviours that make orders look intelligent (station keeping, target selection,
-engagement). Playable skirmish vs. AI admiral (can be dumb). Brainstorm + requirements:
-`docs/brainstorms/2026-06-16-command-phase2-requirements.md`. **Mid-Phase-2 the command surface was
-reframed to fleet-relative orders × contact-driven combat state** (§5;
-`docs/plans/2026-06-20-001-feat-fleet-relative-command-model.md`) — the original explicit
-held/committed commit seam is superseded by automatic engagement on contact.
+Build ship, squadron, and division intelligence together with a curated real light/medium/heavy roster.
+Validate first through a light-squadron raid on an isolated heavy, then through a staged change in
+conditions: two even line divisions engage before a separately ordered light division arrives on a
+flank, attempts the heavies' rear arcs, and causes defending mediums to screen at a cost elsewhere.
+Mechanics such as evasion, projectile deviation, fire control, formation persistence, threat-facing,
+armour relationships, and resilience enter only to enable named readable behaviours.
 
-The Phase 2 opponent is an **aggression-weighted RandomAdmiral** — a placeholder, not the
-"two admirals, one surface" enemy promised in §5. The competent enemy admiral is a substantial
-effort and is scheduled as its own phase below (*Future — the AI admiral*); armour-facing
-behaviour is deferred to Phase 3 (no directional armour until then, so nothing to validate).
+- **Question:** without an active admiral, do divisions pursue opening goals through coherent,
+  role-aware tactics, survive long enough for reaction, and expose legible decision moments?
+- **Checkpoint:** both reference gates pass across varied geometry, mirrored flank ownership, and
+  deterministic tuning/holdout seeds under the real combat model. Opening division goals produce
+  distinct behaviour and the staged threat creates a legible autonomous response. Doctrine win-rate
+  tuning is prohibited until these behaviours pass.
+- **Authority:** `docs/plans/2026-08-02-001-feat-autonomous-combat-foundation-plan.md`.
 
-- **Question:** does issuing broad orders at the §5 cadence feel like *being the reason your
-  fleet wins* — agency without micro?
-- **Checkpoint:** if the game feels like a screensaver (too autonomous) or an RTS (too needy),
-  iterate on the agency line (C1) before deepening damage.
-- Answers: C1–C4 (resolved in the brainstorm; see §8); validates decision-cadence contract.
-- **Outcome (checkpoint 2026-06-21, `docs/playtest-notes/2026-06-17-command-phase2-checkpoint.md`):**
-  **INCONCLUSIVE on agency.** The command layer is sound — orders produce the intended behaviours and
-  read legibly — but agency can't be *proven* yet: **passive play (stationary focus-fire) is viable**,
-  so commanding isn't demonstrably the reason you win. The blocking confounds are **carried-forward /
-  future-scope**: survivability/balance (nothing punishes passivity) and ship-AI competence
-  (whole-fleet aggro on first contact, auto-targeting). Not a fail — the command design ships; its
-  *sufficiency* re-tests once Phase 3 damage/weapons give the fleet tools to punish static play.
+### Foundation B — Fleet Admiral agency
 
-### Phase 3 — Damage tells stories (impact model)
+Add the strategic action/reaction layer on top of Foundation A. Human and AI admirals set and revise
+division goals, coordinate forces across divisions, respond to goal-complete/infeasible/support events,
+and use the same command vocabulary. This is where the final command altitude and decision cadence are
+validated; the shipped B4.1 Concentrate control is reusable experimental plumbing, not the interaction
+contract.
 
-The full kinetic flow on directional sectional armour: ricochet, penetration, internal line
-trace, module crits, secondary explosions, sinking out — *and* the radar-language narration
-layer (I1) that makes all of it perceptible. Concussive follows kinetic.
+- **Question:** can an admiral read the battle, make a small number of legible division-level decisions,
+  and substantially alter outcomes without tactical micro?
+- **Checkpoint:** human playtests establish felt agency and the deterministic harness shows that a
+  competent action/reaction policy materially outperforms the same autonomous fleet left uncoordinated,
+  without requiring excessive command frequency. The same event/state surface must be actionable by an
+  AI admiral.
+- **Planning boundary:** exact goals, intervention verbs, UI, and agency metrics are defined only after
+  Foundation A exposes stable division decisions and response windows.
 
-- **Question:** when a ship dies, do you know *why*, and does the why feel earned and
-  dramatic? Do battles produce different stories run-to-run?
-- **Checkpoint:** if module-level damage isn't perceptibly different from an HP pool at the
-  command layer, either the narration layer or the model's depth is wrong — fix legibility
-  before adding more simulation.
-- Answers: I1–I5.
-- **Outcome (checkpoint 2026-07-12, `docs/playtest-notes/2026-07-12-damage-phase3-checkpoint.md`):**
-  **PROCEED.** Death is a legible, attributable chain — armour outcome (ricochet/deflect/penetrate) →
-  module state changes → critical destruction or damage-control saturation → withdrawal/kill, with
-  volatile cook-offs as catastrophe — perceptibly *not* an HP pool at the command layer. Battles tell
-  different stories run-to-run (deterministic per seed, divergent across seeds; the harness records the
-  full causal texture). The R17 legibility gate passed mid-phase; the "earned and dramatic" read rests
-  on the pre-merge feel playtest that gated the merge. Soft edge: the subjective drama read wasn't
-  granularly logged — the battleplans phase (more deaths on screen) re-exercises it; a finding there
-  that deaths read arbitrary reopens I1 narration, not model depth.
+### Mechanics and content expansion — broaden the useful decision space
 
-### Phase 4 — Ships you authored (sectional design + skirmish setup)
+After B validates the Fleet Admiral experience, deepen the roster and mechanics that give admirals and
+divisions distinct tools: sectional ship authoring and skirmish setup, additional weapon families and
+ship roles, faction doctrine seams, terrain or objectives where justified, and full-roster balance.
+Each addition still needs a named behaviour or strategic decision it enables.
 
-Section/socket grammar in the data model, a hand-authored validation fleet exercising real
-trade-offs (S1, S4), dev-tool reorientation (section authoring mode split), and Skirmish Setup
-matured from the scenario builder (squadron assignment, both-side composition, positions,
-facings — folding in the 2026-05-24 manual-test findings).
+- **Question:** do authored force and loadout choices visibly change the plans available in battle?
+- **Checkpoint:** selected content creates legible trade-offs in Foundation A/B scenarios before the
+  roster expands further or a player-facing ship designer is built.
 
-- **Question:** do loadout choices made before battle visibly change how battles play out —
-  is the customisation pillar load-bearing?
-- **Checkpoint:** if section/loadout differences wash out in play, the trade-off structure
-  needs redesign before any player-facing designer UI is contemplated.
-- Answers: S1–S4. Player-facing designer UI is sequenced *after* this passes.
+### Foundation C — Sophisticated doctrine choreography (deferred)
 
-### Future — the AI admiral (enemy command intelligence)
+Build richer multi-division operations only after B and the content expansion provide enough tactical
+tools: fixing one force while another regroups, deliberate pursuit bait, exploitation of an opening,
+reserves, and faction- or commander-shaped doctrine. Battleplans may offer opening schemes and doctrine
+preferences, but recurring inter-division goal-setting remains admiral authority.
 
-Not numbered among the four validation phases because it is a *depth* effort, not a feel-risk
-checkpoint, but called out explicitly because §5 promises "two admirals, one surface" and the
-validation path otherwise never schedules it. Phase 2 ships an aggression-weighted RandomAdmiral
-placeholder; the real enemy admiral — issuing the player's own command vocabulary through
-genuine tactical decision-making (force concentration, commitment timing, reading the player) —
-is its own body of work, sequenced when the command and impact loops are validated. It inherits
-the command surface built in Phase 2 directly.
+- **Question:** can complex operations unfold readably as coordinated division decisions rather than
+  scripted formations or hidden bonuses?
+- **Checkpoint:** multi-division plans remain interruptible, explainable, and executable by both human
+  and AI admirals without weakening the Foundation A autonomy contract.
 
-### After Phase 4
+### Roadmap disposition of the July battleplan work
 
-If all four checkpoints pass, the direction is validated: the project graduates to a
-content/polish/depth roadmap (the AI admiral above; heat, beam/thermal, terrain, close-in view,
-player designer UI, sound/music — drawn from §7's parked list). That roadmap gets written then,
-not now.
+- **Retain as foundations/evidence:** deterministic plan execution, division data seams, battle events,
+  fixed-clock harness support, B3 mass-concentration evidence, and the B4.1 human command path.
+- **Retire as active tasks:** the five-plan pentagram, doctrine classifier, expanded plan-gated verb set,
+  detach/release and re-plan flow, old doctrine HUD, and matchup soft-edge tuning.
+- **Reconsider later:** Fleet Admiral goal UI and AI coordination in B; broader plan recognition and
+  multi-division doctrine in C; battle-clock adjudication only if the eventual skirmish structure needs
+  it independently of the retired pentagram.
 
 ---
 
@@ -543,8 +517,8 @@ not now.
 
 - This file is the top of the design-doc hierarchy. `docs/ship.md` and `docs/weapons.md` are
   mechanics references subordinate to it; both contain v1-era material (heat, crew, free
-  placement) that should be revised when Phases 3–4 touch their subjects — not speculatively.
-- Each phase opens with its own brainstorm (`docs/brainstorms/`) and plan (`docs/plans/`),
+  placement) that should be revised when an active foundation touches their subjects — not speculatively.
+- Each foundation or expansion phase opens with its own brainstorm (`docs/brainstorms/`) and plan (`docs/plans/`),
   inheriting this document's decisions. Divergences discovered during a phase are folded back
   into this file in the same change.
 - The old roadmap brainstorm (2026-04-24) and the other superseded v1-era plan/brainstorm
