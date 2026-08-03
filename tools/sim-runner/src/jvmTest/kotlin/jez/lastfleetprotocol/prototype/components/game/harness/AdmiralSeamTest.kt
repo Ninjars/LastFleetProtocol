@@ -73,6 +73,16 @@ class AdmiralSeamTest {
          * prioritising fast crossers their shells can't lead onto — fewer wasted long-lead impacts, a
          * shifted target-selection trajectory. Pure float over a stable order (no RNG), so same-seed
          * determinism is unchanged; only which targets get engaged moved.
+         *
+         * **Foundation A / U3 — deliberately NOT re-pinned (opt-in change).** U3 adds range-dependent
+         * geometric deviation (R12) and a class-differential over-penetration deposit curve (R15) to
+         * `KineticImpactResolver`. Both are gated on new *weapon-authored* `ProjectileStats` fields
+         * (`deviation*`, `apOverpen*DepositFraction`/`apOverpenFalloffMargin`) that default to 0 and
+         * reproduce the legacy behaviour exactly (hit factor 1f; flat over-pen fraction 0.1). Only the
+         * three reference guns (`ref_ap_heavy`/`ref_ap_medium`/`ref_pd_light`) author them, so the
+         * default `demo-9v9` roster this golden runs on is byte-identical — this digest holds. The U3
+         * event-stream change lands only in the unpinned reference scenarios (`ref-gate1-light-raid`,
+         * `ref-heavy-mirror`, `ref-gate2-condition-change`).
          */
         const val PASSIVE_GOLDEN_5EED = "17da149f5e4b"
     }

@@ -570,7 +570,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** Lifecycle invariant holds over a 40k-tick sweep; threat signal is nonzero before first impact in an approach scenario; sweep wall-clock/tick-time delta vs pre-unit baseline recorded (threat evaluation cost budgeted before Units 4/5/12 depend on it).
 
-- [ ] **Unit 3: Weapon-authored range-dependent deviation and over-penetration class matrix**
+- [x] **Unit 3: Weapon-authored range-dependent deviation and over-penetration class matrix**
 
 **Goal:** Deviation becomes a per-weapon, range-dependent geometric uncertainty interacting with target size and motion; over-penetration becomes class-differential (heavy fire over-pens lights for limited deposited damage; heavy front resists light fire).
 

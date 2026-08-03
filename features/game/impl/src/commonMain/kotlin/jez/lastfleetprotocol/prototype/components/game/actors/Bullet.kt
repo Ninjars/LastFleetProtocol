@@ -255,6 +255,33 @@ internal class Bullet(
                 ?: bulletToCentreNormal(ship)
             val struckArmour = struckSegment?.armour ?: hullCollider.hullDefinition.armour
 
+            // U3 (R12) deviation geometry — all observable world state: range flown from the muzzle
+            // (shot launch origin → contact), the target's characteristic size, and the target's
+            // speed perpendicular to this shell's travel (the lead-error axis). Range is 0 for
+            // unseeded fixtures with no shot handle, which disables deviation there (legacy path).
+            val rangeM = shot?.let {
+                val dx = contactPoint.x.raw - it.originX
+                val dy = contactPoint.y.raw - it.originY
+                sqrt(dx * dx + dy * dy)
+            } ?: 0f
+            val targetCrossSpeed = run {
+                val svx = ship.velocity.x.raw
+                val svy = ship.velocity.y.raw
+                val bvx = velocity.x.raw
+                val bvy = velocity.y.raw
+                val blen = sqrt(bvx * bvx + bvy * bvy)
+                if (blen < 1e-6f) {
+                    sqrt(svx * svx + svy * svy)
+                } else {
+                    val ux = bvx / blen
+                    val uy = bvy / blen
+                    val along = svx * ux + svy * uy
+                    val px = svx - along * ux
+                    val py = svy - along * uy
+                    sqrt(px * px + py * py)
+                }
+            }
+
             // Pass the drag-decayed `currentPenetration` (item C unit 2) so the resolver reflects
             // velocity-at-impact, and the seeded per-projectile `random` (KTD8).
             val outcome = KineticImpactResolver.resolve(
@@ -264,6 +291,9 @@ internal class Bullet(
                 surfaceNormal = surfaceNormal,
                 armour = struckArmour,
                 combatStats = ship.spec.combatStats,
+                rangeM = rangeM,
+                targetSizeM = ship.targetSizeM,
+                targetCrossSpeed = targetCrossSpeed,
                 random = random,
             )
 

@@ -7,6 +7,7 @@ import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ArmourStats
 import jez.lastfleetprotocol.prototype.components.gamecore.data.CombatStats
 import jez.lastfleetprotocol.prototype.components.gamecore.data.GunData
+import jez.lastfleetprotocol.prototype.components.gamecore.data.curveConfigError
 import jez.lastfleetprotocol.prototype.components.gamecore.data.HullBounds
 import jez.lastfleetprotocol.prototype.components.gamecore.data.HullDefinition
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemSpec
@@ -293,6 +294,16 @@ fun convertShipDesign(
                             "Ship design '${design.name}' assignment '${assignment.id}' references unknown turretConfigId '$turretConfigId'"
                         )
                     )
+                // U3 (R12/R15): reject a malformed deviation / over-pen deposit curve at load time
+                // rather than dividing by zero (or amplifying a negative spread) mid-battle.
+                gunData.projectileStats.curveConfigError()?.let { curveError ->
+                    return Result.failure(
+                        IllegalArgumentException(
+                            "Ship design '${design.name}' gun '$turretConfigId' has an invalid " +
+                                "projectile curve: $curveError"
+                        )
+                    )
+                }
                 val mountPoint = slot.weaponMount?.mountPoint?.let { transformVertex(it, parent.placed) }
                     ?: centroid(slotBounds)
                 // Spinal-Weapons U1 (R1): thread the firing arc through to the runtime turret,

@@ -122,7 +122,10 @@
       "burstRadius" : 8.0,
       "burstDamage" : 15.0,
       "hePierceCompromiseThreshold" : 1.5,
-      "heMaxPierceDepth" : 6.0
+      "heMaxPierceDepth" : 6.0,
+      "deviationBaseM" : 2.0,
+      "deviationPerMeter" : 0.015,
+      "deviationMotionCoefficient" : 0.0002
     },
     "aimTolerance" : 0.004363537,
     "magazineCapacity" : 2147483647,
@@ -144,7 +147,13 @@
       "burstRadius" : 8.0,
       "burstDamage" : 40.0,
       "apDepthCoefficient" : 0.04,
-      "apOverpenCutoff" : 16.0
+      "apOverpenCutoff" : 3.0,
+      "apOverpenMaxDepositFraction" : 0.25,
+      "apOverpenMinDepositFraction" : 0.08,
+      "apOverpenFalloffMargin" : 6.0,
+      "deviationBaseM" : 3.0,
+      "deviationPerMeter" : 0.02,
+      "deviationMotionCoefficient" : 0.0003
     },
     "aimTolerance" : 0.004363537,
     "magazineCapacity" : 2147483647,
@@ -166,7 +175,13 @@
       "burstRadius" : 10.0,
       "burstDamage" : 60.0,
       "apDepthCoefficient" : 0.05,
-      "apOverpenCutoff" : 22.0
+      "apOverpenCutoff" : 8.0,
+      "apOverpenMaxDepositFraction" : 0.22,
+      "apOverpenMinDepositFraction" : 0.06,
+      "apOverpenFalloffMargin" : 10.0,
+      "deviationBaseM" : 4.0,
+      "deviationPerMeter" : 0.03,
+      "deviationMotionCoefficient" : 0.0004
     },
     "aimTolerance" : 0.004363537,
     "magazineCapacity" : 2147483647,

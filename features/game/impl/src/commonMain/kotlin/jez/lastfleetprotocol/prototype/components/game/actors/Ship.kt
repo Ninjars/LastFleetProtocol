@@ -382,6 +382,14 @@ class Ship(
         SceneSize((maxX - minX).sceneUnit, (maxY - minY).sceneUnit)
     }
 
+    /**
+     * Characteristic target size in scene units (≈ metres): the largest hull dimension. Fed to the
+     * kinetic resolver's range-dependent deviation curve (Autonomous Combat Foundation / U3, R12) —
+     * a large hull is geometrically easier to hit than a small one at the same range.
+     */
+    internal val targetSizeM: Float
+        get() = max(hullBoundsSize.width.raw, hullBoundsSize.height.raw)
+
     /** Hull class taxonomy (fighter/frigate/cruiser/…), surfaced for radar icon dispatch (R5). */
     val shipClass: String get() = spec.shipClass
 
