@@ -155,6 +155,15 @@ class Squadron(
         if (!isEliminated()) flankOverride = side
     }
 
+    /**
+     * U5 (R17): the **stabilised observed facing of the current engagement target**, the anchor the
+     * squadron tick fans its members' attack bearings around ([AttackGeometry]). Latched across frames
+     * with hysteresis so the fan doesn't thrash on target-hull jitter; `NaN` ([AttackGeometry.NO_FACING])
+     * means "not currently distributing" and is reset on [disengage]. Owned by the runtime tick, not the
+     * pure state model — a mutable scratch field like [flankOverride].
+     */
+    var attackFacing: Float = Float.NaN
+
     // ---- Membership-derived geometry (Active members only) -------------------
 
     /**
@@ -262,6 +271,7 @@ class Squadron(
      * resumes). Used when the locked target squadron is destroyed. No-op if already unengaged.
      */
     fun disengage() {
+        attackFacing = Float.NaN // U5: drop the attack-geometry facing latch when the lock ends.
         val previousState = combatState
         if (previousState is CombatState.Unengaged) return // already unengaged — no-op, no event
         combatState = CombatState.Unengaged

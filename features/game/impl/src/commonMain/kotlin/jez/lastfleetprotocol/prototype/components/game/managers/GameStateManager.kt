@@ -48,6 +48,7 @@ import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronControll
 import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
 import jez.lastfleetprotocol.prototype.components.game.squadron.UnderFire
 import jez.lastfleetprotocol.prototype.components.game.squadron.asSquadronMember
+import jez.lastfleetprotocol.prototype.components.game.ai.AttackGeometry
 import jez.lastfleetprotocol.prototype.components.game.ai.SquadronCommand
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ShipConfig
@@ -406,13 +407,30 @@ internal fun applySquadronTick(
 
     val heading = squadron.headingToward(moveTarget)
 
+    // U5 (R17): when an engaged squadron is faster than its locked target, fan member approach
+    // bearings around the target's exposed rear (attack geometry). Null ⇒ the legacy single-orbit
+    // path (byte-identical to pre-U5), including against a peer/slower target or when ablated off.
+    val attackFacing: Float? = if (engaged != null) {
+        resolveAttackGeometryFacing(squadron, binding, opposingBindings, engaged)
+    } else {
+        squadron.attackFacing = Float.NaN
+        null
+    }
+
     var activeIndex = 0
     val activeCount = squadron.members.count { it.lifecycle is ShipLifecycle.Active }
     for (i in squadron.members.indices) {
         val ship = binding.ships.getOrNull(i) ?: continue
         if (ship.lifecycle !is ShipLifecycle.Active) continue
 
-        binding.basicAis.getOrNull(i)?.setCommand(command)
+        val memberCommand = if (attackFacing != null && command is SquadronCommand.Committed) {
+            command.copy(
+                attackBearingRad = AttackGeometry.assignedBearing(activeIndex, activeCount, attackFacing),
+            )
+        } else {
+            command
+        }
+        binding.basicAis.getOrNull(i)?.setCommand(memberCommand)
         ship.targetFilter = filter
 
         if (moveTarget != null) {
@@ -428,6 +446,66 @@ internal fun applySquadronTick(
 
         activeIndex++
     }
+}
+
+/** U5 (R17): minimum ratio of the squadron's fastest member top speed to its target's for a rear-access race. */
+private const val ATTACKER_FASTER_RATIO = 1.1f
+
+/**
+ * U5 (R17): the stabilised target facing to fan an engaged squadron's attack bearings around, or
+ * `null` to fall back to the legacy single-orbit path. Non-null **only** when
+ * [Phase2AblationConfig.ATTACK_GEOMETRY_ENABLED] and the squadron's fastest live member is at least
+ * [ATTACKER_FASTER_RATIO]× its locked target's top-speed proxy — the rear-access race is only
+ * winnable (and only meaningful) against a slower ship, so a peer/slower target trips neither and
+ * legacy orbits stay byte-identical. Reads only observable target facing/position and authored
+ * top-speed proxies (R7b); the facing is latched on the squadron with hysteresis so the fan does not
+ * thrash on target-hull jitter.
+ */
+internal fun resolveAttackGeometryFacing(
+    squadron: Squadron,
+    binding: SquadronBinding,
+    opposingBindings: List<SquadronBinding>,
+    engaged: CombatState.Engaged,
+): Float? {
+    if (!Phase2AblationConfig.ATTACK_GEOMETRY_ENABLED) {
+        squadron.attackFacing = Float.NaN
+        return null
+    }
+    val enemyBinding = opposingBindings.firstOrNull { it.squadron.squadronId == engaged.targetSquadronId }
+    val targetShip = enemyBinding?.let { nearestActiveShip(it, squadron.anchor()) }
+    if (targetShip == null) {
+        squadron.attackFacing = Float.NaN
+        return null
+    }
+    val fastestMember = binding.ships.asSequence()
+        .filterNotNull()
+        .filter { it.lifecycle is ShipLifecycle.Active }
+        .maxOfOrNull { it.topSpeedProxy } ?: 0f
+    if (fastestMember <= targetShip.topSpeedProxy * ATTACKER_FASTER_RATIO) {
+        squadron.attackFacing = Float.NaN
+        return null
+    }
+    val stable = AttackGeometry.stabilizeFacing(squadron.attackFacing, targetShip.body.rotation.raw)
+    squadron.attackFacing = stable
+    return stable
+}
+
+/** U5: the nearest Active ship in [binding] to [to] (or the first Active if [to] is null), else null. */
+private fun nearestActiveShip(binding: SquadronBinding, to: SceneOffset?): Ship? {
+    var best: Ship? = null
+    var bestSq = Float.MAX_VALUE
+    for (s in binding.ships) {
+        if (s == null || s.lifecycle !is ShipLifecycle.Active) continue
+        if (to == null) return s
+        val dx = s.body.position.x.raw - to.x.raw
+        val dy = s.body.position.y.raw - to.y.raw
+        val d = dx * dx + dy * dy
+        if (d < bestSq) {
+            bestSq = d
+            best = s
+        }
+    }
+    return best
 }
 
 /**

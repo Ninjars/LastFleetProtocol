@@ -83,8 +83,24 @@ class AdmiralSeamTest {
          * default `demo-9v9` roster this golden runs on is byte-identical — this digest holds. The U3
          * event-stream change lands only in the unpinned reference scenarios (`ref-gate1-light-raid`,
          * `ref-heavy-mirror`, `ref-gate2-condition-change`).
+         *
+         * **Re-pinned for Foundation A / U5 — threat-facing + attack-geometry (2026-08-04):
+         * `17da149f5e4b` → `1041e30b5c8c`** (114 impacts / 11 lost → 174 / 16). Deliberate and
+         * plan-sanctioned (System-Wide Impact lists U5 among the event-stream-changing units): U5 adds
+         * heavy threat-facing (a ship that cannot outrun faster attackers keeps its strong facet toward
+         * the dominant threat, `ThreatFacing`) and light attack-geometry (a faster squadron distributes
+         * its members across the target's exposed rear quarters, `AttackGeometry`). Both are gated on an
+         * observable **speed differential** — and `demo-9v9`'s default roster has class-differential
+         * top speeds (drag-authored fighters/frigates faster than the cruiser), so the passive battle's
+         * movement, and therefore its impact stream, shifts (more combat resolved as lights work the
+         * rear and heavies present armour). Both policies are pure/closed-form over a stable order (no
+         * RNG), so same-seed determinism is unchanged — the sibling replayability test and
+         * `MasterSeedDeterminismTest` (same `(scenario, seed)` twice ⇒ byte-identical) both still hold
+         * for the NEW digest; only the trajectory moved. Behavioural tripwire (demo-9v9 seeds 0..9,
+         * 40k ticks): winner split held (victory 2 / defeat 8) before and after — a sensible
+         * behavioural shift, not a broken regression. Value read from the printed `[u6/r7]` digest.
          */
-        const val PASSIVE_GOLDEN_5EED = "17da149f5e4b"
+        const val PASSIVE_GOLDEN_5EED = "1041e30b5c8c"
     }
 
     private fun run(kind: AdmiralKind) =

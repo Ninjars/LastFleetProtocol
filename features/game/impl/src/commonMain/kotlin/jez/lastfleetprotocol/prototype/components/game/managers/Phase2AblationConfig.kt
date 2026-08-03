@@ -68,4 +68,23 @@ object Phase2AblationConfig {
      */
     const val EVASION_ENABLED: Boolean = true
 
+    /**
+     * **(d) Heavy threat-facing toggle — the U5 (R11) ablation hook.** When `false`, [BasicAI]
+     * never consumes a [jez.lastfleetprotocol.prototype.components.game.ai.ThreatFacing] intent, so a
+     * ship that cannot outrun its attackers steers by the normal heading derivation instead of
+     * keeping its strongest facet toward the dominant threat. Independent of [ATTACK_GEOMETRY_ENABLED]
+     * so U6 can ablate the heavy's response and the lights' distribution *separately* on identical
+     * inputs (R20c). Baseline = `true`; reset to `true` before committing.
+     */
+    const val THREAT_FACING_ENABLED: Boolean = true
+
+    /**
+     * **(e) Light attack-geometry toggle — the U5 (R17 substrate) ablation hook.** When `false`, an
+     * engaged squadron whose members are faster than their target falls back to the single-shared-
+     * `OrbitDirection` orbit (byte-identical to pre-U5) instead of distributing member bearings
+     * across the target's exposed rear quarters. Independent of [THREAT_FACING_ENABLED] (see there).
+     * Baseline = `true`; reset to `true` before committing.
+     */
+    const val ATTACK_GEOMETRY_ENABLED: Boolean = true
+
 }

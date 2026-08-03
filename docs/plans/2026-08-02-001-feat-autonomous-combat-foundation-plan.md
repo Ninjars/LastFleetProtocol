@@ -616,7 +616,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** AE1 holds in Gate 1 dry runs; ablation hook (`evasion off`) available for U6.
 
-- [ ] **Unit 5: Heavy threat-facing and light rear-access geometry**
+- [x] **Unit 5: Heavy threat-facing and light rear-access geometry**
 
 **Goal:** The two sides of Gate 1's geometry duel: a heavy that cannot escape keeps strongest armour and usable arcs toward the dominant threat and denies sustained rear access; attacking lights deterministically distribute bearings and seek rear-arc access rather than bunching on one quarter.
 

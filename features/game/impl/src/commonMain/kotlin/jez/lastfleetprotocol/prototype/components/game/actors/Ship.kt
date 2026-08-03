@@ -959,6 +959,59 @@ class Ship(
      */
     private val beltArmour: ArmourStats? = spec.hulls.maxByOrNull { it.armour.hardness }?.armour
 
+    /**
+     * U5 (R11): this ship's directional armour as a pure [EvasionBehaviour]-style
+     * [jez.lastfleetprotocol.prototype.components.game.ai.ThreatFacing.ArmourProfile], from
+     * [beltArmour]'s authored facet multipliers. Null for hull-less fixtures (no belt) — such a ship
+     * never threat-faces. Cached (the hull roster is fixed for the ship's life).
+     */
+    internal val threatFacingArmour: jez.lastfleetprotocol.prototype.components.game.ai.ThreatFacing.ArmourProfile? =
+        beltArmour?.let {
+            jez.lastfleetprotocol.prototype.components.game.ai.ThreatFacing.ArmourProfile(
+                it.frontMultiplier, it.sideMultiplier, it.rearMultiplier,
+            )
+        }
+
+    /**
+     * U5 (R11): the ship's firing arcs in the hull-relative frame, for threat-facing's arc-coverage
+     * term. Each turret's authored `[defaultFacing + minOffset, defaultFacing + maxOffset]` becomes a
+     * [jez.lastfleetprotocol.prototype.components.game.ai.ThreatFacing.Arc] (centre + half-width); a
+     * free 360° mount (null offsets) becomes a full arc. Cached (turret roster is fixed at spawn).
+     */
+    internal val firingArcs: List<jez.lastfleetprotocol.prototype.components.game.ai.ThreatFacing.Arc> =
+        turrets.map { t ->
+            val minO = t.arcMinOffset
+            val maxO = t.arcMaxOffset
+            if (minO == null || maxO == null) {
+                jez.lastfleetprotocol.prototype.components.game.ai.ThreatFacing.Arc(
+                    t.arcDefaultFacing, kotlin.math.PI.toFloat(),
+                )
+            } else {
+                jez.lastfleetprotocol.prototype.components.game.ai.ThreatFacing.Arc(
+                    centerRad = t.arcDefaultFacing + (minO + maxO) * 0.5f,
+                    halfWidthRad = (maxO - minO) * 0.5f,
+                )
+            }
+        }
+
+    /**
+     * U5 (R11/R17): a closed-form proxy for top forward speed — the quadratic-drag terminal velocity
+     * `sqrt(forwardThrust / forwardDragCoeff)` (the same law as the battle-start planner /
+     * `ShipMotionModel`). Frictionless designs (drag ≤ 0) return [Float.MAX_VALUE] (uncapped), so a
+     * fleet with no authored drag has no speed differential and the speed-gated U5 behaviours stay
+     * inert. Decides "can I outrun my attackers?" (threat-facing) and "are we faster than our target?"
+     * (attack geometry) from observable, authored config only (R7b).
+     */
+    val topSpeedProxy: Float
+        get() {
+            val mc = spec.movementConfig
+            return when {
+                mc.forwardDragCoeff <= 0f -> Float.MAX_VALUE
+                mc.forwardThrust <= 0f -> 0f
+                else -> sqrt(mc.forwardThrust / mc.forwardDragCoeff)
+            }
+        }
+
     /** This ship's evasion contribution to an incoming shell's miss chance (U6 scorer reads a target's). */
     internal val evasionModifier: Float get() = spec.combatStats.evasionModifier
 
