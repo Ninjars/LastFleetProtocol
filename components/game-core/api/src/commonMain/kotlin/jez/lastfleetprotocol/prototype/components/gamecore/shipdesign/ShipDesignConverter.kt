@@ -391,6 +391,10 @@ fun convertShipDesign(
                 evasionModifier = keelAttrs.evasionModifier ?: defaultEvasionModifier,
                 damageControlTeams = keelAttrs.damageControlTeams,
                 repairRatePerSecond = keelAttrs.repairRatePerSecond,
+                // U4 (R10): active-evasion envelope. Null ⇒ 0 ⇒ no jink, so un-authored designs
+                // (the whole default roster) keep byte-identical kinematics and the R7 golden holds.
+                evasionJinkMagnitude = keelAttrs.evasionJinkMagnitude ?: 0f,
+                evasionJinkPeriodMs = keelAttrs.evasionJinkPeriodMs ?: 0f,
             ),
             movementConfig = movementConfig,
             internalSystems = internalSystems,

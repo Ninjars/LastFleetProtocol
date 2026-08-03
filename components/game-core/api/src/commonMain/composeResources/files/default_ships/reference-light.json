@@ -31,6 +31,8 @@
                 "shipClass": "fighter",
                 "combatPosture": "standoff",
                 "evasionModifier": 0.40,
+                "evasionJinkMagnitude": 70.0,
+                "evasionJinkPeriodMs": 800.0,
                 "damageControlTeams": 1,
                 "repairRatePerSecond": 4.0,
                 "slots": [

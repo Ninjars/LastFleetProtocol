@@ -594,7 +594,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** AE1/AE2 qualitative behaviours visible in a Gate 1 dry run; digest re-pin documented.
 
-- [ ] **Unit 4: Bounded active evasion**
+- [x] **Unit 4: Bounded active evasion**
 
 **Goal:** Ships under pre-impact threat make bounded, mobility/role-constrained speed and heading changes without abandoning formation or objective (lights = primary case).
 

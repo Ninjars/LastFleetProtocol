@@ -923,6 +923,18 @@ class GameStateManager(
     private var combatRandom: CombatRandom = CombatRandom(nextBattleSeed)
 
     /**
+     * Active-evasion jink-phase seam (Autonomous Combat Foundation / U4, R10). Each ship draws one
+     * deterministic phase (radians) from [evasionPhaseSeed] by spawn ordinal ([nextEvasionOrdinal]),
+     * so squadron-mates weave out of unison while replay stays byte-identical. The seed comes from a
+     * decorrelated [BattleSeeds.Consumer.EVASION] sub-seed under a master seed (harness), else from
+     * the per-battle [nextBattleSeed] (shipped game). Drawing from this stream never perturbs the
+     * COMBAT stream, so authoring evasion on the reference roster leaves the default-roster R7 golden
+     * unchanged. Reset per battle alongside [combatRandom].
+     */
+    private var evasionPhaseSeed: Long = nextBattleSeed
+    private var nextEvasionOrdinal: Long = 0L
+
+    /**
      * Master-seed override for reproducible harness battles (harness plan U2, R2). When a
      * [startScene] call supplies one, both stochastic subsystems — [combatRandom] and
      * [enemyAdmiral] — are re-seeded from decorrelated [BattleSeeds] sub-seeds, so
@@ -1216,6 +1228,12 @@ class GameStateManager(
         masterSeed?.let { seed ->
             combatRandom = CombatRandom(BattleSeeds.derive(seed, BattleSeeds.Consumer.COMBAT))
         }
+        // U4 (R10): seed the per-ship evasion jink phases for this battle from a decorrelated
+        // sub-seed (master path) or the per-battle seed (shipped path). Ordinal restarts at 0 so a
+        // fixed (scenario, masterSeed) replays each ship's phase identically.
+        evasionPhaseSeed = masterSeed?.let { BattleSeeds.derive(it, BattleSeeds.Consumer.EVASION) }
+            ?: nextBattleSeed
+        nextEvasionOrdinal = 0L
 
         // Fresh result / stalemate-timeout state for the new scene (U6). Also
         // clears any stale result left on this singleton manager from a previous
@@ -1710,7 +1728,24 @@ class GameStateManager(
         drawOrder: Float,
         initialVelocity: SceneOffset = SceneOffset.Zero,
     ): Ship {
-        val spec = ShipSpec.fromConfig(config)
+        // U4 (R10) ablation lever: when evasion is disabled, zero the authored jink envelope on a
+        // spec copy (the authored data is untouched) so the SAME reference scenario runs with active
+        // evasion OFF — the enabled-vs-baseline comparison U6 needs. Baseline `true` is a no-op.
+        val evasionAdjusted = if (Phase2AblationConfig.EVASION_ENABLED) {
+            config
+        } else {
+            config.copy(
+                combatStats = config.combatStats.copy(
+                    evasionJinkMagnitude = 0f,
+                    evasionJinkPeriodMs = 0f,
+                ),
+            )
+        }
+        val spec = ShipSpec.fromConfig(evasionAdjusted)
+        // Per-ship deterministic jink phase (radians), drawn in spawn order from the battle's
+        // evasion sub-seed. Inert for a ship with a zero envelope; decorrelates squadron-mates
+        // otherwise. Integer/float ops only ⇒ cross-platform-identical replay.
+        val evasionPhase = evasionPhaseForOrdinal(nextEvasionOrdinal++)
         // U10 ablation lever (a): the coarse durability scalar multiplies every internal system's
         // maxHp at spawn (a copy of the authored specs — the authored data is untouched). Baseline
         // 1.0f is a no-op; raising it widens the time-to-kill window to probe commit-timing
@@ -1750,6 +1785,8 @@ class GameStateManager(
             // Battle-scoped deterministic RNG (KTD8): one shared CombatRandom hands each shot a
             // per-projectile sub-seed in spawn order.
             nextProjectileRandom = { combatRandom.nextProjectileRandom() },
+            // U4 (R10): per-ship active-evasion jink phase (deterministic, spawn-ordinal-seeded).
+            evasionPhase = evasionPhase,
         )
 
         ship.onLifecycleTransition = ::onShipLifecycleTransition
@@ -1761,6 +1798,19 @@ class GameStateManager(
 
         actorManager.add(ship)
         return ship
+    }
+
+    /**
+     * U4 (R10): the deterministic active-evasion jink phase (radians in `[0, 2π)`) for the ship with
+     * spawn [ordinal]. Derives a well-separated value from [evasionPhaseSeed] via the shared
+     * SplitMix64 finalizer, so adjacent ordinals (a squadron's members) get decorrelated phases and
+     * a fixed `(scenario, masterSeed)` replays each phase identically. Integer/float ops only.
+     */
+    private fun evasionPhaseForOrdinal(ordinal: Long): Float {
+        val mixed = CombatRandom.mixSeed(evasionPhaseSeed, ordinal)
+        // Top 24 bits → a uniform fraction in [0,1), then scale to a full turn.
+        val fraction = ((mixed ushr 40) and 0xFFFFFF).toFloat() / 0x1000000.toFloat()
+        return fraction * TWO_PI_PHASE
     }
 
     /**
@@ -1948,5 +1998,8 @@ class GameStateManager(
          * U8 tunes toward, so progressing battles don't false-trip; configurable.
          */
         const val MAX_BATTLE_DURATION_MS = 10 * 60 * 1000L
+
+        /** A full turn in radians — the range of a per-ship evasion jink phase (U4, R10). */
+        const val TWO_PI_PHASE = 6.2831855f
     }
 }

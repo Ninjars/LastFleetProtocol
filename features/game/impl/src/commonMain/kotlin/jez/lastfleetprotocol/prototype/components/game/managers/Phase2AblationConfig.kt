@@ -55,4 +55,17 @@ object Phase2AblationConfig {
      */
     val ADMIRAL_MODE: RandomAdmiral.Mode = RandomAdmiral.Mode.AGGRESSION_WEIGHTED
 
+    /**
+     * **(c) Active-evasion toggle — the Autonomous Combat Foundation / U4 (R10) ablation hook.** When
+     * `false`, `GameStateManager.createShip` zeroes each ship's authored jink envelope on a spec copy
+     * (authored JSON untouched), so the SAME reference scenario runs with bounded active evasion OFF.
+     * That is the enabled-vs-baseline comparison the plan's ablation discipline (R20c) and Unit 6
+     * require: flip this to `false`, re-run the identical `(scenario, seeds)`, and diff light
+     * survivability / approach against the baseline. Inherent target difficulty (U3 evasionModifier /
+     * deviation) is *not* touched — only the active physical jink.
+     *
+     * Baseline = `true` (evasion on, as shipped). Reset to `true` before committing.
+     */
+    const val EVASION_ENABLED: Boolean = true
+
 }

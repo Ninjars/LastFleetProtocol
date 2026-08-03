@@ -31,6 +31,8 @@
                 "shipClass": "cruiser",
                 "combatPosture": "close",
                 "evasionModifier": 0.0,
+                "evasionJinkMagnitude": 5.0,
+                "evasionJinkPeriodMs": 2500.0,
                 "damageControlTeams": 3,
                 "repairRatePerSecond": 5.0,
                 "slots": [

@@ -31,6 +31,8 @@
                 "shipClass": "frigate",
                 "combatPosture": "standoff",
                 "evasionModifier": 0.15,
+                "evasionJinkMagnitude": 25.0,
+                "evasionJinkPeriodMs": 1200.0,
                 "damageControlTeams": 2,
                 "repairRatePerSecond": 4.0,
                 "slots": [

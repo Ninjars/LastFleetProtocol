@@ -19,6 +19,7 @@ import com.pandulapeter.kubriko.types.AngleRadians
 import com.pandulapeter.kubriko.types.SceneOffset
 import com.pandulapeter.kubriko.types.SceneSize
 import jez.lastfleetprotocol.prototype.components.game.ai.AIModule
+import jez.lastfleetprotocol.prototype.components.game.ai.EvasionBehaviour
 import jez.lastfleetprotocol.prototype.components.game.combat.AreaBurst
 import jez.lastfleetprotocol.prototype.components.game.combat.LeadAim
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
@@ -96,6 +97,14 @@ class Ship(
      * the default `{ Random.Default }` keeps test fixtures unseeded.
      */
     private val nextProjectileRandom: () -> Random = { Random.Default },
+    /**
+     * Autonomous Combat Foundation / U4 (R10): this ship's **active-evasion jink phase** in radians,
+     * seeded per-ship via `BattleSeeds.Consumer.EVASION` so squadron-mates weave out of unison while
+     * replay stays byte-identical. Consumed only when the ship authors a non-zero evasion envelope
+     * (`spec.combatStats.evasionJinkMagnitude`); the default `0f` keeps un-authored designs — and
+     * every test fixture — on the exact pre-U4 steering path.
+     */
+    private val evasionPhase: Float = 0f,
 ) : Targetable, Dynamic, Parent {
 
     /**
@@ -429,20 +438,29 @@ class Ship(
                 for (ai in aiModules) {
                     ai.update(this, deltaTimeInMilliseconds)
                 }
-                destination = navigator.navigate(
+                // U2: refresh the pre-impact incoming-threat signal, then (U4, R10) apply bounded
+                // active evasion as a LATERAL offset within the AI-set movement intent. The steer
+                // target may be nudged sideways; `destination` — the true intent — is never replaced.
+                evaluateIncomingThreat(deltaTimeInMilliseconds)
+                val steerTarget = evasiveSteerTarget(destination, deltaTimeInMilliseconds)
+                val navResult = navigator.navigate(
                     movementConfig = spec.movementConfig,
                     physics = physics,
                     body = body,
                     combatTarget = combatTarget,
-                    destination = destination,
+                    destination = steerTarget,
                     deltaMs = deltaTimeInMilliseconds,
                     desiredHeading = desiredHeading,
                 )
+                // Preserve the true movement intent: only adopt the navigator's return (which clears
+                // the destination on arrival) when no jink offset displaced the steer target — i.e.
+                // the exact pre-U4 path for every non-evading ship (steer target unchanged). A live
+                // jink yields a structurally different offset point, so the true destination is kept.
+                destination = if (steerTarget == destination) navResult else destination
                 val result = physics.integrate(deltaTimeInMilliseconds)
                 body.position += result.positionDelta
                 // Rotation handled by navigator via turn-rate model (not physics-integrated)
                 updateAccelerationEstimate(deltaTimeInMilliseconds)
-                evaluateIncomingThreat(deltaTimeInMilliseconds)
             }
 
             is ShipLifecycle.Withdrawing -> {
@@ -788,6 +806,13 @@ class Ship(
     /** The latest pre-impact incoming-threat readout (recomputed every [ShotLifecycle.THREAT_EVAL_CADENCE_MS]). */
     val incomingThreat: ThreatEvaluation get() = cachedIncomingThreat
 
+    // ---- Active-evasion state (Autonomous Combat Foundation / U4, R10) --------------------------
+    // Per-ship jink state carried across frames by the pure [EvasionBehaviour] policy (eased level +
+    // sinusoid clock). Only advances for a ship that authored a non-zero evasion envelope; a ship
+    // with a zero envelope never calls the policy, so this stays at rest and the steering path is
+    // byte-identical to pre-U4.
+    private var evasionState: EvasionBehaviour.State = EvasionBehaviour.State.ZERO
+
     /**
      * Record that a round from [shooterTeamId] arrived at this ship, travelling in world-space unit
      * direction ([travelDirX], [travelDirY]). Called from `Bullet` at impact resolution (any outcome
@@ -813,6 +838,39 @@ class Ship(
             posY = body.position.y.raw,
             radius = halfDiagonal,
         )
+    }
+
+    /**
+     * U4 (R10): the steer target the navigator should aim at this frame — the AI-set [dest] plus a
+     * **bounded lateral jink** when this ship authors an evasion envelope and is under pre-impact
+     * threat. Returns [dest] *unchanged (same reference)* when the ship never jinks (zero envelope),
+     * has no destination, or is degenerate — the caller keys the true-intent-preservation branch off
+     * that identity, so a non-evading ship is bit-for-bit on the pre-U4 path.
+     *
+     * The offset from [EvasionBehaviour] is perpendicular to the travel direction, so it shifts the
+     * approach cross-track without ever reversing progress toward [dest] (the movement intent, which
+     * is never replaced).
+     */
+    private fun evasiveSteerTarget(dest: SceneOffset?, deltaMs: Int): SceneOffset? {
+        val magnitude = spec.combatStats.evasionJinkMagnitude
+        if (magnitude <= 0f || dest == null) return dest
+        val toDest = dest - body.position
+        val len = toDest.length().raw
+        if (len < 1e-3f) return dest
+        val dirX = toDest.x.raw / len
+        val dirY = toDest.y.raw / len
+        val offset = EvasionBehaviour.step(
+            threat = cachedIncomingThreat,
+            bounds = EvasionBehaviour.EvasionBounds(magnitude, spec.combatStats.evasionJinkPeriodMs),
+            phase = evasionPhase,
+            travelDirX = dirX,
+            travelDirY = dirY,
+            prev = evasionState,
+            deltaMs = deltaMs,
+        )
+        evasionState = offset.state
+        if (offset.x == 0f && offset.y == 0f) return dest
+        return SceneOffset((dest.x.raw + offset.x).sceneUnit, (dest.y.raw + offset.y).sceneUnit)
     }
 
     fun markIncomingFire(shooterTeamId: String, travelDirX: Float, travelDirY: Float) {
