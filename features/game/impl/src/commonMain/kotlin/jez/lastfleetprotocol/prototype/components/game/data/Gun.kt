@@ -10,6 +10,7 @@ import com.pandulapeter.kubriko.types.SceneSize
 import jez.lastfleetprotocol.prototype.components.game.actors.Bullet
 import jez.lastfleetprotocol.prototype.components.game.actors.BulletData
 import jez.lastfleetprotocol.prototype.components.game.actors.HullCollider
+import jez.lastfleetprotocol.prototype.components.game.combat.ShotLifecycle
 import jez.lastfleetprotocol.prototype.components.game.utils.getRelativePoint
 import jez.lastfleetprotocol.prototype.components.game.utils.rotate
 import jez.lastfleetprotocol.prototype.components.gamecore.data.GunData
@@ -35,6 +36,15 @@ class Gun(
      * `{ Random.Default }` for unseeded fixtures / ambient fire.
      */
     private val nextProjectileRandom: () -> Random = { Random.Default },
+    /**
+     * Autonomous Combat Foundation / U2: the durable shot intent this gun stamps onto every round it
+     * fires. [firingShipId] is the owning ship's battle-stable id; [intendedTargetId] is read live at
+     * spawn (the turret's current target id, or null). Threaded down from the owning [Ship] via the
+     * [jez.lastfleetprotocol.prototype.components.game.actors.Turret]. Defaults keep unseeded fixtures
+     * and ambient mounts free of any recorded intent.
+     */
+    private val firingShipId: String = "",
+    private val intendedTargetId: () -> String? = { null },
 ) {
 
     enum class Condition {
@@ -52,6 +62,12 @@ class Gun(
     private var fireCycleMillis: Int = 0
     private val magazine = Magazine(gunData.magazineCapacity, gunData.reloadMilliseconds)
     private var burstCounter: Int = gunData.shotsPerBurst
+
+    /**
+     * U2: the salvo id shared by every round of the current burst — a "salvo" is one gun burst.
+     * Allocated fresh in [startBurst]; `-1` before the first burst (no shots fired yet).
+     */
+    private var currentSalvoId: Long = -1L
 
     /**
      * Spinal-Weapons U4a (R4): AI-visible magazine state for the attack-run timing predicate (U4).
@@ -93,10 +109,22 @@ class Gun(
         // Bullets inherit shooter velocity. Pairs with the shooter-frame
         // lead-aim solver in Turret — without inheritance, the muzzle vector
         // would be a frame mismatch and shots would lag the firing ship.
+        val origin = turretBody.getRelativePoint(muzzleOffset)
+        val launchVelocity = muzzleVelocity + shooterVelocity()
+        // U2: register the shot at the single firing funnel — this emits ShotFired and returns the
+        // durable handle the Bullet advances + resolves. Salvo id is the current burst's.
+        val shot = ShotLifecycle.fire(
+            salvoId = currentSalvoId,
+            firingShipId = firingShipId,
+            teamId = teamId,
+            intendedTargetId = intendedTargetId(),
+            origin = origin,
+            velocity = launchVelocity,
+        )
         val bullet = Bullet(
-            initialPosition = turretBody.getRelativePoint(muzzleOffset),
+            initialPosition = origin,
             initialRotation = turretBody.rotation,
-            initialVelocity = muzzleVelocity + shooterVelocity(),
+            initialVelocity = launchVelocity,
             bulletData = BulletData(
                 bulletSize = SceneSize(10.sceneUnit, 10.sceneUnit)
             ),
@@ -104,6 +132,7 @@ class Gun(
             teamId = teamId,
             collidableTypes = listOf(HullCollider::class),
             random = nextProjectileRandom(),
+            shot = shot,
         )
         actorManager.add(bullet)
     }
@@ -142,6 +171,8 @@ class Gun(
             condition = Condition.READY
         } else {
             burstCounter = gunData.shotsPerBurst
+            // U2: a new burst is a new salvo — every round it fires shares this id.
+            currentSalvoId = ShotLifecycle.newSalvoId()
             condition = Condition.FIRING
         }
     }

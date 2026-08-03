@@ -73,9 +73,9 @@ class AgencySweepHarnessTest {
         assertTrue(summary.playerMassDestroyedFraction in 0.0..1.0)
         assertTrue(summary.enemyMassDestroyedFraction in 0.0..1.0)
 
-        // schema-v4 summary line carries the new fields alongside the existing survivorsByClass.
+        // schema-v5 summary line carries the new fields alongside the existing survivorsByClass.
         val summaryLine = recorder.summaryLine()
-        assertTrue("\"schema\":4" in summaryLine.replace(" ", ""), "summary must declare schema v4")
+        assertTrue("\"schema\":5" in summaryLine.replace(" ", ""), "summary must declare schema v5")
         for (key in listOf("playerPolicy", "playerStartMass", "playerMassDestroyedFraction", "survivorsByClass")) {
             assertTrue(key in summaryLine, "summary missing '$key'")
         }

@@ -69,6 +69,11 @@ class Turret(
     private val defaultFacing: Float = 0f,
     private val minArc: Float? = null,
     private val maxArc: Float? = null,
+    /**
+     * Autonomous Combat Foundation / U2: the owning ship's battle-stable id, stamped onto every shot
+     * this turret's [Gun] fires (durable shot intent). Defaults blank for unarmed mounts / fixtures.
+     */
+    private val firingShipId: String = "",
 ) : Child(
     parent = parent,
     offsetFromParentPivot = offsetFromParentPivot,
@@ -177,6 +182,10 @@ class Turret(
             teamId = teamId,
             shooterVelocity = { shooter.velocity },
             nextProjectileRandom = nextProjectileRandom,
+            // U2: durable shot intent. The intended target is read live at spawn — this turret's
+            // current target, when it is a Ship (the only thing carrying a battle-stable id).
+            firingShipId = firingShipId,
+            intendedTargetId = { (target as? Ship)?.displayName },
         )
     }
 

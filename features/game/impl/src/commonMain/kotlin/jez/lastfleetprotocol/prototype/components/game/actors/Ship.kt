@@ -24,6 +24,8 @@ import jez.lastfleetprotocol.prototype.components.game.combat.LeadAim
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.Geometry2D
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
+import jez.lastfleetprotocol.prototype.components.game.combat.ShotLifecycle
+import jez.lastfleetprotocol.prototype.components.game.combat.ThreatEvaluation
 import jez.lastfleetprotocol.prototype.components.game.combat.systemStateChangeEvents
 import jez.lastfleetprotocol.prototype.components.game.systems.ArmourSegment
 import jez.lastfleetprotocol.prototype.components.game.systems.ArmourSegments
@@ -41,6 +43,7 @@ import jez.lastfleetprotocol.prototype.components.gamecore.data.effectiveRangeM
 import jez.lastfleetprotocol.prototype.components.gamecore.data.hullBoundsForClass
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
@@ -174,6 +177,8 @@ class Ship(
             defaultFacing = tc.defaultFacing,
             minArc = tc.minArc,
             maxArc = tc.maxArc,
+            // U2: stamp this ship's id onto the shots the turret fires (durable shot intent).
+            firingShipId = displayName,
         )
     }
 
@@ -429,6 +434,7 @@ class Ship(
                 body.position += result.positionDelta
                 // Rotation handled by navigator via turn-rate model (not physics-integrated)
                 updateAccelerationEstimate(deltaTimeInMilliseconds)
+                evaluateIncomingThreat(deltaTimeInMilliseconds)
             }
 
             is ShipLifecycle.Withdrawing -> {
@@ -761,6 +767,19 @@ class Ship(
     private var incomingBearingSumY: Float = 0f
     private var incomingShooterTeamId: String = ""
 
+    // ---- Pre-impact incoming-threat signal (Autonomous Combat Foundation / U2) ---------------
+    // The complement to the impact-triggered under-fire signal above: a closed-form read of live
+    // enemy projectile trajectories converging on this ship BEFORE they land, recomputed on a fixed
+    // cadence (docs: prefer closed-form over per-tick loops). Exposed alongside — not replacing —
+    // the impact-triggered squadron under-fire state. Unit 4 (evasion) and Unit 5 (threat-facing)
+    // consume [incomingThreat]; nothing in Foundation A's tick path reads it yet, so caching it is
+    // inert to the deterministic battle record (no RNG, no movement, no events).
+    private var threatEvalAccumMs: Int = ShotLifecycle.THREAT_EVAL_CADENCE_MS // eval on the first Active tick
+    private var cachedIncomingThreat: ThreatEvaluation = ThreatEvaluation.NONE
+
+    /** The latest pre-impact incoming-threat readout (recomputed every [ShotLifecycle.THREAT_EVAL_CADENCE_MS]). */
+    val incomingThreat: ThreatEvaluation get() = cachedIncomingThreat
+
     /**
      * Record that a round from [shooterTeamId] arrived at this ship, travelling in world-space unit
      * direction ([travelDirX], [travelDirY]). Called from `Bullet` at impact resolution (any outcome
@@ -768,6 +787,26 @@ class Ship(
      * shooter** is the opposite of the round's travel direction, so we accumulate `-travelDir`; the
      * squadron normalises the sum into a mean threat bearing.
      */
+    /**
+     * U2: recompute the pre-impact incoming-threat signal on the fixed [ShotLifecycle.THREAT_EVAL_CADENCE_MS]
+     * cadence. Closed-form over the in-flight registry (observable projectile geometry), RNG-free, and
+     * caches the result — nothing consumes it in Foundation A yet, so it never perturbs the battle.
+     */
+    private fun evaluateIncomingThreat(deltaTimeInMilliseconds: Int) {
+        threatEvalAccumMs += deltaTimeInMilliseconds
+        if (threatEvalAccumMs < ShotLifecycle.THREAT_EVAL_CADENCE_MS) return
+        threatEvalAccumMs = 0
+        val halfDiagonal = 0.5f * sqrt(
+            body.size.width.raw * body.size.width.raw + body.size.height.raw * body.size.height.raw,
+        )
+        cachedIncomingThreat = ShotLifecycle.evaluateThreat(
+            teamId = teamId,
+            posX = body.position.x.raw,
+            posY = body.position.y.raw,
+            radius = halfDiagonal,
+        )
+    }
+
     fun markIncomingFire(shooterTeamId: String, travelDirX: Float, travelDirY: Float) {
         incomingHitCount++
         incomingBearingSumX -= travelDirX

@@ -24,7 +24,10 @@ import com.pandulapeter.kubriko.types.SceneSize
 import jez.lastfleetprotocol.prototype.components.game.combat.AreaBurst
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactOutcome
+import jez.lastfleetprotocol.prototype.components.game.combat.InFlightShot
 import jez.lastfleetprotocol.prototype.components.game.combat.KineticImpactResolver
+import jez.lastfleetprotocol.prototype.components.game.combat.ShotLifecycle
+import jez.lastfleetprotocol.prototype.components.game.combat.ShotOutcome
 import jez.lastfleetprotocol.prototype.components.game.combat.impactEventFor
 import jez.lastfleetprotocol.prototype.components.game.combat.systemStateChangeEvents
 import jez.lastfleetprotocol.prototype.components.game.data.DrawOrder
@@ -55,9 +58,25 @@ internal class Bullet(
      * Defaults to [Random.Default] for unseeded callers (test fixtures, ambient fire).
      */
     private val random: Random = Random.Default,
+    /**
+     * Autonomous Combat Foundation / U2: this projectile's durable shot-lifecycle handle from
+     * [ShotLifecycle.fire] (firing ship id, salvo id, intended-target id, launch geometry). The
+     * projectile advances its live trajectory on the handle each frame so the registry's threat
+     * evaluation reads observable world state, and resolves it **exactly once** at impact/expiry.
+     * Null for unseeded fixtures / ambient fire that never registered a shot — every lifecycle call
+     * is then a safe no-op.
+     */
+    private val shot: InFlightShot? = null,
 ) : Visible, Dynamic, CollisionDetector {
     override val isAlwaysActive: Boolean = true
     private var remainingLifetimeMs: Int = projectileStats.lifetimeMs
+
+    /**
+     * U2: set when a to-hit roll missed the *intended* target (evasion dodge). At expiry it
+     * distinguishes [ShotOutcome.Miss] (was aimed at intended and dodged) from [ShotOutcome.Expired]
+     * (ran out without ever engaging its intended target).
+     */
+    private var missedIntended: Boolean = false
 
     /**
      * Mutable per-frame velocity. Item C unit 2: decays each frame under drag
@@ -158,6 +177,7 @@ internal class Bullet(
             projectileStats.expirationVelocityFraction > 0f &&
             currentSpeed < projectileStats.expirationVelocityFraction * muzzleSpeed
         ) {
+            resolveExpiry()
             actorManager.remove(this)
             return
         }
@@ -167,12 +187,47 @@ internal class Bullet(
         // reach the velocity threshold.
         remainingLifetimeMs -= deltaTimeInMilliseconds
         if (remainingLifetimeMs <= 0) {
+            resolveExpiry()
             actorManager.remove(this)
             return
         }
 
         body.position += velocity * 0.001f * deltaTimeInMilliseconds
         collisionMask.position = body.position
+        // U2: advance the shot-lifecycle handle's live trajectory (observable world state) so the
+        // registry's threat evaluation never has to touch the call-scoped ActorManager buffers.
+        shot?.updateTrajectory(body.position.x.raw, body.position.y.raw, velocity.x.raw, velocity.y.raw)
+    }
+
+    /**
+     * U2 resolution funnel for a round that ran out without a terminal hit: [ShotOutcome.Miss] if it
+     * had rolled a to-hit miss against its intended target (a dodge), else [ShotOutcome.Expired].
+     * Idempotent via [ShotLifecycle.resolve].
+     */
+    private fun resolveExpiry() {
+        shot?.let {
+            ShotLifecycle.resolve(
+                shotId = it.shotId,
+                outcome = if (missedIntended) ShotOutcome.Miss else ShotOutcome.Expired,
+                struckShipId = null,
+                position = body.position,
+            )
+        }
+    }
+
+    /**
+     * U2 resolution funnel for a round whose terminal impact struck [ship] at [contactPoint]:
+     * [ShotOutcome.HitIntended] when [ship] is the intended target, else [ShotOutcome.HitOther].
+     */
+    private fun resolveHit(ship: Ship, contactPoint: SceneOffset) {
+        shot?.let {
+            ShotLifecycle.resolve(
+                shotId = it.shotId,
+                outcome = if (ship.displayName == it.intendedTargetId) ShotOutcome.HitIntended else ShotOutcome.HitOther,
+                struckShipId = ship.displayName,
+                position = contactPoint,
+            )
+        }
     }
 
     override fun onCollisionDetected(collidables: List<Collidable>) {
@@ -237,12 +292,15 @@ internal class Bullet(
             when (outcome) {
                 is ImpactOutcome.Miss -> {
                     // Rolled and missed: latch this ship out of future frames so it's never re-rolled,
-                    // then fly on — the shell may still hit other ships.
+                    // then fly on — the shell may still hit other ships. U2: a miss against the
+                    // intended target marks the shot so a later expiry resolves as Miss, not Expired.
+                    if (ship.displayName == shot?.intendedTargetId) missedIntended = true
                     rolledAgainstShips.add(ship)
                     continue
                 }
 
                 is ImpactOutcome.Ricochet -> {
+                    resolveHit(ship, contactPoint)
                     actorManager.remove(this)
                     return
                 }
@@ -251,6 +309,7 @@ internal class Bullet(
                     // Surface chip + persistent facing weakening (R5) — no internal burst.
                     struckSegment?.weaken(outcome.weakenAmount)
                     applyBurst(ship, contactPoint, depth = 0f, radius = 0f, payload = outcome.surfaceDamage, armourPiercing = outcome.armourPiercing, weakenAmount = 0f)
+                    resolveHit(ship, contactPoint)
                     actorManager.remove(this)
                     return
                 }
@@ -258,6 +317,7 @@ internal class Bullet(
                 is ImpactOutcome.Overpenetrate -> {
                     // Clean through light armour — a light surface tick.
                     applyBurst(ship, contactPoint, depth = 0f, radius = 0f, payload = outcome.damage, armourPiercing = currentPenetration, weakenAmount = 0f)
+                    resolveHit(ship, contactPoint)
                     actorManager.remove(this)
                     return
                 }
@@ -266,6 +326,7 @@ internal class Bullet(
                     // Always chip the entry facing too (R5); the burst itself weakens what it reaches.
                     struckSegment?.weaken(outcome.weakenAmount)
                     applyBurst(ship, contactPoint, depth = outcome.depth, radius = outcome.radius, payload = outcome.payload, armourPiercing = outcome.armourPiercing, weakenAmount = outcome.weakenAmount)
+                    resolveHit(ship, contactPoint)
                     actorManager.remove(this)
                     return
                 }

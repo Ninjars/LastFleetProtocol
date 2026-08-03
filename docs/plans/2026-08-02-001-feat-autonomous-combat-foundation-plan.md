@@ -544,7 +544,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** Baseline report (playtest-note) records pre/post TTK distributions; existing golden digests unchanged.
 
-- [ ] **Unit 2: Deterministic shot lifecycle and pre-impact threat signal**
+- [x] **Unit 2: Deterministic shot lifecycle and pre-impact threat signal**
 
 **Goal:** Every projectile carries durable intent (firing ship, salvo id, intended target, launch geometry) and emits exactly one resolution event; ships gain a deterministic pre-impact incoming-threat evaluation.
 

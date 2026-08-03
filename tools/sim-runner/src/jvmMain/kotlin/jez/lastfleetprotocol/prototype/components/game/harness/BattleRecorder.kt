@@ -7,6 +7,9 @@ import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.combat.OrderIssued
 import jez.lastfleetprotocol.prototype.components.game.combat.PlanPhaseChanged
 import jez.lastfleetprotocol.prototype.components.game.combat.PositionSample
+import jez.lastfleetprotocol.prototype.components.game.combat.ShotFired
+import jez.lastfleetprotocol.prototype.components.game.combat.ShotOutcome
+import jez.lastfleetprotocol.prototype.components.game.combat.ShotResolved
 import jez.lastfleetprotocol.prototype.components.game.combat.UnderFireChanged
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.GameResult
 import jez.lastfleetprotocol.prototype.components.game.squadron.CombatState
@@ -59,6 +62,15 @@ class BattleRecorder(
     private var ordersEnemy = 0
     private var engagementChanges = 0
     private var underFireTransitions = 0
+    // Shot-lifecycle tallies (schema v5 / Autonomous Combat Foundation U2). shotsFired must equal
+    // shotsResolved over a completed battle (the "exactly one resolution per shot" invariant); the
+    // outcome split is the raw material for approach-survivability / overkill gate metrics.
+    private var shotsFired = 0
+    private var shotsResolved = 0
+    private var shotsHitIntended = 0
+    private var shotsHitOther = 0
+    private var shotsMissed = 0
+    private var shotsExpired = 0
     private var damageByPlayer = 0f
     private var damageByEnemy = 0f
     private val lostByKey = sortedMapOf<String, Int>() // "side/class" -> count
@@ -98,6 +110,17 @@ class BattleRecorder(
         val ordersByPlayer: Int,
         val ordersByEnemy: Int,
         val engagementChanges: Int,
+        /**
+         * Shot-lifecycle tallies (schema v5 / U2). [shotsFired] must equal [shotsResolved] over a
+         * completed battle — the "exactly one resolution per shot" invariant, including the
+         * termination flush. The outcome split feeds approach-survivability and overkill gate metrics.
+         */
+        val shotsFired: Int,
+        val shotsResolved: Int,
+        val shotsHitIntended: Int,
+        val shotsHitOther: Int,
+        val shotsMissed: Int,
+        val shotsExpired: Int,
         /**
          * Count of squadron taking-fire transitions (both entering and breaking off) over the battle —
          * a coarse "fire-pressure" metric independent of the impact partition. Surfaces the under-fire
@@ -201,6 +224,42 @@ class BattleRecorder(
                     "plan" to event.planId, "from" to event.fromPhaseId, "to" to event.toPhaseId,
                 ),
             )
+
+            // Autonomous Combat Foundation U2 (schema v5): the shot lifecycle. A ShotFired carries the
+            // durable intent (firing ship, salvo, intended target, launch geometry); a ShotResolved is
+            // its single terminal disposition. Additive tactical events — inert to the impact-only R7
+            // digest, the raw material for approach/overkill gate metrics.
+            is ShotFired -> {
+                shotsFired++
+                line(
+                    J.obj(
+                        "t" to currentTick, "type" to "shotFired", "side" to sideForTeam(event.teamId),
+                        "shot" to event.shotId, "salvo" to event.salvoId, "ship" to event.firingShipId,
+                        "target" to event.intendedTargetId,
+                        "x" to event.origin.x.raw, "y" to event.origin.y.raw,
+                        "vx" to event.velocity.x.raw, "vy" to event.velocity.y.raw,
+                    ),
+                )
+            }
+
+            is ShotResolved -> {
+                shotsResolved++
+                when (event.outcome) {
+                    ShotOutcome.HitIntended -> shotsHitIntended++
+                    ShotOutcome.HitOther -> shotsHitOther++
+                    ShotOutcome.Miss -> shotsMissed++
+                    ShotOutcome.Expired -> shotsExpired++
+                }
+                line(
+                    J.obj(
+                        "t" to currentTick, "type" to "shotResolved", "side" to sideForTeam(event.teamId),
+                        "shot" to event.shotId, "salvo" to event.salvoId, "ship" to event.firingShipId,
+                        "target" to event.intendedTargetId, "struck" to event.struckShipId,
+                        "outcome" to event.outcome.name,
+                        "x" to event.position.x.raw, "y" to event.position.y.raw,
+                    ),
+                )
+            }
         }
     }
 
@@ -302,6 +361,12 @@ class BattleRecorder(
             ordersByPlayer = ordersPlayer,
             ordersByEnemy = ordersEnemy,
             engagementChanges = engagementChanges,
+            shotsFired = shotsFired,
+            shotsResolved = shotsResolved,
+            shotsHitIntended = shotsHitIntended,
+            shotsHitOther = shotsHitOther,
+            shotsMissed = shotsMissed,
+            shotsExpired = shotsExpired,
             underFireTransitions = underFireTransitions,
             damageDealtByPlayer = round2(damageByPlayer),
             damageDealtByEnemy = round2(damageByEnemy),
@@ -346,7 +411,11 @@ class BattleRecorder(
         "penetrations" to s.penetrations, "systemChanges" to s.systemChanges,
         "volatileDetonations" to s.volatileDetonations, "shipsLost" to s.shipsLost,
         "ordersByPlayer" to s.ordersByPlayer, "ordersByEnemy" to s.ordersByEnemy,
-        "engagementChanges" to s.engagementChanges, "underFireTransitions" to s.underFireTransitions,
+        "engagementChanges" to s.engagementChanges,
+        "shotsFired" to s.shotsFired, "shotsResolved" to s.shotsResolved,
+        "shotsHitIntended" to s.shotsHitIntended, "shotsHitOther" to s.shotsHitOther,
+        "shotsMissed" to s.shotsMissed, "shotsExpired" to s.shotsExpired,
+        "underFireTransitions" to s.underFireTransitions,
         "damageDealtByPlayer" to s.damageDealtByPlayer, "damageDealtByEnemy" to s.damageDealtByEnemy,
         "playerPolicy" to s.playerPolicy,
         "playerStartMass" to s.playerStartMass, "enemyStartMass" to s.enemyStartMass,
@@ -374,8 +443,12 @@ class BattleRecorder(
          * v4 (battleplans / R20 attrition, A5): a `planPhase` event line (doctrine phase commits) and
          * the summary gains `playerPolicy`, per-side `startMass`, and `player`/`enemyMassDestroyedFraction`
          * — the 3-control-rung agency metric's recorded fields.
+         * v5 (Autonomous Combat Foundation U2): `shotFired`/`shotResolved` event lines (the deterministic
+         * shot lifecycle — durable intent + exactly one resolution per shot, including the termination
+         * flush) and the summary's `shotsFired`/`shotsResolved` + per-outcome counts. These are additive
+         * tactical events, inert to the impact-only R7 event digest (`PASSIVE_GOLDEN_5EED` unchanged).
          */
-        const val SCHEMA_VERSION = 4
+        const val SCHEMA_VERSION = 5
 
         const val SIDE_PLAYER = "player"
         const val SIDE_ENEMY = "enemy"

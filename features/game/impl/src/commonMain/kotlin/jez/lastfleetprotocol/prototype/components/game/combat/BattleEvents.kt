@@ -335,10 +335,15 @@ object BattleEvents {
         battleSubscribers -= subscriber
     }
 
-    /** Detach everything. Called from `GameStateManager.clearScene` (scene scope). */
+    /**
+     * Detach everything. Called from `GameStateManager.clearScene` (scene scope). Also clears the
+     * [ShotLifecycle] in-flight registry (Unit 2) so a battle always begins with `shotId == 0` — the
+     * registry rides the same scene lifecycle as the bus it emits on.
+     */
     fun reset() {
         impactSubscribers.clear()
         battleSubscribers.clear()
+        ShotLifecycle.reset()
     }
 
     /** Dispatch a combat moment: reaches impact-only subscribers *and* all-events subscribers. */
