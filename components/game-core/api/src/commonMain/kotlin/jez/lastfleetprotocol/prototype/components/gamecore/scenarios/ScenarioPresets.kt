@@ -44,6 +44,14 @@ object ScenarioPresets {
     val REF_GATE2_CONDITION_CHANGE: Scenario = ReferenceGatePresets.GATE2_CONDITION_CHANGE
     val REF_HEAVY_MIRROR: Scenario = ReferenceGatePresets.REFERENCE_HEAVY_MIRROR
 
+    /** U6 Gate 1 geometry corpus (R19) + density diagnostics (R20d). */
+    val REF_GATE1_BEARING_AWAY: Scenario = ReferenceGatePresets.GATE1_BEARING_AWAY
+    val REF_GATE1_BEARING_PERP: Scenario = ReferenceGatePresets.GATE1_BEARING_PERP
+    val REF_GATE1_TIGHT: Scenario = ReferenceGatePresets.GATE1_TIGHT
+    val REF_GATE1_WIDE: Scenario = ReferenceGatePresets.GATE1_WIDE
+    val REF_GATE1_DENSITY_LOW: Scenario = ReferenceGatePresets.GATE1_DENSITY_LOW
+    val REF_GATE1_DENSITY_HIGH: Scenario = ReferenceGatePresets.GATE1_DENSITY_HIGH
+
     /** Every built-in preset, in corpus order. */
     val ALL: List<Scenario> = listOf(
         DEMO,
@@ -58,6 +66,12 @@ object ScenarioPresets {
         REF_GATE1_LIGHT_RAID,
         REF_GATE2_CONDITION_CHANGE,
         REF_HEAVY_MIRROR,
+        REF_GATE1_BEARING_AWAY,
+        REF_GATE1_BEARING_PERP,
+        REF_GATE1_TIGHT,
+        REF_GATE1_WIDE,
+        REF_GATE1_DENSITY_LOW,
+        REF_GATE1_DENSITY_HIGH,
     )
 }
 

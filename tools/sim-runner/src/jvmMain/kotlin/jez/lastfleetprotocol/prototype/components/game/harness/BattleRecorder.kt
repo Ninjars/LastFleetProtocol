@@ -8,6 +8,7 @@ import jez.lastfleetprotocol.prototype.components.game.combat.OrderIssued
 import jez.lastfleetprotocol.prototype.components.game.combat.PlanPhaseChanged
 import jez.lastfleetprotocol.prototype.components.game.combat.PositionSample
 import jez.lastfleetprotocol.prototype.components.game.combat.ShotFired
+import jez.lastfleetprotocol.prototype.components.game.combat.ShipFacingSample
 import jez.lastfleetprotocol.prototype.components.game.combat.ShotOutcome
 import jez.lastfleetprotocol.prototype.components.game.combat.ShotResolved
 import jez.lastfleetprotocol.prototype.components.game.combat.UnderFireChanged
@@ -71,6 +72,9 @@ class BattleRecorder(
     private var shotsHitOther = 0
     private var shotsMissed = 0
     private var shotsExpired = 0
+    // Per-ship facing/kinematic samples emitted (schema v6 / U6) — a coarse volume check for the new
+    // telemetry; the per-sample lines are the analysis surface.
+    private var facingSamples = 0
     private var damageByPlayer = 0f
     private var damageByEnemy = 0f
     private val lostByKey = sortedMapOf<String, Int>() // "side/class" -> count
@@ -121,6 +125,8 @@ class BattleRecorder(
         val shotsHitOther: Int,
         val shotsMissed: Int,
         val shotsExpired: Int,
+        /** Per-ship facing/kinematic samples recorded over the battle (schema v6 / U6). */
+        val facingSamples: Int,
         /**
          * Count of squadron taking-fire transitions (both entering and breaking off) over the battle —
          * a coarse "fire-pressure" metric independent of the impact partition. Surfaces the under-fire
@@ -203,6 +209,22 @@ class BattleRecorder(
                     "members" to event.memberCount,
                 ),
             )
+
+            // Autonomous Combat Foundation U6 (schema v6): per-ship facing/kinematic sample on the
+            // position cadence. `h` = hull heading (rad); `tf` = actively threat-facing. Additive
+            // telemetry — the raw material for threat-facing-adherence / rear-arc-access gate metrics,
+            // inert to the impact-only R7 digest.
+            is ShipFacingSample -> {
+                facingSamples++
+                line(
+                    J.obj(
+                        "t" to currentTick, "type" to "facing", "side" to sideForTeam(event.teamId),
+                        "squadron" to event.squadronId, "ship" to event.shipId, "class" to event.shipClass,
+                        "x" to event.position.x.raw, "y" to event.position.y.raw,
+                        "h" to event.headingRad, "tf" to event.threatFacing,
+                    ),
+                )
+            }
 
             is UnderFireChanged -> {
                 underFireTransitions++
@@ -367,6 +389,7 @@ class BattleRecorder(
             shotsHitOther = shotsHitOther,
             shotsMissed = shotsMissed,
             shotsExpired = shotsExpired,
+            facingSamples = facingSamples,
             underFireTransitions = underFireTransitions,
             damageDealtByPlayer = round2(damageByPlayer),
             damageDealtByEnemy = round2(damageByEnemy),
@@ -415,6 +438,7 @@ class BattleRecorder(
         "shotsFired" to s.shotsFired, "shotsResolved" to s.shotsResolved,
         "shotsHitIntended" to s.shotsHitIntended, "shotsHitOther" to s.shotsHitOther,
         "shotsMissed" to s.shotsMissed, "shotsExpired" to s.shotsExpired,
+        "facingSamples" to s.facingSamples,
         "underFireTransitions" to s.underFireTransitions,
         "damageDealtByPlayer" to s.damageDealtByPlayer, "damageDealtByEnemy" to s.damageDealtByEnemy,
         "playerPolicy" to s.playerPolicy,
@@ -447,8 +471,12 @@ class BattleRecorder(
          * shot lifecycle — durable intent + exactly one resolution per shot, including the termination
          * flush) and the summary's `shotsFired`/`shotsResolved` + per-outcome counts. These are additive
          * tactical events, inert to the impact-only R7 event digest (`PASSIVE_GOLDEN_5EED` unchanged).
+         * v6 (Autonomous Combat Foundation U6): a per-ship `facing` event line (position, hull heading,
+         * actively-threat-facing flag) sampled on the `position` cadence, plus the summary's
+         * `facingSamples` count. The Gate 1 threat-facing-adherence / rear-arc-access metric surface;
+         * additive telemetry, inert to the impact-only R7 digest (`PASSIVE_GOLDEN_5EED` unchanged).
          */
-        const val SCHEMA_VERSION = 5
+        const val SCHEMA_VERSION = 6
 
         const val SIDE_PLAYER = "player"
         const val SIDE_ENEMY = "enemy"

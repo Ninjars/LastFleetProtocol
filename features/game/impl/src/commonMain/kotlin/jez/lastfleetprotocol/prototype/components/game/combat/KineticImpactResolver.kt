@@ -9,6 +9,7 @@ import jez.lastfleetprotocol.prototype.components.gamecore.data.ProjectileStats
 import jez.lastfleetprotocol.prototype.components.gamecore.data.effectiveBurstDamage
 import jez.lastfleetprotocol.prototype.components.gamecore.data.hasDeviationCurve
 import jez.lastfleetprotocol.prototype.components.gamecore.data.hasOverpenDepositCurve
+import jez.lastfleetprotocol.prototype.components.game.managers.Phase2AblationConfig
 import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -294,6 +295,9 @@ object KineticImpactResolver {
         targetSizeM: Float,
         targetCrossSpeed: Float,
     ): Float {
+        // U6 (R20c) ablation lever: when deviation is disabled, every authored curve reads as absent so
+        // shots resolve on the legacy point-blank path. Baseline `true` is a no-op (byte-identical).
+        if (!Phase2AblationConfig.DEVIATION_ENABLED) return 1f
         if (!projectile.hasDeviationCurve || targetSizeM <= 0f) return 1f
         val range = rangeM.coerceAtLeast(0f)
         val spread = projectile.deviationBaseM +

@@ -16,6 +16,13 @@ import jez.lastfleetprotocol.prototype.components.game.squadron.RandomAdmiral
  * **All defaults are baseline** — flipping nothing reproduces the intended Phase 2 experience.
  * Remember to reset to the defaults after an ablation run (and before committing — these are
  * dev-time toggles, not shipped configuration).
+ *
+ * **U6 (R20c) note — runtime-switchable.** The four Autonomous-Combat mechanic toggles below
+ * ([EVASION_ENABLED], [THREAT_FACING_ENABLED], [ATTACK_GEOMETRY_ENABLED], [DEVIATION_ENABLED]) are
+ * plain `var`s (defaults = shipped baseline) so a headless sweep can flip exactly one *without a code
+ * edit*: the `:tools:sim-runner` CLI reads `--ablate <mechanic>` (and the `LFP_ABLATE_*` env vars)
+ * and assigns them before the run, then restores them after. The shipped game never writes them, so a
+ * normal run is byte-identical to the `const`-era behaviour. This is the ablation seam Unit 6 needs.
  */
 object Phase2AblationConfig {
 
@@ -66,7 +73,7 @@ object Phase2AblationConfig {
      *
      * Baseline = `true` (evasion on, as shipped). Reset to `true` before committing.
      */
-    const val EVASION_ENABLED: Boolean = true
+    var EVASION_ENABLED: Boolean = true
 
     /**
      * **(d) Heavy threat-facing toggle — the U5 (R11) ablation hook.** When `false`, [BasicAI]
@@ -76,7 +83,7 @@ object Phase2AblationConfig {
      * so U6 can ablate the heavy's response and the lights' distribution *separately* on identical
      * inputs (R20c). Baseline = `true`; reset to `true` before committing.
      */
-    const val THREAT_FACING_ENABLED: Boolean = true
+    var THREAT_FACING_ENABLED: Boolean = true
 
     /**
      * **(e) Light attack-geometry toggle — the U5 (R17 substrate) ablation hook.** When `false`, an
@@ -85,6 +92,20 @@ object Phase2AblationConfig {
      * across the target's exposed rear quarters. Independent of [THREAT_FACING_ENABLED] (see there).
      * Baseline = `true`; reset to `true` before committing.
      */
-    const val ATTACK_GEOMETRY_ENABLED: Boolean = true
+    var ATTACK_GEOMETRY_ENABLED: Boolean = true
+
+    /**
+     * **(f) Weapon-authored deviation toggle — the Autonomous Combat Foundation / U3 (R12) ablation
+     * hook.** When `false`, [jez.lastfleetprotocol.prototype.components.game.combat.KineticImpactResolver]
+     * skips the range-dependent geometric-deviation hit factor (treats every authored deviation curve
+     * as absent), so the SAME reference scenario runs with the projectile-accuracy uncertainty OFF —
+     * shots resolve on the legacy point-blank hit path regardless of range / target size / motion.
+     * This is how U6 shows the evasive-approach survivability is *caused* by deviation interacting with
+     * light target difficulty (R20c), rather than merely correlating with it: flip to `false`, re-run
+     * the identical `(scenario, seeds)`, and diff light survivability during the approach.
+     *
+     * Baseline = `true` (deviation on, as shipped). Reset to `true` before committing.
+     */
+    var DEVIATION_ENABLED: Boolean = true
 
 }

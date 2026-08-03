@@ -26,6 +26,7 @@ import jez.lastfleetprotocol.prototype.components.game.combat.BattleSeeds
 import jez.lastfleetprotocol.prototype.components.game.combat.CombatRandom
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.combat.PositionSample
+import jez.lastfleetprotocol.prototype.components.game.combat.ShipFacingSample
 import jez.lastfleetprotocol.prototype.components.game.debug.DebugVisualiser
 import jez.lastfleetprotocol.prototype.components.game.input.InputController
 import jez.lastfleetprotocol.prototype.components.game.render.radar.RadarOverlay
@@ -1757,6 +1758,29 @@ class GameStateManager(
     private fun emitPositionSamples() {
         for (binding in playerBindings) emitPositionSample(binding.squadron)
         for (binding in enemyBindings) emitPositionSample(binding.squadron)
+        // U6 (schema v6): per-ship facing/kinematic telemetry on the SAME cadence. Read-only sampling
+        // of already-computed rotation/position — consumes no RNG, so replay stays byte-identical.
+        for (binding in playerBindings) emitFacingSamples(binding)
+        for (binding in enemyBindings) emitFacingSamples(binding)
+    }
+
+    /** Emit one [ShipFacingSample] per Active ship in [binding] (skips absent / non-Active members). */
+    private fun emitFacingSamples(binding: SquadronBinding) {
+        val squadron = binding.squadron
+        binding.ships.forEachIndexed { i, ship ->
+            if (ship == null || ship.lifecycle !is ShipLifecycle.Active) return@forEachIndexed
+            BattleEvents.emit(
+                ShipFacingSample(
+                    teamId = squadron.teamId,
+                    squadronId = squadron.squadronId,
+                    shipId = ship.displayName,
+                    shipClass = ship.shipClass,
+                    position = ship.body.position,
+                    headingRad = ship.body.rotation.normalized,
+                    threatFacing = binding.basicAis.getOrNull(i)?.facingIntent != null,
+                ),
+            )
+        }
     }
 
     private fun emitPositionSample(squadron: Squadron) {

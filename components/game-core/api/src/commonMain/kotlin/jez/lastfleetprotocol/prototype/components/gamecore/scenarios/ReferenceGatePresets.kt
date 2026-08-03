@@ -61,6 +61,65 @@ object ReferenceGatePresets {
             listOf(GATE1_HEAVY.slot(team = "enemy", drawOrder = 20f, rotation = 180f)),
     )
 
+    // ---- U6 Gate 1 geometry corpus (R19) ------------------------------------------------------
+    //
+    // The absolute closing SEPARATION is fixed by the engine (`computeTeamSpawnTransforms` sets it
+    // from the fleets' longest weapon range + `BattleStart.SEPARATION_PADDING_M`), so it is not an
+    // authorable corpus axis here. What IS authorable — and what these variants sweep — is the
+    // heavy's opening BEARING (its initial facing relative to the incoming raid) and the raiders'
+    // FORMATION OFFSET (spread + depth stagger). Combined with the seeded evasion/RNG band, this is
+    // the varied-geometry corpus Gate 1's behaviour must recur across without a scripted trajectory.
+    // The `-den-*` density variants (R20d) live below.
+
+    /** Build a Gate 1 raid from a raider formation + the heavy's opening facing (deg). */
+    private fun gate1(name: String, lights: List<Placed>, heavyRotationDeg: Float): Scenario = Scenario(
+        name = name,
+        slots = lights.map { it.slot(team = "player", drawOrder = 10f) } +
+            listOf(GATE1_HEAVY.slot(team = "enemy", drawOrder = 20f, rotation = heavyRotationDeg)),
+    )
+
+    /** Bearing: the heavy opens facing *away* from the raid (0° = +X). Must re-orient to defend. */
+    val GATE1_BEARING_AWAY: Scenario = gate1("ref-gate1-bearing-away", GATE1_LIGHTS, heavyRotationDeg = 0f)
+
+    /** Bearing: the heavy opens broadside-on to the raid (90°). */
+    val GATE1_BEARING_PERP: Scenario = gate1("ref-gate1-bearing-perp", GATE1_LIGHTS, heavyRotationDeg = 90f)
+
+    /** Formation offset: a tight raider knot (narrow ±Y, shared depth). */
+    private val GATE1_LIGHTS_TIGHT: List<Placed> = listOf(
+        Placed(-2450f, -40f, "reference-light", "raiders", "light raiders"),
+        Placed(-2500f, -15f, "reference-light", "raiders", "light raiders"),
+        Placed(-2500f, 15f, "reference-light", "raiders", "light raiders"),
+        Placed(-2450f, 40f, "reference-light", "raiders", "light raiders"),
+    )
+    val GATE1_TIGHT: Scenario = gate1("ref-gate1-tight", GATE1_LIGHTS_TIGHT, heavyRotationDeg = 180f)
+
+    /** Formation offset: a wide, depth-staggered raider net (broad ±Y, front/rear stagger). */
+    private val GATE1_LIGHTS_WIDE: List<Placed> = listOf(
+        Placed(-2200f, -520f, "reference-light", "raiders", "light raiders"),
+        Placed(-2650f, -200f, "reference-light", "raiders", "light raiders"),
+        Placed(-2650f, 200f, "reference-light", "raiders", "light raiders"),
+        Placed(-2200f, 520f, "reference-light", "raiders", "light raiders"),
+    )
+    val GATE1_WIDE: Scenario = gate1("ref-gate1-wide", GATE1_LIGHTS_WIDE, heavyRotationDeg = 180f)
+
+    /** Density (R20d) low: two raiders vs the heavy. */
+    private val GATE1_LIGHTS_LOW: List<Placed> = listOf(
+        Placed(-2450f, -60f, "reference-light", "raiders", "light raiders"),
+        Placed(-2450f, 60f, "reference-light", "raiders", "light raiders"),
+    )
+    val GATE1_DENSITY_LOW: Scenario = gate1("ref-gate1-den-low", GATE1_LIGHTS_LOW, heavyRotationDeg = 180f)
+
+    /** Density (R20d) high: six raiders vs the heavy. */
+    private val GATE1_LIGHTS_HIGH: List<Placed> = listOf(
+        Placed(-2400f, -250f, "reference-light", "raiders", "light raiders"),
+        Placed(-2500f, -150f, "reference-light", "raiders", "light raiders"),
+        Placed(-2550f, -50f, "reference-light", "raiders", "light raiders"),
+        Placed(-2550f, 50f, "reference-light", "raiders", "light raiders"),
+        Placed(-2500f, 150f, "reference-light", "raiders", "light raiders"),
+        Placed(-2400f, 250f, "reference-light", "raiders", "light raiders"),
+    )
+    val GATE1_DENSITY_HIGH: Scenario = gate1("ref-gate1-den-high", GATE1_LIGHTS_HIGH, heavyRotationDeg = 180f)
+
     // ---- Gate 2: staged condition-change (R18) -----------------------------------------------
     //
     // Each side fields one primary line division = 1 heavy + 2 medium screening squadrons of 3.

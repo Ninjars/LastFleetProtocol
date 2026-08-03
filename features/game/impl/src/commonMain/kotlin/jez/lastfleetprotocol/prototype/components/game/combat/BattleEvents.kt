@@ -199,6 +199,38 @@ data class PositionSample(
 ) : BattleEvent
 
 /**
+ * Periodic **per-ship** kinematic telemetry (Autonomous Combat Foundation U6, schema v6), emitted by
+ * the sim loop on the SAME fixed cadence as [PositionSample] (one batch per [POSITION_SAMPLE_INTERVAL]
+ * — ~1 s), for every Active ship on both sides. It carries the two geometry primitives the Gate 1
+ * behaviour metrics are scored from:
+ *
+ *  - [headingRad] (the ship's hull facing) — vs the bearing to the dominant threat gives **heavy
+ *    threat-facing adherence** (AE3); vs the squadron anchor from [PositionSample] gives **formation
+ *    offset**.
+ *  - [position] together with the heavy's [headingRad] gives each raider's **rear-arc access** (AE3).
+ *
+ * [threatFacing] flags whether this ship is *actively* threat-facing this sample (its [BasicAI]
+ * latched a [jez.lastfleetprotocol.prototype.components.game.ai.ThreatFacing.FacingIntent]); it lets
+ * the metrics separate "the heavy chose to re-orient" from an incidental heading.
+ *
+ * Read-only sampling of already-computed actor state on the loop's own cadence — like [PositionSample]
+ * it consumes no RNG and is not an [ImpactEvent], so it is inert to the R7 impact-only event digest
+ * (`PASSIVE_GOLDEN_5EED` unchanged) and same-seed replays stay byte-identical.
+ */
+data class ShipFacingSample(
+    val teamId: String,
+    val squadronId: String,
+    /** Stable, human-legible ship id (`"<team> <class> <n>"`), the same key impacts/losses use. */
+    val shipId: String,
+    val shipClass: String,
+    val position: SceneOffset,
+    /** Hull facing in radians (normalised `body.rotation`). */
+    val headingRad: Float,
+    /** `true` when the ship's AI is actively holding a threat-facing intent this sample. */
+    val threatFacing: Boolean,
+) : BattleEvent
+
+/**
  * Pure before/after diff producing the module-state narration events for one damage application
  * (Unit 2, R13) — the system-state analogue of [impactEventFor]. Keeps the transition→event
  * contract unit-testable without driving `Bullet` through a live collision pass; the caller

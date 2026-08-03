@@ -1,0 +1,90 @@
+{
+    "name": "ref-gate1-den-high",
+    "slots": [
+        {
+            "designName": "reference-light",
+            "position": {
+                "x": -2400.0,
+                "y": -250.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-raiders",
+            "squadronRole": "light raiders"
+        },
+        {
+            "designName": "reference-light",
+            "position": {
+                "x": -2500.0,
+                "y": -150.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-raiders",
+            "squadronRole": "light raiders"
+        },
+        {
+            "designName": "reference-light",
+            "position": {
+                "x": -2550.0,
+                "y": -50.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-raiders",
+            "squadronRole": "light raiders"
+        },
+        {
+            "designName": "reference-light",
+            "position": {
+                "x": -2550.0,
+                "y": 50.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-raiders",
+            "squadronRole": "light raiders"
+        },
+        {
+            "designName": "reference-light",
+            "position": {
+                "x": -2500.0,
+                "y": 150.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-raiders",
+            "squadronRole": "light raiders"
+        },
+        {
+            "designName": "reference-light",
+            "position": {
+                "x": -2400.0,
+                "y": 250.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-raiders",
+            "squadronRole": "light raiders"
+        },
+        {
+            "designName": "reference-heavy",
+            "position": {
+                "x": 2400.0,
+                "y": 0.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-target",
+            "squadronRole": "cruiser line"
+        }
+    ]
+}
