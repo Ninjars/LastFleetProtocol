@@ -518,7 +518,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 ### Phase 1 — Combat substrate and the light-raid gate
 
-- [ ] **Unit 1: Curated reference roster, gate presets, and pacing baseline**
+- [x] **Unit 1: Curated reference roster, gate presets, and pacing baseline**
 
 **Goal:** Author `reference-light/medium/heavy` designs expressing the fleet_design counter relationships, register Gate 1/Gate 2 scenario presets, and bring reference TTK into the 30–90s losing-to-lost window.
 

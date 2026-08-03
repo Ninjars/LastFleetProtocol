@@ -1,0 +1,228 @@
+{
+    "name": "ref-gate2-condition-change",
+    "slots": [
+        {
+            "designName": "reference-heavy",
+            "position": {
+                "x": -2700.0,
+                "y": 0.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-heavy",
+            "squadronRole": "cruiser line"
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": -2400.0,
+                "y": -280.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-screen-a",
+            "squadronRole": "medium screen"
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": -2300.0,
+                "y": -430.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-screen-a",
+            "squadronRole": "medium screen"
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": -2500.0,
+                "y": -520.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-screen-a",
+            "squadronRole": "medium screen"
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": -2400.0,
+                "y": 280.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-screen-b",
+            "squadronRole": "medium screen"
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": -2300.0,
+                "y": 430.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-screen-b",
+            "squadronRole": "medium screen"
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": -2500.0,
+                "y": 520.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-screen-b",
+            "squadronRole": "medium screen"
+        },
+        {
+            "designName": "reference-light",
+            "position": {
+                "x": -2600.0,
+                "y": 1400.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 12.0,
+            "squadronId": "player-flank",
+            "squadronRole": "light flank"
+        },
+        {
+            "designName": "reference-light",
+            "position": {
+                "x": -2680.0,
+                "y": 1500.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 12.0,
+            "squadronId": "player-flank",
+            "squadronRole": "light flank"
+        },
+        {
+            "designName": "reference-light",
+            "position": {
+                "x": -2560.0,
+                "y": 1520.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 12.0,
+            "squadronId": "player-flank",
+            "squadronRole": "light flank"
+        },
+        {
+            "designName": "reference-light",
+            "position": {
+                "x": -2640.0,
+                "y": 1620.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 12.0,
+            "squadronId": "player-flank",
+            "squadronRole": "light flank"
+        },
+        {
+            "designName": "reference-heavy",
+            "position": {
+                "x": 2700.0,
+                "y": 0.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-heavy",
+            "squadronRole": "cruiser line"
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": 2400.0,
+                "y": -280.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-screen-a",
+            "squadronRole": "medium screen"
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": 2300.0,
+                "y": -430.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-screen-a",
+            "squadronRole": "medium screen"
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": 2500.0,
+                "y": -520.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-screen-a",
+            "squadronRole": "medium screen"
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": 2400.0,
+                "y": 280.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-screen-b",
+            "squadronRole": "medium screen"
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": 2300.0,
+                "y": 430.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-screen-b",
+            "squadronRole": "medium screen"
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": 2500.0,
+                "y": 520.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-screen-b",
+            "squadronRole": "medium screen"
+        }
+    ]
+}

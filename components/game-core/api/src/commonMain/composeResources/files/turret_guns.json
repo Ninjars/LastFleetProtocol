@@ -108,5 +108,71 @@
     "shotsPerBurst" : 6,
     "burstCycleMilliseconds" : 250,
     "cycleMilliseconds" : 250
+  },
+  "ref_pd_light" : {
+    "projectileStats" : {
+      "damage" : 10.0,
+      "armourPiercing" : 3.0,
+      "toHitModifier" : 0.30,
+      "speed" : 520.0,
+      "lifetimeMs" : 30000,
+      "dragK" : 0.18,
+      "expirationVelocityFraction" : 0.3,
+      "ammoType" : "HE",
+      "burstRadius" : 8.0,
+      "burstDamage" : 15.0,
+      "hePierceCompromiseThreshold" : 1.5,
+      "heMaxPierceDepth" : 6.0
+    },
+    "aimTolerance" : 0.004363537,
+    "magazineCapacity" : 2147483647,
+    "reloadMilliseconds" : 1200,
+    "shotsPerBurst" : 4,
+    "burstCycleMilliseconds" : 90,
+    "cycleMilliseconds" : 1400
+  },
+  "ref_ap_medium" : {
+    "projectileStats" : {
+      "damage" : 45.0,
+      "armourPiercing" : 8.0,
+      "toHitModifier" : 0.12,
+      "speed" : 620.0,
+      "lifetimeMs" : 30000,
+      "dragK" : 0.15,
+      "expirationVelocityFraction" : 0.3,
+      "ammoType" : "AP",
+      "burstRadius" : 8.0,
+      "burstDamage" : 40.0,
+      "apDepthCoefficient" : 0.04,
+      "apOverpenCutoff" : 16.0
+    },
+    "aimTolerance" : 0.004363537,
+    "magazineCapacity" : 2147483647,
+    "reloadMilliseconds" : 2400,
+    "shotsPerBurst" : 2,
+    "burstCycleMilliseconds" : 150,
+    "cycleMilliseconds" : 3000
+  },
+  "ref_ap_heavy" : {
+    "projectileStats" : {
+      "damage" : 90.0,
+      "armourPiercing" : 20.0,
+      "toHitModifier" : 0.03,
+      "speed" : 800.0,
+      "lifetimeMs" : 30000,
+      "dragK" : 0.12,
+      "expirationVelocityFraction" : 0.3,
+      "ammoType" : "AP",
+      "burstRadius" : 10.0,
+      "burstDamage" : 60.0,
+      "apDepthCoefficient" : 0.05,
+      "apOverpenCutoff" : 22.0
+    },
+    "aimTolerance" : 0.004363537,
+    "magazineCapacity" : 2147483647,
+    "reloadMilliseconds" : 3500,
+    "shotsPerBurst" : 2,
+    "burstCycleMilliseconds" : 500,
+    "cycleMilliseconds" : 6500
   }
 }

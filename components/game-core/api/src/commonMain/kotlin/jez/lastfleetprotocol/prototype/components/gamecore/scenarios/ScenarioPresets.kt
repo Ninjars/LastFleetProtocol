@@ -39,6 +39,11 @@ object ScenarioPresets {
     val MIRROR_18V18: Scenario = MirrorLadderPresets.MIRROR_18V18
     val MIRROR_36V36: Scenario = MirrorLadderPresets.MIRROR_36V36
 
+    /** Foundation A curated-reference gates and the reference-heavy pacing probe. */
+    val REF_GATE1_LIGHT_RAID: Scenario = ReferenceGatePresets.GATE1_LIGHT_RAID
+    val REF_GATE2_CONDITION_CHANGE: Scenario = ReferenceGatePresets.GATE2_CONDITION_CHANGE
+    val REF_HEAVY_MIRROR: Scenario = ReferenceGatePresets.REFERENCE_HEAVY_MIRROR
+
     /** Every built-in preset, in corpus order. */
     val ALL: List<Scenario> = listOf(
         DEMO,
@@ -50,6 +55,9 @@ object ScenarioPresets {
         MIRROR_9V9,
         MIRROR_18V18,
         MIRROR_36V36,
+        REF_GATE1_LIGHT_RAID,
+        REF_GATE2_CONDITION_CHANGE,
+        REF_HEAVY_MIRROR,
     )
 }
 
@@ -102,6 +110,32 @@ object ScenarioCatalog {
             description = "The agency ladder's top rung. Watch concentration-and-defeat-in-detail at " +
                 "scale; try Player=Assault + Intervention=Active vs Enemy=Assault to see the plan-active " +
                 "re-targeting against a plan-executing foe.",
+        ),
+        ScenarioChoice(
+            scenario = ScenarioPresets.REF_GATE1_LIGHT_RAID,
+            label = "Foundation A — Gate 1: light raid",
+            description = "Four reference-light raiders must isolate and defeat a single reference-heavy: " +
+                "evasive approach, heavy threat-facing, rear access, and slow rear attrition. The " +
+                "light-raid gate (R17).",
+            defaultPlayerAdmiral = AdmiralKind.PASSIVE,
+            defaultEnemyAdmiral = AdmiralKind.PASSIVE,
+        ),
+        ScenarioChoice(
+            scenario = ScenarioPresets.REF_GATE2_CONDITION_CHANGE,
+            label = "Foundation A — Gate 2: condition change",
+            description = "Two line divisions (heavy + two medium screens) engage while a separately " +
+                "positioned light flank division threatens the enemy heavy's rear. The staged " +
+                "condition-change gate (R18); division goals arrive in Phase 2.",
+            defaultPlayerAdmiral = AdmiralKind.PASSIVE,
+            defaultEnemyAdmiral = AdmiralKind.PASSIVE,
+        ),
+        ScenarioChoice(
+            scenario = ScenarioPresets.REF_HEAVY_MIRROR,
+            label = "Foundation A — reference heavy mirror",
+            description = "Symmetric 4 v 4 of reference-heavies — the reference analogue of the heavy " +
+                "mirror, used to characterize peer TTK against the reaction-window pacing target.",
+            defaultPlayerAdmiral = AdmiralKind.PASSIVE,
+            defaultEnemyAdmiral = AdmiralKind.PASSIVE,
         ),
         ScenarioChoice(
             scenario = ScenarioPresets.PETREL_VS_HEAVY,

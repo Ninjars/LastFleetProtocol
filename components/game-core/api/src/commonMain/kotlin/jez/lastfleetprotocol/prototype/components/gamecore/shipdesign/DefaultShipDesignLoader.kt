@@ -49,6 +49,13 @@ open class DefaultShipDesignLoader {
             // production roster): an attack-run bomber and a spinal-aim gun destroyer.
             "petrel",
             "falchion",
+            // Autonomous Combat Foundation (Foundation A) curated reference roster — a
+            // coherent light/medium/heavy set authored to express fleet_design's counter
+            // relationships and reaction-window pacing, isolated from the default roster so
+            // it can freely diverge without rebalancing existing content.
+            "reference-light",
+            "reference-medium",
+            "reference-heavy",
         )
     }
 }

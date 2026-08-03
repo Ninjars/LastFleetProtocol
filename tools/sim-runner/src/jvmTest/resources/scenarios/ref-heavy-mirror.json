@@ -1,0 +1,105 @@
+{
+    "name": "ref-heavy-mirror",
+    "slots": [
+        {
+            "designName": "reference-heavy",
+            "position": {
+                "x": -2400.0,
+                "y": -400.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-van",
+            "squadronRole": "cruiser line"
+        },
+        {
+            "designName": "reference-heavy",
+            "position": {
+                "x": -2400.0,
+                "y": 400.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-van",
+            "squadronRole": "cruiser line"
+        },
+        {
+            "designName": "reference-heavy",
+            "position": {
+                "x": -2700.0,
+                "y": -400.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-rear",
+            "squadronRole": "cruiser line"
+        },
+        {
+            "designName": "reference-heavy",
+            "position": {
+                "x": -2700.0,
+                "y": 400.0
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-rear",
+            "squadronRole": "cruiser line"
+        },
+        {
+            "designName": "reference-heavy",
+            "position": {
+                "x": 2400.0,
+                "y": -400.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-van",
+            "squadronRole": "cruiser line"
+        },
+        {
+            "designName": "reference-heavy",
+            "position": {
+                "x": 2400.0,
+                "y": 400.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-van",
+            "squadronRole": "cruiser line"
+        },
+        {
+            "designName": "reference-heavy",
+            "position": {
+                "x": 2700.0,
+                "y": -400.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-rear",
+            "squadronRole": "cruiser line"
+        },
+        {
+            "designName": "reference-heavy",
+            "position": {
+                "x": 2700.0,
+                "y": 400.0
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-rear",
+            "squadronRole": "cruiser line"
+        }
+    ]
+}
