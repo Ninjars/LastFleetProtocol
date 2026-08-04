@@ -246,3 +246,171 @@ Two pre-registered items **FAIL / are incomplete** and must not be papered over:
 Recommend: (a) an integrator call on the R14 pacing shape before Gate 1 is declared passed, and (b) a
 follow-up ablation of evasion/attack-geometry under an actively-commanded raid so all four mechanics
 get a fair necessity test.
+
+---
+
+## 10. Retune round 1 (2026-08-04) — fixing PC5/R14
+
+The R14 window was retuned per the four-lever directive (halve light volley · distribute modules off
+the centreline · verify HE blast radius vs spacing · +20–50 % durability), with the hard constraint
+that the slow rear attrition be an **organic** outcome of data values (gun stats, armour values, module
+positions, blast radius) — **no combat-model mechanic**. It was, plus one honest deviation from the
+recipe (durability lever, below). All values are reference-roster-only; the default roster, existing
+guns, and the R7 golden are untouched. Sweeps under `.context/u6-retune/` (gitignored); holdout seeds
+100..131 never touched.
+
+### 10.1 How the kill actually works (root-cause forensics)
+
+Before tuning, two facts (from the schema-v6 logs) reframed the four levers:
+
+- **The KEEL is the clock.** The `KEEL` internal system carries the *whole-hull* polygon as its
+  `bounds`, so **every** penetrating burst deposits into it (`AreaBurst.apply` overlaps it always). And
+  keel armour density (6) ≥ the light round's drag-decayed AP (≤3), so `ShipSystems.applyDamageTo`
+  deposits the **full** HE payload into the keel each pierce. Keel HP is therefore the dominant HP pool
+  and the binding clock.
+- **Penetrations concentrate on the FRONT, not the rear.** Transforming every heavy-struck penetration
+  into ship-local coordinates (via the new `facing` telemetry) over 16 seeds: **450 front / 29 side /
+  25 rear**. The heavy threat-faces the raid (PC3), so the raiders sit in its front hemisphere and
+  grind the *front* facet down; the "rear attrition" of the narrative is really front/mid attrition.
+- **The soft kill path is command loss.** `Ship.capabilityVerdict` withdraws a ship (→ `WITHDRAWN`
+  after a fixed 3 s drift) the moment its bridge goes offline; any hard-critical (reactor/engine/keel)
+  *destroyed* is an instant `HULL` kill. Whichever path trips first gates the window — at baseline the
+  low-HP bridge (80) or the keel, in ~5 s.
+
+Consequence: to stretch the window you must (a) keep the soft bridge/reactor **out of the front
+concentration zone** so the keel becomes the clock, and (b) lower the per-hit keel deposit and/or raise
+keel HP. Placement is a real lever here, not cosmetic.
+
+### 10.2 The four levers — before → after
+
+| # | lever | before | after | note |
+|---|---|---|---|---|
+| 1 | light volley `ref_pd_light.shotsPerBurst` | **4** | **2** | **Correction:** the maintainer's brief guessed `6→3`; the shipped value was **4**, halved to **2** (records the correction). |
+| 1b | light `ref_pd_light.burstDamage` (gun-stat family, iterated) | 15 | **3** | The master DPS lever. HE deposits `effectiveBurstDamage` (=burstDamage) full into the keel; this is what stretches the grind. `damage` (10) is inert for HE and left unchanged. |
+| 2 | module positions (keel slots, authored keel-local box `x0,x1 / y0,y1`) | see below | see below | Reactor +Y mid, engine centre-rear, bridge −Y mid — off the centreline **and** out of the front fire-zone. |
+| 3 | HE blast radius `ref_pd_light.burstRadius` | 8 | **8 (unchanged)** | Verified sufficient against the new spacing (§10.3) — no reduction needed. |
+| 4 | durability (keel `maxHp`, armour `hardness`/`density`, module HP) | baseline | **baseline (reverted)** | **Deviation from the recipe — see §10.5.** A +20–50 % bump was tried and reverted: it breaks the peer mirror without helping the window. |
+
+Module slot repositions (authored keel-local; canonical = ×class-scale, cruiser ≈1.923):
+
+| ship | slot (module) | before box | after box |
+|---|---|---|---|
+| heavy | keel_power (REACTOR) | x[-8,8] y[-8,8] (centre 0,0) | x[-8,8] y[10,26] (mid-upper) |
+| heavy | keel_propulsion (MAIN_ENGINE) | x[-31,-17] y[-7,7] | *unchanged* (rear-centre) |
+| heavy | keel_command (BRIDGE) | x[16,28] y[-6,6] (front-centre) | x[-8,8] y[-26,-10] (mid-lower) |
+| medium | reactor / bridge | y≈0 centreline | x[-8,8] y[8,20] / x[-8,8] y[-20,-8] |
+| light | reactor / bridge | y≈0 centreline | x[-8,6] y[6,16] / x[-8,6] y[-16,-6] |
+
+### 10.3 Lever 3 — module spacing vs HE burst radius (the finding)
+
+Module `bounds` and the burst circle both live in the **canonical class frame** (`ShipDesignConverter`
+`classFrameReconciler`: uniform scale = classLength / authored-hull-extentX; cruiser 200/104 ≈ 1.923).
+`ref_pd_light.burstRadius` = 8 m **canonical**. A radius-r burst can overlap two boxes only if their
+min separation ≤ 2r = **16 m**. Heavy (cruiser) canonical inter-module spacing after the reposition:
+
+- reactor–engine **18.2 m**, reactor–bridge **38.5 m**, engine–bridge **18.2 m** — **all > 16 m**, so
+  a single HE burst overlaps **at most one** of the heavy's three core modules. Lever 3 satisfied on the
+  Gate-1 target; no `burstRadius` reduction required.
+- Medium (frigate, scale ≈1.06) can only reach 9.6 / 17.0 / 26.6 m and light (fighter, scale ≈0.30,
+  → authored burst radius ≈27 m, larger than the whole 25 m hull) cannot separate at all. This is
+  **inherent** to hull size vs an 8 m canonical burst and is **not gate-binding** (Gate 1 is the
+  cruiser); medium/light modules are still Y-spread off the centreline for consistency. All slot
+  corners verified inside their keel hulls.
+
+### 10.4 Results — losing-to-lost before → after
+
+Final config: `shotsPerBurst 2`, `burstDamage 3`, modules repositioned, armour/HP at baseline. Corpus
+(seeds 0..15 × geometry); heavy losing-to-lost = first penetrating hit → destroyed.
+
+| geometry | before p50 (range) | **after p50 (range)** | heavy died | shape |
+|---|---|---|---|---|
+| light-raid | 5.2 s (2.1–7.0) | **35.1 s (28.0–170.2)** | 16/16 | ~240 pens @ ~8/s |
+| bearing-away | 5.0 s (2.1–7.3) | **32.9 s (27.2–132.4)** | 16/16 | steady grind |
+| bearing-perp | 5.0 s (2.0–7.0) | **31.5 s (27.2–109.8)** | 16/16 | steady grind |
+| tight | 4.0 s (1.4–7.9) | **32.1 s (27.6–171.1)** | 16/16 | steady grind |
+| wide | 4.9 s (4.1–9.4) | **35.8 s (31.7–105.7)** | 16/16 | steady grind |
+
+- **sys-disable → death**: baseline p50 **1.1 s** → after p50 **8.7–10.3 s**.
+- **Degradation shape (AE4).** Baseline was "untouched then deleted": ~38 penetrations land in a ~5 s
+  burst. After: **~240 penetrations at a steady ~8/s across ~30 s** (per-5 s bins ≈ 41/33/45/37/43/42
+  — flat, no cliff), the keel HP visibly grinding down over the window; the keel disables ~8–10 s
+  before destruction. Degradation is **gradual in keel HP** (a genuine ~30 s rescue window). Discrete
+  *system* losses remain keel-only — reactor/bridge/engine sit out of the front fire-zone and survive,
+  so it is a hull-grind rather than piecemeal system loss; a piecemeal story would require modules in
+  the fire-zone, which reinstates the 5 s bridge/reactor cliff. This is the shape the organic levers
+  reach.
+
+### 10.5 Peer mirror + density + why durability was reverted (the honest part)
+
+- **Durability lever reverted to baseline (deviation from the recipe).** The heavy's armour faces
+  **both** light HE (Gate 1) *and* heavy AP (peer mirror). Every durability increase that widens the
+  Gate-1 window **equally lengthens the peer mirror**, which is extremely keel-HP-sensitive: heavy-mirror
+  p50 was **86 s** at keel 500, **172 s** at 600, **300 s** at 750 (+50 %). Worse, higher `density`
+  does nothing for the window (keel density already ≥ light AP → full HE deposit regardless), and higher
+  `hardness` helps the window only via ricochet/no-fuse — the *same* mechanism that lengthens peer. So
+  the entire window is carried by the **peer-neutral** levers 1 (light gun; heavies fire `ref_ap_heavy`,
+  not `ref_pd_light`) and 2 (module positions). Net armour/HP change: **none**.
+- **Peer mirror (`ref-heavy-mirror`, 0..15):** p50 **164 s** (108–385), 15 victory / 1 defeat, **no
+  timeouts, no instant deaths** (first loss 52 s). Up from the 86 s baseline — the ~2× stretch is from
+  the module *reposition* (hard-criticals pulled out of the peer front-AP zone), the same reposition
+  Gate 1 needs. Median is inside the ~60–170 s sane band; the top tail (385 s) runs over but every
+  battle still resolves well inside the 640 s budget.
+- **Density (R20d): direction holds, no reversal.** den-low (2 raiders) p50 window huge but the heavy
+  **survives 15/16**; baseline 33 s at 4; den-high (6) p50 **19.7 s**, 16/16 — monotonic (more raiders
+  → shorter window). **R20d PASS.** But the 80 % `burstDamage` cut collapses the *absolute* light
+  lethality at 2 raiders (they rarely compromise the armour within budget) → **den-low R17 fails
+  (1/16)**. The nominal 4-raider raid is **80/80** across all five geometries, so R17 holds for the
+  gate; the 2-ship diagnostic is the documented cost of reaching a 30 s window.
+- **Approach survivability (PC1) preserved:** raider losses 4–6 / 16 per geometry (baseline ~5), no
+  approach wipes.
+
+### 10.6 Determinism / regression
+
+- `:components:game-core:api:jvmTest`, `:features:game:impl:jvmTest`, `:tools:sim-runner:jvmTest`,
+  `:composeApp:compileKotlinJvm` — **all green**.
+- **R7 golden unchanged** — `AdmiralSeamTest` (`PASSIVE_GOLDEN_5EED = 1041e30b5c8c`) passes; it runs the
+  default roster, unaffected by reference-ship data. `MasterSeedDeterminismTest`,
+  `FacingTelemetryDeterminismTest`, `ScenarioInputTest`, `BundledAssetVersionTest` (formatVersion 4
+  kept) all pass.
+- **Same-seed byte identity:** two independent runs of `ref-gate1-light-raid` (seeds 0,7) are
+  `diff`-identical.
+
+### 10.7 Updated verdict on PC5 / R14
+
+- **PC5 / R14: PASS.** Heavy losing-to-lost lands **p50 31.5–35.8 s in the 30–90 s band in all five
+  geometries** (was 4–5 s, ~6–20× short), with a genuinely gradual ~30 s keel-HP grind (F5 no longer
+  triggers — the heavy is not deleted in a burst, and it is still destroyed 80/80). All other Gate-1
+  behaviours from §4 (PC1/PC2/PC3/PC4/PC6/PC7) are re-confirmed under the retune.
+- **Residual costs (honest):** (1) the 80 % light-`burstDamage` cut collapses R17 at the 2-raider
+  density diagnostic (den-low 1/16), though the nominal 4-raider raid is 80/80; (2) the module
+  reposition Gate 1 requires stretches the peer mirror to p50 164 s (in-band median, top tail over);
+  (3) durability (lever 4) could not be used at all without breaking peer pacing, so the window rests
+  entirely on the light gun + module placement. Reaching 30 s **without** the light-DPS cut is not
+  possible via these organic levers (keel-HP alone breaks peer, per §10.5) — consistent with the
+  original §7 finding that the shape is a combat-model property, not a roster number.
+
+## §11. Retune round 2 — `ref_pd_light.burstDamage` 3 → 6 (maintainer call 2026-08-04)
+
+Round 1's `burstDamage=3` hit a clean 30–90 s nominal window but left the 2-raider density case a
+degenerate stalemate (1/16). Maintainer chose to raise `burstDamage` to **6** and accept a shorter
+nominal window in exchange for sensible low-density behaviour. Result (seeds 0..15):
+
+| matchup | heavy killed | losing→lost p50 | note |
+|---|---|---|---|
+| den-low (2 raiders) | **9/16** (was 1/16) | 53 s | stalemate resolved — 2 raiders now a genuine grind |
+| nominal (4 raiders) | 16/16 | **17 s** | gradual, resolves every seed; below the 30 s target |
+| den-high (6 raiders) | 16/16 | 11 s | monotonic with count |
+| peer mirror | — | (dur p50 164 s) | unchanged — light gun is peer-neutral |
+
+**Accepted trade:** matchups are now healthy and monotonic across density with no degenerate
+stalemate, at the cost of the nominal Gate-1 losing-to-lost dropping to ~17 s (under the strict
+30–90 s band). The light-DPS lever that makes 2 raiders viable necessarily speeds the 4-raider kill —
+there is no organic setting that satisfies both the 2-raider viability and the ≥30 s 4-raider window
+simultaneously without a combat-model mechanic (explicitly deferred).
+
+**Gate 1 disposition:** the autonomous story (approach, threat-facing, rear access, gradual attrition,
+eventual light advantage), density (no reversal), and determinism all hold. R14's strict band is not
+met at this setting (~17 s), and PC8 causality stays PARTIAL pending the U7 opening-orders commitment
+that activates attack-geometry. The **binding integrated R14 re-check happens at U14/U15** under the
+full division-command model; this setting is the accepted Phase-1 baseline to carry forward.
+

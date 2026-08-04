@@ -120,7 +120,7 @@
       "expirationVelocityFraction" : 0.3,
       "ammoType" : "HE",
       "burstRadius" : 8.0,
-      "burstDamage" : 15.0,
+      "burstDamage" : 6.0,
       "hePierceCompromiseThreshold" : 1.5,
       "heMaxPierceDepth" : 6.0,
       "deviationBaseM" : 2.0,
@@ -130,7 +130,7 @@
     "aimTolerance" : 0.004363537,
     "magazineCapacity" : 2147483647,
     "reloadMilliseconds" : 1200,
-    "shotsPerBurst" : 4,
+    "shotsPerBurst" : 2,
     "burstCycleMilliseconds" : 90,
     "cycleMilliseconds" : 1400
   },

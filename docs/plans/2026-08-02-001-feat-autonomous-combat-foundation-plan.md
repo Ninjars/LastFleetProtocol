@@ -638,7 +638,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** AE3 behaviour (both sides) in Gate 1 dry runs; deterministic facing and bearing sequences per seed.
 
-- [ ] **Unit 6: Gate 1 — light-raid validation**
+- [x] **Unit 6: Gate 1 — light-raid validation**
 
 **Goal:** Pre-registered qualitative pass/fail conditions for the light-raid gate, telemetry/metrics to score them, characterization + tuning on a visible corpus, ablations, and a recorded gate report.
 
