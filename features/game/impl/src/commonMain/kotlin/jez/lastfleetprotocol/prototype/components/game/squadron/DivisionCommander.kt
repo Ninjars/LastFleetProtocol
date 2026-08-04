@@ -3,7 +3,14 @@ package jez.lastfleetprotocol.prototype.components.game.squadron
 import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
 import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
+import jez.lastfleetprotocol.prototype.components.game.combat.DivisionDecision
 import jez.lastfleetprotocol.prototype.components.game.combat.DivisionGoalChanged
+import jez.lastfleetprotocol.prototype.components.gamecore.command.DivisionDecisionPayload
+import jez.lastfleetprotocol.prototype.components.gamecore.command.DivisionObservableBehaviour
+import jez.lastfleetprotocol.prototype.components.gamecore.command.DivisionReasonCode
+import jez.lastfleetprotocol.prototype.components.gamecore.command.DivisionStateSnapshot
+import jez.lastfleetprotocol.prototype.components.gamecore.command.DivisionTacticalConditions
+import jez.lastfleetprotocol.prototype.components.gamecore.command.StructuredResponse
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Battleplan
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.DivisionGoalKind
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.DivisionRole
@@ -106,6 +113,39 @@ class DivisionCommander(
     /** Last frame's dominant-threat range to the protected asset — the closed-form closing/receding gate. */
     private var previousDominantRange: Float? = null
 
+    // ---- Unit 11: structured-response state machine --------------------------
+    //
+    // The four-response vocabulary (Full Commit / Regroup and Reattempt / Preserve and Request
+    // Reassignment / Take the Initiative), selected deterministically from tactical state + risk
+    // posture, layered ON TOP of the goal-state machine (R5). `null` = ordinary goal pursuit (the
+    // baseline), which is NOT a fifth response; goal completion is a goal-state transition, not a
+    // response (R5). Selection is hysteresis-buffered with a minimum commitment interval (R7c).
+
+    /** The division's opening combat strength (surviving member count at construction), the R7c denominator. */
+    private val initialStrength: Int = squadrons.sumOf { it.survivingMemberCount() }.coerceAtLeast(0)
+
+    /** The currently selected structured response (R5). `null` = ordinary goal pursuit. */
+    var response: StructuredResponse? = null
+        private set
+
+    /** True once Preserve and Request Reassignment has been entered — a re-tasking request stays pending (R4). */
+    var reassignmentPending: Boolean = false
+        private set
+
+    /** Reason codes describing the current [response] / last transition (R7). Stable, machine-readable. */
+    var reasonCodes: List<DivisionReasonCode> = listOf(DivisionReasonCode.PURSUING_GOAL)
+        private set
+
+    /** The tactical conditions read on the last evaluation (R7 triggering conditions). */
+    private var lastConditions: DivisionTacticalConditions = ZERO_CONDITIONS
+
+    /** Time (ms) the current [response] has been held — gates the minimum commitment interval (R7c). */
+    private var responseHeldMs = 0
+
+    /** Candidate response accumulating toward the arm window, and how long it has persisted (R7c anti-flap). */
+    private var candidateResponse: StructuredResponse? = null
+    private var candidateMs = 0
+
     /** Snapshot of the ids of the squadrons currently screening (defensive copy for callers/tests). */
     fun screeningSquadronIds(): Set<String> = screeningIds.toSet()
 
@@ -127,22 +167,38 @@ class DivisionCommander(
      */
     fun tick(enemy: EnemyObservation, deltaMs: Int) {
         if (!isActive) return
-        // Division destroyed → deactivate cleanly (no surviving members anywhere).
+        // Division destroyed → emit a terminal decision (R7a: recoverable even after destruction),
+        // then deactivate cleanly (no surviving members anywhere).
         if (squadrons.all { it.isEliminated() }) {
+            emitDestroyedDecision()
             isActive = false
             return
         }
 
-        val prior = state
-        val next = advance(prior, enemy)
-        if (next != prior) {
+        val priorState = state
+        val priorResponse = response
+        val assessment = assess(enemy)
+        lastConditions = assessment.conditions
+
+        val next = advance(priorState, enemy)
+        if (next != priorState) {
             state = next
             BattleEvents.emit(
-                DivisionGoalChanged(teamId, divisionId, goal.name, prior.label, next.label),
+                DivisionGoalChanged(teamId, divisionId, goal.name, priorState.label, next.label),
             )
         }
         applyOrders(next)
         runTacticalLayer(next, enemy, deltaMs)
+
+        // Unit 11: settle the structured response (hysteresis + minimum commitment interval, R7c),
+        // apply its within-goal squadron effect (R6), then emit the single machine-readable decision
+        // event (R7) on any goal transition OR response change. Player-facing surfaces derive from it.
+        updateResponse(next, assessment, deltaMs, goalTransitioned = next != priorState)
+        applyResponseEffects(response, assessment)
+
+        if (next != priorState || response != priorResponse) {
+            emitDecision(priorState, priorResponse)
+        }
     }
 
     // ---- Unit 10: autonomous tactical layer ----------------------------------
@@ -330,6 +386,294 @@ class DivisionCommander(
         targetIntent = target
     }
 
+    // ---- Unit 11: structured-response selection (pure) + effects ----------------
+
+    /** The tactical assessment read from own squadrons + the team-relative observation this tick. */
+    private data class Assessment(
+        val conditions: DivisionTacticalConditions,
+        /** A weaker, isolated target of opportunity off the primary mass (drives Take the Initiative). */
+        val opportunity: EnemyContact?,
+    )
+
+    /**
+     * Reduce own squadrons + the team-relative [enemy] observation to the numeric signals the response
+     * selector reads. Closed-form and deterministic (no RNG, stable ordering) — the crux of AE11's
+     * "same state + seed ⇒ same response". Reads only externally observable enemy state (R7b).
+     */
+    private fun assess(enemy: EnemyObservation): Assessment {
+        val living = squadrons.filter { !it.isEliminated() }
+        val ownStrength = living.sumOf { it.survivingMemberCount() }
+        val enemyStrength = enemy.contacts.sumOf { it.shipCount.coerceAtLeast(0) }
+        val fraction = if (initialStrength <= 0) 0.0 else ownStrength.toDouble() / initialStrength
+        val ratio = ownStrength.toDouble() / enemyStrength.coerceAtLeast(1)
+        val underFire = living.count { it.underFire.isTaking }
+        val primary = primaryMass(enemy)
+        // Weakest isolated contact strictly weaker than the primary mass, deterministic tie-break (first).
+        val opportunity = enemy.contacts
+            .filter {
+                it !== primary && it.shipCount in 1..OPPORTUNITY_MAX_STRENGTH &&
+                    (primary == null || it.shipCount < primary.shipCount)
+            }
+            .minByOrNull { it.shipCount }
+        return Assessment(
+            DivisionTacticalConditions(
+                ownStrength = ownStrength,
+                enemyStrength = enemyStrength,
+                survivingFraction = fraction,
+                strengthRatio = ratio,
+                underFireSquadrons = underFire,
+                opportunityStrength = opportunity?.shipCount,
+            ),
+            opportunity,
+        )
+    }
+
+    /**
+     * The **raw** response the current [state] + [assessment] map to this tick, before hysteresis. Total
+     * over the sealed [DivisionGoalState] (exhaustive `when`, plan-deepening). Only the Active branch
+     * runs the tactical selector; every terminal goal state maps to a fixed response (R5): completion and
+     * the aggressive/measured fallback are ordinary pursuit (`null`, NOT a fifth response), while any
+     * infeasible/preserve state is Preserve and Request Reassignment.
+     */
+    private fun rawResponseFor(state: DivisionGoalState, assessment: Assessment): StructuredResponse? =
+        when (state) {
+            DivisionGoalState.Active -> selectActiveResponse(assessment)
+            DivisionGoalState.Complete -> null
+            DivisionGoalState.Infeasible -> StructuredResponse.PRESERVE_AND_REQUEST_REASSIGNMENT
+            is DivisionGoalState.Fallback -> when (state.posture) {
+                FallbackPosture.PRESERVE -> StructuredResponse.PRESERVE_AND_REQUEST_REASSIGNMENT
+                FallbackPosture.ENGAGE_OPPORTUNISTICALLY -> null
+            }
+        }
+
+    /**
+     * Map an *active-goal* tactical state to one of the three in-goal responses (or `null` = ordinary
+     * pursuit). Deterministic priority: recover cohesion when hurt, else press a clear force advantage,
+     * else exploit an isolated opportunity. Preservation is reached via the goal state (Infeasible), not
+     * here.
+     */
+    private fun selectActiveResponse(assessment: Assessment): StructuredResponse? {
+        val c = assessment.conditions
+        return when {
+            c.survivingFraction < regroupFraction() -> StructuredResponse.REGROUP_AND_REATTEMPT
+            c.strengthRatio >= FULL_COMMIT_RATIO -> StructuredResponse.FULL_COMMIT
+            assessment.opportunity != null -> StructuredResponse.TAKE_THE_INITIATIVE
+            else -> null
+        }
+    }
+
+    /**
+     * Settle [response] with deterministic hysteresis (R7c): a goal transition is a meaningful state
+     * change and switches immediately; otherwise a new candidate must persist for [RESPONSE_ARM_MS] AND
+     * the current response must have been held at least [MIN_COMMITMENT_MS] before it can be replaced —
+     * so state flapping near a decision boundary never toggles the response.
+     */
+    private fun updateResponse(
+        state: DivisionGoalState,
+        assessment: Assessment,
+        deltaMs: Int,
+        goalTransitioned: Boolean,
+    ) {
+        val raw = rawResponseFor(state, assessment)
+        responseHeldMs += deltaMs
+        when {
+            raw == response -> {
+                candidateResponse = null
+                candidateMs = 0
+            }
+            goalTransitioned -> switchResponseTo(raw, state, assessment)
+            else -> {
+                if (candidateResponse == raw) candidateMs += deltaMs else {
+                    candidateResponse = raw
+                    candidateMs = deltaMs
+                }
+                val armed = candidateMs >= RESPONSE_ARM_MS
+                val committedLongEnough = response == null || responseHeldMs >= MIN_COMMITMENT_MS
+                if (armed && committedLongEnough) switchResponseTo(raw, state, assessment)
+            }
+        }
+    }
+
+    private fun switchResponseTo(next: StructuredResponse?, state: DivisionGoalState, assessment: Assessment) {
+        response = next
+        responseHeldMs = 0
+        candidateResponse = null
+        candidateMs = 0
+        if (next == StructuredResponse.PRESERVE_AND_REQUEST_REASSIGNMENT) reassignmentPending = true
+        reasonCodes = reasonCodesFor(state, next, assessment)
+    }
+
+    /** The stable reason codes explaining why [state]/[resp] was selected (R7). */
+    private fun reasonCodesFor(
+        state: DivisionGoalState,
+        resp: StructuredResponse?,
+        assessment: Assessment,
+    ): List<DivisionReasonCode> {
+        val c = assessment.conditions
+        val codes = mutableListOf<DivisionReasonCode>()
+        if (state is DivisionGoalState.Complete) codes += DivisionReasonCode.GOAL_COMPLETE
+        when (resp) {
+            StructuredResponse.FULL_COMMIT -> {
+                codes += DivisionReasonCode.STRENGTH_ADVANTAGE
+                codes += DivisionReasonCode.GOAL_WITHIN_REACH
+            }
+            StructuredResponse.REGROUP_AND_REATTEMPT -> {
+                codes += DivisionReasonCode.COHESION_LOST
+                if (c.underFireSquadrons > 0) codes += DivisionReasonCode.UNDER_HEAVY_FIRE
+            }
+            StructuredResponse.PRESERVE_AND_REQUEST_REASSIGNMENT ->
+                codes += if (c.survivingFraction < preservationBoundary()) {
+                    DivisionReasonCode.STRENGTH_BELOW_PRESERVATION
+                } else {
+                    DivisionReasonCode.GOAL_INFEASIBLE
+                }
+            StructuredResponse.TAKE_THE_INITIATIVE -> codes += DivisionReasonCode.LOCAL_OPPORTUNITY
+            null -> if (state == DivisionGoalState.Active) codes += DivisionReasonCode.PURSUING_GOAL
+        }
+        if (codes.isEmpty()) codes += DivisionReasonCode.PURSUING_GOAL
+        return codes
+    }
+
+    /**
+     * Apply the selected response's **within-goal** squadron effect (R6). Full Commit presses every
+     * suitable squadron; Regroup re-forms cohesion; Preserve withdraws; Take the Initiative shifts the
+     * division's focus target to the opportunity without changing the goal order. `null` = ordinary
+     * pursuit — the goal-state order (already applied) stands.
+     */
+    private fun applyResponseEffects(resp: StructuredResponse?, assessment: Assessment) {
+        when (resp) {
+            StructuredResponse.FULL_COMMIT -> commit(targetIntent)
+            StructuredResponse.REGROUP_AND_REATTEMPT -> regroup()
+            StructuredResponse.PRESERVE_AND_REQUEST_REASSIGNMENT -> recall()
+            StructuredResponse.TAKE_THE_INITIATIVE -> setTargetIntent(assessment.opportunity)
+            null -> Unit
+        }
+    }
+
+    /** The R4 preservation boundary (surviving fraction) below which the goal is abandoned, by risk. */
+    private fun preservationBoundary(): Double = when (risk) {
+        RiskPosture.AGGRESSIVE -> 0.20
+        RiskPosture.MEASURED -> 0.30
+        RiskPosture.CAUTIOUS -> 0.45
+    }
+
+    /** The surviving fraction below which a still-feasible division regroups to recover cohesion, by risk. */
+    private fun regroupFraction(): Double = when (risk) {
+        RiskPosture.AGGRESSIVE -> 0.50
+        RiskPosture.MEASURED -> 0.60
+        RiskPosture.CAUTIOUS -> 0.75
+    }
+
+    private fun survivingFraction(): Double {
+        if (initialStrength <= 0) return 0.0
+        val surviving = squadrons.filter { !it.isEliminated() }.sumOf { it.survivingMemberCount() }
+        return surviving.toDouble() / initialStrength
+    }
+
+    // ---- Unit 11: machine-readable state + decision events ----------------------
+
+    /**
+     * The division's current **machine-readable state** (R7) — the single source of truth the U13
+     * legibility surfaces derive from, through the team-relative observer contract. Never diffed from
+     * live actor state by a consumer; the commander owns it.
+     */
+    fun snapshot(): DivisionStateSnapshot {
+        val anchor = centroidOrNull()
+        return DivisionStateSnapshot(
+            divisionId = divisionId,
+            teamId = teamId,
+            goal = goal.name,
+            goalState = state.label,
+            response = response,
+            reasonCodes = reasonCodes,
+            conditions = lastConditions,
+            observableBehaviour = observableBehaviour(),
+            anchorX = anchor?.x?.raw,
+            anchorY = anchor?.y?.raw,
+            targetIntentX = targetIntent?.anchor?.x?.raw,
+            targetIntentY = targetIntent?.anchor?.y?.raw,
+            targetIntentStrength = targetIntent?.shipCount,
+            readableReason = readableReason(),
+            reassignmentPending = reassignmentPending,
+        )
+    }
+
+    private fun emitDecision(priorState: DivisionGoalState, priorResponse: StructuredResponse?) {
+        BattleEvents.emit(
+            DivisionDecision(
+                DivisionDecisionPayload(
+                    divisionId = divisionId,
+                    teamId = teamId,
+                    goal = goal.name,
+                    priorGoalState = priorState.label,
+                    goalState = state.label,
+                    priorResponse = priorResponse,
+                    response = response,
+                    reasonCodes = reasonCodes,
+                    conditions = lastConditions,
+                    observableBehaviour = observableBehaviour(),
+                    readableReason = readableReason(),
+                    reassignmentPending = reassignmentPending,
+                ),
+            ),
+        )
+    }
+
+    /** Terminal decision on division destruction (R7a): the record stays recoverable after the loss. */
+    private fun emitDestroyedDecision() {
+        val priorResponse = response
+        reasonCodes = listOf(DivisionReasonCode.DIVISION_DESTROYED)
+        response = null
+        BattleEvents.emit(
+            DivisionDecision(
+                DivisionDecisionPayload(
+                    divisionId = divisionId,
+                    teamId = teamId,
+                    goal = goal.name,
+                    priorGoalState = state.label,
+                    goalState = state.label,
+                    priorResponse = priorResponse,
+                    response = null,
+                    reasonCodes = reasonCodes,
+                    conditions = lastConditions,
+                    observableBehaviour = DivisionObservableBehaviour.ELIMINATED,
+                    readableReason = "Division eliminated",
+                    reassignmentPending = reassignmentPending,
+                ),
+            ),
+        )
+    }
+
+    /** The coarse enemy-observable behaviour tell derived from squadron orders (R7b). */
+    private fun observableBehaviour(): DivisionObservableBehaviour {
+        val living = squadrons.filter { !it.isEliminated() }
+        if (living.isEmpty()) return DivisionObservableBehaviour.ELIMINATED
+        val orders = living.map { it.order }
+        return when {
+            orders.any { it == StandingOrder.AttackFlank } -> DivisionObservableBehaviour.FLANKING
+            orders.any { it == StandingOrder.Assault } -> DivisionObservableBehaviour.ADVANCING
+            orders.all { it == StandingOrder.Withdraw } -> DivisionObservableBehaviour.WITHDRAWING
+            else -> DivisionObservableBehaviour.HOLDING
+        }
+    }
+
+    private fun readableReason(): String = when (response) {
+        StructuredResponse.FULL_COMMIT -> "Committing all squadrons to finish the goal"
+        StructuredResponse.REGROUP_AND_REATTEMPT -> "Regrouping to re-form, then reattempting the goal"
+        StructuredResponse.PRESERVE_AND_REQUEST_REASSIGNMENT -> "Preserving strength; reassignment requested"
+        StructuredResponse.TAKE_THE_INITIATIVE -> "Exploiting a local opportunity within the goal"
+        null -> when (state) {
+            DivisionGoalState.Complete -> "Goal complete; holding on the local fallback"
+            is DivisionGoalState.Fallback -> "Holding on the local fallback"
+            else -> "Pursuing the assigned goal"
+        }
+    }
+
+    private fun centroidOrNull(): SceneOffset? {
+        val anchors = squadrons.filter { !it.isEliminated() }.mapNotNull { it.anchor() }
+        return if (anchors.isEmpty()) null else centroidOf(anchors)
+    }
+
     // ---- Unit 10: closed-form geometry helpers -------------------------------
 
     private fun primaryMass(enemy: EnemyObservation): EnemyContact? {
@@ -383,6 +727,10 @@ class DivisionCommander(
                 enemy.contacts.none { it.shipCount > 0 } -> DivisionGoalState.Complete
                 // Goal infeasible: survivors remain but none can pursue (no Active member ⇒ no anchor).
                 squadrons.none { it.anchor() != null } -> DivisionGoalState.Infeasible
+                // Unit 11 (R5): strength has fallen past the risk posture's hard preservation boundary,
+                // so continuing is no longer justified at the assigned risk → Infeasible, which the
+                // response layer reads as Preserve and Request Reassignment.
+                survivingFraction() < preservationBoundary() -> DivisionGoalState.Infeasible
                 else -> DivisionGoalState.Active
             }
             // R4: after signalling completion or infeasibility, settle into the local fallback…
@@ -452,6 +800,26 @@ class DivisionCommander(
 
         /** Float comparison epsilon for the deterministic dominant-threat tie-break and zero-length guards. */
         private const val EPS = 1e-3f
+
+        // --- Unit 11 structured-response tuning (placeholders; tuned in Gate 2 characterization) ---
+
+        /** Local force ratio (own/enemy) at or above which a healthy division presses a Full Commit. */
+        private const val FULL_COMMIT_RATIO = 1.5
+
+        /** A target of opportunity must be no stronger than this (visible ships) to be worth diverting to. */
+        private const val OPPORTUNITY_MAX_STRENGTH = 2
+
+        /** A new candidate response must persist this long (ms) before it can be selected (anti-flap, R7c). */
+        private const val RESPONSE_ARM_MS = 500
+
+        /** Minimum sim-time (ms) a response is held before a *different* one can replace it (R7c). */
+        private const val MIN_COMMITMENT_MS = 2000
+
+        /** Neutral conditions before the first assessment (e.g. a division destroyed before it ever ticked). */
+        private val ZERO_CONDITIONS = DivisionTacticalConditions(
+            ownStrength = 0, enemyStrength = 0, survivingFraction = 0.0,
+            strengthRatio = 0.0, underFireSquadrons = 0, opportunityStrength = null,
+        )
 
         /**
          * Compile a side's opening [plan] into one [DivisionCommander] per [Division] (R2), resolving

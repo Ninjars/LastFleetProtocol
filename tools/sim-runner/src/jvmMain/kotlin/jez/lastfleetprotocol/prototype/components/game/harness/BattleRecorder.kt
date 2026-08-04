@@ -2,6 +2,7 @@ package jez.lastfleetprotocol.prototype.components.game.harness
 
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvent
+import jez.lastfleetprotocol.prototype.components.game.combat.DivisionDecision
 import jez.lastfleetprotocol.prototype.components.game.combat.DivisionGoalChanged
 import jez.lastfleetprotocol.prototype.components.game.combat.EngagementChanged
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
@@ -255,6 +256,33 @@ class BattleRecorder(
                     "t" to currentTick, "type" to "divisionGoal", "side" to sideForTeam(event.teamId),
                     "division" to event.divisionId, "goal" to event.goal,
                     "from" to event.fromState, "to" to event.toState,
+                ),
+            )
+
+            // Foundation A U11: a division made a structured command decision (goal transition and/or a
+            // change of structured response). The richer decision event — the single machine-readable
+            // source of truth the U13 legibility surfaces derive from. Additive line type (validation
+            // tooling = the privileged both-sides consumer), inert to the impact-only R7 digest.
+            is DivisionDecision -> line(
+                J.obj(
+                    "t" to currentTick, "type" to "divisionDecision",
+                    "side" to sideForTeam(event.payload.teamId), "division" to event.payload.divisionId,
+                    "goal" to event.payload.goal,
+                    "fromState" to event.payload.priorGoalState, "state" to event.payload.goalState,
+                    "fromResponse" to event.payload.priorResponse?.label,
+                    "response" to event.payload.response?.label,
+                    "reasons" to event.payload.reasonCodes.map { it.name },
+                    "behaviour" to event.payload.observableBehaviour.name,
+                    "reassignmentPending" to event.payload.reassignmentPending,
+                    "conditions" to mapOf(
+                        "ownStrength" to event.payload.conditions.ownStrength,
+                        "enemyStrength" to event.payload.conditions.enemyStrength,
+                        "survivingFraction" to event.payload.conditions.survivingFraction,
+                        "strengthRatio" to event.payload.conditions.strengthRatio,
+                        "underFireSquadrons" to event.payload.conditions.underFireSquadrons,
+                        "opportunityStrength" to event.payload.conditions.opportunityStrength,
+                    ),
+                    "reason" to event.payload.readableReason,
                 ),
             )
 

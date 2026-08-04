@@ -751,7 +751,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** AE10's behavioural chain reproducible in a scripted-threat harness scenario before Gate 2 integration.
 
-- [ ] **Unit 11: Structured responses, decision events, and team-relative state**
+- [x] **Unit 11: Structured responses, decision events, and team-relative state**
 
 **Goal:** The four-response vocabulary (Full Commit / Regroup and Reattempt / Preserve and Request Reassignment / Take the Initiative) selected deterministically with hysteresis and minimum commitment intervals, emitting machine-readable decision events, with a team-relative observation contract.
 

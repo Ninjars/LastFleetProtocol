@@ -6,6 +6,7 @@ import jez.lastfleetprotocol.prototype.components.game.squadron.CombatState
 import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
 import jez.lastfleetprotocol.prototype.components.game.systems.DamageState
 import jez.lastfleetprotocol.prototype.components.game.systems.SystemStateSnapshot
+import jez.lastfleetprotocol.prototype.components.gamecore.command.DivisionDecisionPayload
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType
 
 /**
@@ -206,6 +207,26 @@ data class DivisionGoalChanged(
     val fromState: String,
     /** Goal state transitioned *into*. */
     val toState: String,
+) : BattleEvent
+
+/**
+ * A division made a **structured command decision** — a goal transition and/or a change of structured
+ * response (Autonomous Combat Foundation, Unit 11, R5–R7c). This is the richer decision event that
+ * supersedes [DivisionGoalChanged] as the single machine-readable source of truth (R7): it carries
+ * prior + current goal state, prior + current [StructuredResponse], reason codes, the triggering
+ * tactical conditions, and the coarse enemy-observable behaviour. Emitted from the
+ * [jez.lastfleetprotocol.prototype.components.game.squadron.DivisionCommander] at each transition
+ * (never diffed by an observer).
+ *
+ * Player-facing cues, the battle log, and the selected-division detail (Unit 13) all **derive** from
+ * this event through the [jez.lastfleetprotocol.prototype.components.gamecore.command.TeamRelativeDivisionObserver]
+ * contract — never a parallel state read.
+ *
+ * Additive telemetry (R7): only opening-orders scenarios emit it, and the R7 impact-only digest folds
+ * impacts alone, so it is inert to every existing golden.
+ */
+data class DivisionDecision(
+    val payload: DivisionDecisionPayload,
 ) : BattleEvent
 
 /**
