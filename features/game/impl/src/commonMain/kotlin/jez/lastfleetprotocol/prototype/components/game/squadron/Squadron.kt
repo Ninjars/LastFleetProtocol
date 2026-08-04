@@ -80,6 +80,12 @@ data class SquadronStateRecord(
  * @param teamId owning admiral side (`Ship.TEAM_PLAYER` / `TEAM_ENEMY`), stamped onto the
  *   [OrderIssued] / [EngagementChanged] events this squadron emits. Defaults blank for the pure
  *   unit fixtures that construct a squadron without a side (they never inspect the emitted team).
+ * @param deviationEnvelope the formation **deviation envelope** radius (scene units) shared by this
+ *   squadron's slots (Unit 8 output; slots of one squadron are class-coherent, so they carry the
+ *   same envelope — the first non-null is taken at grouping). The bound within which an engaged
+ *   member's combat manoeuvre may deviate from its formation slot before it is re-anchored (Unit 9,
+ *   R9). `null` ⇒ no authored envelope (every legacy preset); consumers substitute
+ *   [SquadronController.NEUTRAL_DEVIATION_ENVELOPE_M] so the *same* clamp runs (no legacy fork).
  */
 class Squadron(
     val squadronId: String,
@@ -88,6 +94,7 @@ class Squadron(
     val teamId: String = "",
     initialPosture: EngagementPosture? = null,
     initialOrder: StandingOrder = StandingOrder.Ready,
+    val deviationEnvelope: Float? = null,
 ) {
 
     /** The persistent, player-set standing order. Default [StandingOrder.Ready]. */

@@ -13,6 +13,7 @@ import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPostur
 import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementRange
 import jez.lastfleetprotocol.prototype.components.game.squadron.MovementBehaviour
 import jez.lastfleetprotocol.prototype.components.game.squadron.OrbitDirection
+import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronController
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -119,8 +120,17 @@ class BasicAI(
         when (val c = command) {
             is SquadronCommand.Committed ->
                 if (target != null) {
-                    moveToEngage(ship, target, c.resolvedPosture(ship), c.orbitDirection, c.attackBearingRad)
+                    // U9 (R9): the combat manoeuvre is a BOUNDED deviation from the squadron's persisted
+                    // formation slot — the division movement intent survives contact. When the tick
+                    // supplies no slot (degenerate geometry / fixtures) this is the pre-U9 free orbit.
+                    moveToEngage(
+                        ship, target, c.resolvedPosture(ship), c.orbitDirection, c.attackBearingRad,
+                        c.formationSlot, c.deviationEnvelope,
+                    )
                 }
+                // else: no valid target ⇒ local engagement pressure has cleared. The tick already set
+                // this ship's destination to its formation slot, so it RE-FORMS (U9, R9) rather than
+                // coasting on a stale orbit point — no move-to-engage override here.
             SquadronCommand.HoldAndFire,
             SquadronCommand.Repositioning -> Unit // fire-control only; no move-to-engage here.
         }
@@ -258,12 +268,32 @@ class BasicAI(
         posture: EngagementPosture,
         orbitDirection: OrbitDirection,
         attackBearingRad: Float?,
+        formationSlot: SceneOffset?,
+        deviationEnvelope: Float,
     ) {
         val engagementRange = computeEngagementRange(ship, posture.range)
         val engagementPosition = calculateEngagementPosition(
             ship, target, engagementRange, posture.movement, orbitDirection, attackBearingRad,
         )
-        ship.moveTo(engagementPosition)
+        // U9 (R9): keep the target-relative orbit/chase/attack-geometry point, but express it as a
+        // deviation from the persisted formation slot bounded by the envelope — so the division's
+        // movement intent survives contact and the ship re-forms once its local need ends. With no
+        // slot (degenerate geometry / fixtures) this is the exact pre-U9 orbit (byte-identical).
+        ship.moveTo(boundedDeviation(formationSlot, engagementPosition, deviationEnvelope))
+    }
+
+    /**
+     * U9 (R9): clamp a desired combat [target] point to within [envelope] of the formation [slot].
+     * The direction toward the desired point is preserved; only its distance from the slot is capped,
+     * so the ship still manoeuvres toward its orbit/chase/rear-access point but never abandons the
+     * formation. A `null` slot means "no persisted intent" ⇒ return the desired point unchanged
+     * (pre-U9 free orbit). Closed-form (no per-tick loop).
+     */
+    private fun boundedDeviation(slot: SceneOffset?, target: SceneOffset, envelope: Float): SceneOffset {
+        if (slot == null) return target
+        val offset = target - slot
+        val dist = offset.length()
+        return if (dist.raw <= envelope) target else slot + offset.normalized() * envelope
     }
 
     /**
@@ -453,6 +483,22 @@ sealed interface SquadronCommand {
          * squadron is faster than its target; `null` everywhere else keeps the orbit byte-identical.
          */
         val attackBearingRad: Float? = null,
+        /**
+         * U9 (R9): this member's **formation slot** — the persisted division/squadron movement intent,
+         * the world point the cluster is steering it to (the tick's `repositionDestination` around the
+         * order's movement target). The committed combat manoeuvre (orbit/chase/attack-geometry) is
+         * applied as a **bounded deviation from this slot**, so the division's movement intent survives
+         * contact. `null` ⇒ no persisted intent this frame (degenerate geometry / pure unit fixtures);
+         * the ship then free-orbits exactly as pre-U9.
+         */
+        val formationSlot: SceneOffset? = null,
+        /**
+         * U9 (R9): the radius (scene units) the combat manoeuvre may pull this ship off its
+         * [formationSlot] before it is clamped back toward the slot. Always resolved to a finite value
+         * by the tick (`squadron.deviationEnvelope ?: SquadronController.NEUTRAL_DEVIATION_ENVELOPE_M`);
+         * only consulted when [formationSlot] is non-null.
+         */
+        val deviationEnvelope: Float = SquadronController.NEUTRAL_DEVIATION_ENVELOPE_M,
     ) : SquadronCommand {
         /** The posture to fight with: the explicit admiral order if any, else [ship]'s authored default. */
         fun resolvedPosture(ship: Ship): EngagementPosture = posture ?: ship.defaultCombatPosture

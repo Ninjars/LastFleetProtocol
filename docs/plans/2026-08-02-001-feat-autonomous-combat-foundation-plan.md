@@ -706,7 +706,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** Gate presets spawn in role-explainable geometry (visual check via Test Scenarios launcher + formation test suite); Gate 1 corpus spot-re-run after the formation change (cheap regression tripwire).
 
-- [ ] **Unit 9: Movement intent persists through contact**
+- [x] **Unit 9: Movement intent persists through contact**
 
 **Goal:** Engaged squadrons keep executing division movement intent; per-ship combat manoeuvres (orbit/chase/evasion) become bounded deviations inside the formation envelope with re-formation when local need ends.
 

@@ -99,8 +99,27 @@ class AdmiralSeamTest {
          * for the NEW digest; only the trajectory moved. Behavioural tripwire (demo-9v9 seeds 0..9,
          * 40k ticks): winner split held (victory 2 / defeat 8) before and after — a sensible
          * behavioural shift, not a broken regression. Value read from the printed `[u6/r7]` digest.
+         *
+         * **Re-pinned for Foundation A / U9 — movement intent persists through contact (2026-08-04):
+         * `1041e30b5c8c` → `bd2f0de6ecc8`** (174 impacts / 16 lost → 154 / 15). Deliberate and the
+         * highest-regression-risk unit in the plan (System-Wide Impact flags it explicitly): the
+         * `applySquadronTick` Engaged branch no longer drops the cluster movement target. The division
+         * movement intent now persists through contact and the per-ship orbit/chase/attack-geometry
+         * becomes a **bounded deviation** from each member's formation slot (clamped to the squadron's
+         * deviation envelope), with re-formation to the slot once a ship's local target clears. Legacy
+         * `demo-9v9` has no authored envelope, so it runs the SAME path against the neutral default
+         * (`SquadronController.NEUTRAL_DEVIATION_ENVELOPE_M`) — one code path, no fork. The engaged
+         * movement of every battle shifts; unengaged movement is byte-identical (the target is computed
+         * the same way it always was). Pure/closed-form over a stable order (no RNG): same-seed
+         * determinism is unchanged — the sibling replayability test and `MasterSeedDeterminismTest`
+         * (same `(scenario, seed)` twice ⇒ byte-identical) both still hold for the NEW digest; only the
+         * trajectory moved. Behavioural tripwire (demo-9v9 seeds 0..9, 40k ticks): winner split shifted
+         * victory 2 / defeat 8 → 4 / 6, battles still resolve at comparable tick counts (~6.3k–11.1k,
+         * within the 40k cap) with a comparable impact band (152–237 → 154–219) — a sensible movement
+         * shift, not a broken regression (no non-engaging ships, no unresolved battles). Value read from
+         * the printed `[u6/r7]` digest.
          */
-        const val PASSIVE_GOLDEN_5EED = "1041e30b5c8c"
+        const val PASSIVE_GOLDEN_5EED = "bd2f0de6ecc8"
     }
 
     private fun run(kind: AdmiralKind) =

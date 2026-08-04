@@ -110,6 +110,13 @@ internal data class SpawnedMember(
     val teamId: String,
     val member: jez.lastfleetprotocol.prototype.components.game.squadron.SquadronMember,
     val ship: Ship? = null,
+    /**
+     * The slot's Unit 8 formation **deviation envelope** radius (scene units), or `null` when the
+     * slot authored none (legacy presets). Carried so [groupIntoSquadrons] can stamp it on the
+     * runtime [Squadron] for Unit 9's movement-intent-persistence clamp. Slots of one squadron are
+     * class-coherent (same role ⇒ same envelope); grouping takes the first non-null.
+     */
+    val deviationEnvelope: Float? = null,
 )
 
 /**
@@ -329,9 +336,15 @@ internal fun movementTargetFor(
  *      member's effective weapon range; switch targets if a nearer one appears; disengage when none
  *      is in range (resume order). Orbit direction is latched from this squadron's side on the first
  *      engage and kept across target switches (only a new order, which clears engagement, re-latches).
- * 3. **Drive movement + targeting:**
- *    - Engaged → filter each member to the locked enemy squadron's live ships; command Committed;
- *      push NO cluster moveTo (BasicAI owns the orbit).
+ * 3. **Drive movement + targeting:** the division/squadron **movement intent persists through
+ *    contact** (Unit 9, R9) — the cluster movement target is computed the same way whether or not
+ *    the squadron is engaged, and each member is pushed its formation-slot destination in every
+ *    moving state. Engagement changes only *targeting* and how the per-ship combat manoeuvre relates
+ *    to that slot:
+ *    - Engaged → filter each member to the locked enemy squadron's live ships; command Committed
+ *      carrying the member's formation slot + the squadron's deviation envelope; push the cluster
+ *      moveTo (the slot). BasicAI then applies orbit/chase/attack-geometry as a **bounded deviation**
+ *      from that slot (never replacing the intent); a member with no live target re-forms to its slot.
  *    - Unengaged + movement target → filter All; command Repositioning; push cluster moveTo.
  *    - Unengaged + halt → filter All; command HoldAndFire; no moveTo.
  */
@@ -373,35 +386,43 @@ internal fun applySquadronTick(
     // --- Drive movement + targeting -------------------------------------------
     val engaged = squadron.combatState as? CombatState.Engaged
 
+    // U9 (R9): the movement intent is computed the SAME way whether or not the squadron is engaged —
+    // the division/squadron target persists through contact. (Unengaged movement is therefore
+    // byte-identical to pre-U9; only the engaged case, which used to drop the target, changes.)
+    val nearestEnemyAnchor = nearestEnemyAnchor(anchor, opposingBindings)
+    // Attack-Flank: latch "reached the flank" once the cluster arrives at the flank point, so it
+    // then advances to contact instead of holding the stand-off (latched ⇒ no snap-back oscillation).
+    if (squadron.order == StandingOrder.AttackFlank && !squadron.flankReached && anchor != null) {
+        val fp = flankPoint(geometry, anchor, flankSide)
+        if (fp != null) {
+            val dx = anchor.x.raw - fp.x.raw
+            val dy = anchor.y.raw - fp.y.raw
+            if (dx * dx + dy * dy <= Squadron.ARRIVAL_RADIUS_M * Squadron.ARRIVAL_RADIUS_M) {
+                squadron.markFlankReached()
+            }
+        }
+    }
+    val moveTarget: SceneOffset? = movementTargetFor(
+        squadron.order, anchor, geometry, nearestEnemyAnchor, squadron.flankReached, flankSide,
+        underFire = squadron.underFire is UnderFire.Taking,
+    )
+
+    // U9 (R9): resolve the deviation envelope once — authored (Unit 8) or the neutral default that
+    // keeps legacy scenarios on the SAME movement-intent-persistence path (no legacy fork).
+    val deviationEnvelope = squadron.deviationEnvelope ?: SquadronController.NEUTRAL_DEVIATION_ENVELOPE_M
+
     val command: SquadronCommand
     val filter: TargetFilter
-    val moveTarget: SceneOffset?
 
     if (engaged != null) {
         val lockedShips = opposingBindings
             .firstOrNull { it.squadron.squadronId == engaged.targetSquadronId }
             ?.liveShips()
         filter = if (lockedShips.isNullOrEmpty()) TargetFilter.All else TargetFilter.OnlyTheseShips(lockedShips)
-        command = SquadronCommand.Committed(squadron.posture, engaged.orbitDirection)
-        moveTarget = null // BasicAI orbits; no cluster moveTo.
+        // The per-member formationSlot is stamped in the loop below (it differs per member); the
+        // envelope is squadron-wide. Combat manoeuvre becomes a bounded deviation from the slot.
+        command = SquadronCommand.Committed(squadron.posture, engaged.orbitDirection, deviationEnvelope = deviationEnvelope)
     } else {
-        val nearestEnemyAnchor = nearestEnemyAnchor(anchor, opposingBindings)
-        // Attack-Flank: latch "reached the flank" once the cluster arrives at the flank point, so it
-        // then advances to contact instead of holding the stand-off (latched ⇒ no snap-back oscillation).
-        if (squadron.order == StandingOrder.AttackFlank && !squadron.flankReached && anchor != null) {
-            val fp = flankPoint(geometry, anchor, flankSide)
-            if (fp != null) {
-                val dx = anchor.x.raw - fp.x.raw
-                val dy = anchor.y.raw - fp.y.raw
-                if (dx * dx + dy * dy <= Squadron.ARRIVAL_RADIUS_M * Squadron.ARRIVAL_RADIUS_M) {
-                    squadron.markFlankReached()
-                }
-            }
-        }
-        moveTarget = movementTargetFor(
-            squadron.order, anchor, geometry, nearestEnemyAnchor, squadron.flankReached, flankSide,
-            underFire = squadron.underFire is UnderFire.Taking,
-        )
         filter = TargetFilter.All
         command = if (moveTarget != null) SquadronCommand.Repositioning else SquadronCommand.HoldAndFire
     }
@@ -427,9 +448,31 @@ internal fun applySquadronTick(
         val ship = binding.ships.getOrNull(i) ?: continue
         if (ship.lifecycle !is ShipLifecycle.Active) continue
 
-        val memberCommand = if (attackFacing != null && command is SquadronCommand.Committed) {
+        // The member's formation slot — the persisted movement intent (U9, R9). Null only when there
+        // is no movement target (halt / degenerate geometry), in which case there is nothing to bound
+        // the orbit against and the committed ship free-orbits exactly as pre-U9.
+        val slot: SceneOffset? = if (moveTarget != null) {
+            SquadronController.repositionDestination(
+                index = activeIndex,
+                activeCount = activeCount,
+                anchor = moveTarget,
+                heading = heading,
+                damaged = ship.shipSystems.isDamaged(),
+            )
+        } else {
+            null
+        }
+
+        // Committed members carry their formation slot + envelope so BasicAI bounds the combat
+        // manoeuvre to the slot (U9); the attack-geometry fan (U5) still distributes the bearing.
+        val memberCommand = if (command is SquadronCommand.Committed) {
             command.copy(
-                attackBearingRad = AttackGeometry.assignedBearing(activeIndex, activeCount, attackFacing),
+                attackBearingRad = if (attackFacing != null) {
+                    AttackGeometry.assignedBearing(activeIndex, activeCount, attackFacing)
+                } else {
+                    command.attackBearingRad
+                },
+                formationSlot = slot,
             )
         } else {
             command
@@ -437,15 +480,11 @@ internal fun applySquadronTick(
         binding.basicAis.getOrNull(i)?.setCommand(memberCommand)
         ship.targetFilter = filter
 
-        if (moveTarget != null) {
-            val dest = SquadronController.repositionDestination(
-                index = activeIndex,
-                activeCount = activeCount,
-                anchor = moveTarget,
-                heading = heading,
-                damaged = ship.shipSystems.isDamaged(),
-            )
-            ship.moveTo(dest)
+        // Push the formation slot as the base movement intent (both Repositioning and Committed). For a
+        // committed ship this is also the re-formation destination BasicAI leaves in place once its
+        // local target clears; while it has a target BasicAI overrides with the bounded orbit deviation.
+        if (slot != null) {
+            ship.moveTo(slot)
         }
 
         activeIndex++
@@ -689,6 +728,9 @@ internal fun groupIntoSquadrons(members: List<SpawnedMember>): Pair<List<Squadro
     data class Build(val squadronId: String, val role: String, val teamId: String) {
         val members = mutableListOf<jez.lastfleetprotocol.prototype.components.game.squadron.SquadronMember>()
         val ships = mutableListOf<Ship?>()
+        // Unit 9: the squadron's formation deviation envelope — the first non-null across its slots
+        // (class-coherent members share one envelope; null ⇒ legacy, resolved to the neutral default).
+        var deviationEnvelope: Float? = null
     }
 
     val builds = LinkedHashMap<String, Build>()
@@ -700,6 +742,7 @@ internal fun groupIntoSquadrons(members: List<SpawnedMember>): Pair<List<Squadro
         }
         build.members.add(spawned.member)
         build.ships.add(spawned.ship)
+        if (build.deviationEnvelope == null) build.deviationEnvelope = spawned.deviationEnvelope
     }
 
     val player = mutableListOf<SquadronBinding>()
@@ -711,6 +754,7 @@ internal fun groupIntoSquadrons(members: List<SpawnedMember>): Pair<List<Squadro
             role = build.role,
             members = build.members.mapIndexed { index, m -> m.reKeyed("${build.squadronId}#$index") },
             teamId = build.teamId,
+            deviationEnvelope = build.deviationEnvelope,
         )
         val binding = SquadronBinding(squadron, build.ships.toList())
         when (build.teamId) {
@@ -1485,6 +1529,7 @@ class GameStateManager(
                             teamId = slot.teamId,
                             member = ship.asSquadronMember(id = slot.squadronId ?: slot.designName),
                             ship = ship,
+                            deviationEnvelope = slot.deviationEnvelope,
                         ),
                     )
                 }
