@@ -171,6 +171,35 @@ class Squadron(
      */
     var attackFacing: Float = Float.NaN
 
+    /**
+     * Tactical **screen station** (Unit 10, R3/R6) — an explicit interpose destination set by this
+     * squadron's [DivisionCommander] when it re-tasks the squadron to screen a recognised flanking
+     * threat. `null` (the default) means "no screen tasking": the squadron follows its ordinary
+     * fleet-relative order target. While non-null it is the point the squadron movement tick steers
+     * the cluster toward *instead of* the order's computed target — the one thing the fleet-relative
+     * order surface (a [StandingOrder] with a geometry-derived target) cannot express, hence a new
+     * field rather than a reused verb.
+     *
+     * Crucially it does **not** change [order]: screening is a tactic *within the division's current
+     * goal* (R6), so the standing order and its auto-engage behaviour persist — the squadron still
+     * locks onto whatever reaches its guns, it just holds the interpose line rather than pressing the
+     * front. A scratch runtime override like [flankOverride] / [attackFacing], not part of the
+     * persistent `(order, combatState)` pair. Consumed by the squadron movement tick at Gate 2
+     * integration (Unit 14); emits no event, so setting/clearing it never perturbs the recorded stream.
+     */
+    var screenStation: SceneOffset? = null
+        private set
+
+    /** Re-task this squadron to hold the interpose [station] (see [screenStation]). No-op if eliminated. */
+    fun assignScreenStation(station: SceneOffset) {
+        if (!isEliminated()) screenStation = station
+    }
+
+    /** Clear any screen tasking — the squadron re-forms onto its ordinary order target. No-op if eliminated. */
+    fun clearScreenStation() {
+        if (!isEliminated()) screenStation = null
+    }
+
     // ---- Membership-derived geometry (Active members only) -------------------
 
     /**

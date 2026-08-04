@@ -729,7 +729,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** AE5 observable in Gate 2 dry runs; movement characterization suite green with documented intentional diffs.
 
-- [ ] **Unit 10: Division tactical toolkit — commitment, recall, regroup, target intent, screening**
+- [x] **Unit 10: Division tactical toolkit — commitment, recall, regroup, target intent, screening**
 
 **Goal:** Give `DivisionCommander` the verbs the structured responses and Gate 2 need: commit/recall squadrons, regroup-and-re-form, set division target intent, and recognise + screen a new threat within its goal.
 

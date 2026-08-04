@@ -1,5 +1,6 @@
 package jez.lastfleetprotocol.prototype.components.game.squadron
 
+import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
 import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.DivisionGoalChanged
@@ -7,6 +8,10 @@ import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Battleplan
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.DivisionGoalKind
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.DivisionRole
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.RiskPosture
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.sqrt
 
 /**
  * The runtime owner of **one division's goal** (Autonomous Combat Foundation, Phase 2 / Unit 7).
@@ -61,15 +66,66 @@ class DivisionCommander(
     var isActive: Boolean = true
         private set
 
+    // ---- Unit 10: division tactical toolkit ----------------------------------
+    //
+    // Tactical verbs (commit / recall / regroup / target-intent) and an autonomous threat-recognition +
+    // screening response, all exercised STRICTLY WITHIN the active goal (R6: a division may change its
+    // tactics but may not assign itself a new strategic goal or coordinate another division). The
+    // authority boundary from Unit 7 is preserved: threats are recognised from the reduced,
+    // team-observable [EnemyObservation] only (visible anchors + strength), and only this division's
+    // OWN [squadrons] are ever re-tasked.
+
+    /**
+     * The division's current **target intent** — the enemy mass its squadrons prefer to focus (R3).
+     * Recomputed each active tick to the primary observable mass, or set explicitly via
+     * [setTargetIntent]. A division-level *preference* (anchor + visible strength), not a per-ship
+     * lock: Unit 12's reservation ledger resolves it to concrete squadron targets once contact ids
+     * exist. `null` when no enemy is observed.
+     */
+    var targetIntent: EnemyContact? = null
+        private set
+
+    /** True while a screening response is armed (a recognised flanking threat is being interposed against). */
+    var screenActive: Boolean = false
+        private set
+
+    /** The dominant flanking threat the current screen is responding to, or `null` when not screening. */
+    var screenedThreat: ThreatAssessment? = null
+        private set
+
+    /** Own squadrons currently re-tasked to screen (by id). Never contains a foreign squadron (R6). */
+    private val screeningIds = mutableSetOf<String>()
+
+    /** Standing order each screener held before it was re-tasked, so [recallScreens] can re-form it. */
+    private val priorOrders = mutableMapOf<String, StandingOrder>()
+
+    /** Hysteresis accumulators (ms) — sustained presence arms the screen, sustained absence disarms it. */
+    private var threatPresentMs = 0
+    private var threatAbsentMs = 0
+
+    /** Last frame's dominant-threat range to the protected asset — the closed-form closing/receding gate. */
+    private var previousDominantRange: Float? = null
+
+    /** Snapshot of the ids of the squadrons currently screening (defensive copy for callers/tests). */
+    fun screeningSquadronIds(): Set<String> = screeningIds.toSet()
+
+    /**
+     * How many own squadrons are still pressing the division's front (Assault, not re-tasked to a
+     * screen station). The AE10 pressure proxy: it drops by the number of screeners the moment a
+     * screen arms, and is restored on [recallScreens] / [regroup].
+     */
+    fun frontPressingCount(): Int =
+        squadrons.count { !it.isEliminated() && it.order == StandingOrder.Assault && it.screenStation == null }
+
     /**
      * Advance the division one frame: evaluate its goal state from its own squadrons + the
      * team-relative [enemy] observation, apply the resulting standing order to its squadrons, and emit
      * a [DivisionGoalChanged] on any transition. Runs between the (inert) admiral tick and the squadron
      * tick, so orders it issues take effect the same frame (admiral → division → squadron → ship).
      *
-     * [deltaMs] is accepted for future timing/hysteresis (Unit 11) but unused in Unit 7's minimal model.
+     * [deltaMs] drives the Unit 10 screening hysteresis (time-integrated arm/disarm).
      */
-    fun tick(enemy: EnemyObservation, @Suppress("UNUSED_PARAMETER") deltaMs: Int) {
+    fun tick(enemy: EnemyObservation, deltaMs: Int) {
         if (!isActive) return
         // Division destroyed → deactivate cleanly (no surviving members anywhere).
         if (squadrons.all { it.isEliminated() }) {
@@ -86,7 +142,234 @@ class DivisionCommander(
             )
         }
         applyOrders(next)
+        runTacticalLayer(next, enemy, deltaMs)
     }
+
+    // ---- Unit 10: autonomous tactical layer ----------------------------------
+
+    /**
+     * The per-tick tactical pass, layered *on top of* the goal-state machine (R3). It maintains the
+     * division's [targetIntent] and runs the hysteresis-buffered threat-recognition + screening
+     * response — but only while the goal is [DivisionGoalState.Active] (R6: no tactics once the goal
+     * has ended; any active screen is recalled and the division re-forms into its fallback). Changes
+     * no [StandingOrder] and emits no event, so it is inert on the recorded stream: it only sets/clears
+     * per-squadron [Squadron.screenStation] overrides that the movement tick consumes at Gate 2.
+     */
+    private fun runTacticalLayer(state: DivisionGoalState, enemy: EnemyObservation, deltaMs: Int) {
+        val front = primaryMass(enemy)
+        targetIntent = front
+
+        if (state !is DivisionGoalState.Active) {
+            if (screeningIds.isNotEmpty()) recallScreens()
+            resetThreatTracking()
+            return
+        }
+
+        val threat = if (front == null) null else recogniseThreat(enemy, front)
+
+        // Time-integrated hysteresis (institutional anti-thrash learning): a knife-edge flicker never
+        // crosses either threshold, so the screen response does not toggle on/off frame-to-frame.
+        if (threat != null) {
+            threatPresentMs += deltaMs
+            threatAbsentMs = 0
+        } else {
+            threatAbsentMs += deltaMs
+            threatPresentMs = 0
+        }
+
+        when {
+            !screenActive && threat != null && threatPresentMs >= THREAT_ARM_MS -> armScreen(front!!, threat)
+            screenActive && threatAbsentMs >= THREAT_CLEAR_MS -> recallScreens()
+        }
+    }
+
+    /**
+     * Recognise a **flanking/rear threat** from team-observable state only (R7b): a separate enemy
+     * contact, off the division's front axis, within [THREAT_RADIUS_M] of the protected asset and not
+     * receding. Returns the dominant such threat (closest to the asset; ties broken by greater strength
+     * then stable observation order) or `null`. Closed-form and deterministic — no RNG, no enemy
+     * privileged state.
+     */
+    private fun recogniseThreat(enemy: EnemyObservation, front: EnemyContact): ThreatAssessment? {
+        val frontAnchor = front.anchor
+        val asset = protectedAsset(front)?.anchor()
+        if (frontAnchor == null || asset == null) {
+            previousDominantRange = null
+            return null
+        }
+        val frontBearing = bearing(asset, frontAnchor)
+        var best: ThreatAssessment? = null
+        for (c in enemy.contacts) {
+            if (c === front || c.shipCount <= 0) continue
+            val a = c.anchor ?: continue
+            val range = dist(asset, a)
+            if (range > THREAT_RADIUS_M) continue
+            // Off the front axis (a flank/rear approach, not part of the frontal engagement).
+            if (abs(angleDiff(bearing(asset, a), frontBearing)) < FLANK_ANGLE_RAD) continue
+            val better = best == null ||
+                range < best.rangeToAsset - EPS ||
+                (abs(range - best.rangeToAsset) <= EPS && c.shipCount > best.shipCount)
+            if (better) best = ThreatAssessment(a, c.shipCount, range)
+        }
+        if (best == null) {
+            previousDominantRange = null
+            return null
+        }
+        // Movement gate: a contact that is receding beyond a small slack is not a closing threat.
+        val prev = previousDominantRange
+        previousDominantRange = best.rangeToAsset
+        if (prev != null && best.rangeToAsset > prev + RECEDE_SLACK_M) return null
+        return best
+    }
+
+    /**
+     * Arm a screen against [threat]: re-task every suitable own squadron (all with an anchor except the
+     * protected asset — the rear-most body it defends) to hold an interpose station between the asset
+     * and the threat. Within-goal (R6): standing orders are untouched, only [Squadron.screenStation] is
+     * set. If no suitable squadron exists it is a recognised-but-best-effort screen — it does NOT reach
+     * outside the division for help (R6 / AE9): structurally impossible, since only [squadrons] are visible.
+     */
+    private fun armScreen(front: EnemyContact, threat: ThreatAssessment) {
+        screenedThreat = threat
+        screenActive = true
+        val asset = protectedAsset(front) ?: return
+        val assetAnchor = asset.anchor() ?: return
+        val screeners = squadrons.filter { !it.isEliminated() && it.anchor() != null && it !== asset }
+        if (screeners.isEmpty()) return // best-effort: nothing suitable to interpose; no cross-division help.
+        val station = SceneOffset(
+            lerp(assetAnchor.x.raw, threat.anchor.x.raw, INTERPOSE_FRACTION).sceneUnit,
+            lerp(assetAnchor.y.raw, threat.anchor.y.raw, INTERPOSE_FRACTION).sceneUnit,
+        )
+        for (s in screeners) {
+            priorOrders[s.squadronId] = s.order
+            s.assignScreenStation(station)
+            screeningIds += s.squadronId
+        }
+    }
+
+    /** Recall every screener: clear its interpose station and re-form it onto its pre-screen order. */
+    private fun recallScreens() {
+        for (s in squadrons) {
+            if (s.squadronId !in screeningIds) continue
+            s.clearScreenStation()
+            val prior = priorOrders[s.squadronId]
+            if (prior != null && !s.isEliminated() && !s.isEngaged && s.order != prior) s.issue(prior)
+        }
+        screeningIds.clear()
+        priorOrders.clear()
+        screenedThreat = null
+        screenActive = false
+        resetThreatTracking()
+    }
+
+    private fun resetThreatTracking() {
+        threatPresentMs = 0
+        threatAbsentMs = 0
+        previousDominantRange = null
+    }
+
+    /**
+     * The division's **protected asset** = its rear-most own squadron relative to [front] (heaviest
+     * bodies anchor the rear of the line; mediums/lights screen forward — `BattleplanFormation`). This
+     * is the squadron a flanking threat's rear attack menaces and the one screeners interpose for; it
+     * is itself never re-tasked to screen.
+     */
+    private fun protectedAsset(front: EnemyContact): Squadron? {
+        val living = squadrons.filter { !it.isEliminated() && it.anchor() != null }
+        if (living.isEmpty()) return null
+        val frontAnchor = front.anchor ?: return living.first()
+        val centroid = centroidOf(living.mapNotNull { it.anchor() })
+        val fdx = frontAnchor.x.raw - centroid.x.raw
+        val fdy = frontAnchor.y.raw - centroid.y.raw
+        val flen = sqrt(fdx * fdx + fdy * fdy)
+        if (flen < EPS) return living.first()
+        val ux = fdx / flen
+        val uy = fdy / flen
+        // Rear-most = the smallest projection onto the direction pointing toward the front.
+        return living.minByOrNull { it.anchor()!!.x.raw * ux + it.anchor()!!.y.raw * uy }
+    }
+
+    // ---- Unit 10: tactical verbs (also called by Unit 11's structured responses) ----
+
+    /**
+     * **Commit**: press the front — order every own non-eliminated, non-engaged, non-screening squadron
+     * to [StandingOrder.Assault], optionally adopting [target] as the division's [targetIntent].
+     */
+    fun commit(target: EnemyContact? = null) {
+        if (target != null) targetIntent = target
+        for (s in squadrons) {
+            if (s.isEliminated() || s.isEngaged || s.squadronId in screeningIds) continue
+            if (s.order != StandingOrder.Assault) s.issue(StandingOrder.Assault)
+        }
+    }
+
+    /** **Recall**: pull the division back to preserve — drop any screen and order own squadrons to Withdraw. */
+    fun recall() {
+        if (screeningIds.isNotEmpty()) recallScreens()
+        for (s in squadrons) {
+            if (s.isEliminated()) continue
+            if (s.order != StandingOrder.Withdraw) s.issue(StandingOrder.Withdraw)
+        }
+    }
+
+    /**
+     * **Regroup and re-form**: drop every screen/override and re-form each free squadron onto the
+     * division's current goal order — the round trip that restores formation geometry after a recall.
+     */
+    fun regroup() {
+        recallScreens()
+        val goalOrder = orderFor(state)
+        for (s in squadrons) {
+            if (s.isEliminated() || s.isEngaged) continue
+            if (s.order != goalOrder) s.issue(goalOrder)
+        }
+    }
+
+    /** Set the division's focus [target] intent explicitly (feeds Unit 12's reservation ledger). */
+    fun setTargetIntent(target: EnemyContact?) {
+        targetIntent = target
+    }
+
+    // ---- Unit 10: closed-form geometry helpers -------------------------------
+
+    private fun primaryMass(enemy: EnemyObservation): EnemyContact? {
+        var best: EnemyContact? = null
+        for (c in enemy.contacts) {
+            if (c.shipCount <= 0) continue
+            if (best == null || c.shipCount > best.shipCount) best = c
+        }
+        return best
+    }
+
+    private fun centroidOf(points: List<SceneOffset>): SceneOffset {
+        var sx = 0f
+        var sy = 0f
+        for (p in points) {
+            sx += p.x.raw
+            sy += p.y.raw
+        }
+        val n = points.size.coerceAtLeast(1)
+        return SceneOffset((sx / n).sceneUnit, (sy / n).sceneUnit)
+    }
+
+    private fun bearing(from: SceneOffset, to: SceneOffset): Float =
+        atan2(to.y.raw - from.y.raw, to.x.raw - from.x.raw)
+
+    private fun dist(a: SceneOffset, b: SceneOffset): Float {
+        val dx = a.x.raw - b.x.raw
+        val dy = a.y.raw - b.y.raw
+        return sqrt(dx * dx + dy * dy)
+    }
+
+    private fun angleDiff(a: Float, b: Float): Float {
+        var d = a - b
+        val twoPi = (2.0 * PI).toFloat()
+        while (d > PI.toFloat()) d -= twoPi
+        while (d < -PI.toFloat()) d += twoPi
+        return d
+    }
+
+    private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
 
     /**
      * The goal-state transition function — a total, exhaustive [when] over [DivisionGoalState] (the
@@ -147,6 +430,29 @@ class DivisionCommander(
     }
 
     companion object {
+        // --- Unit 10 threat-recognition + screening tuning (placeholders; tuned in Gate 2 characterization) ---
+
+        /** A contact must be within this range (m) of the protected asset to count as a local threat. */
+        private const val THREAT_RADIUS_M = 3000f
+
+        /** Minimum angle (rad, ~60°) off the front axis for a contact to read as a flank/rear approach. */
+        private const val FLANK_ANGLE_RAD = 1.0472f
+
+        /** Sustained closing-threat presence (ms) before a screen arms — the hysteresis LOWER edge. */
+        private const val THREAT_ARM_MS = 1500
+
+        /** Sustained threat absence (ms) before an armed screen is recalled — the hysteresis UPPER edge. */
+        private const val THREAT_CLEAR_MS = 2000
+
+        /** A dominant threat whose range grows by more than this (m) frame-to-frame is treated as receding. */
+        private const val RECEDE_SLACK_M = 50f
+
+        /** Where on the asset→threat segment screeners interpose (0 = on the asset, 1 = on the threat). */
+        private const val INTERPOSE_FRACTION = 0.5f
+
+        /** Float comparison epsilon for the deterministic dominant-threat tie-break and zero-length guards. */
+        private const val EPS = 1e-3f
+
         /**
          * Compile a side's opening [plan] into one [DivisionCommander] per [Division] (R2), resolving
          * each division's authored `squadronIds` against the live [squadronsById] built at spawn.
@@ -245,3 +551,15 @@ data class EnemyObservation(val contacts: List<EnemyContact>) {
         val NONE = EnemyObservation(emptyList())
     }
 }
+
+/**
+ * A recognised **flanking/rear threat** a [DivisionCommander] is screening against (Unit 10). Derived
+ * purely from the team-observable [EnemyObservation]: [anchor] and visible [shipCount] of the threat,
+ * plus its [rangeToAsset] (distance to the division's protected asset at recognition). Carries no
+ * enemy privileged state — the Unit 7 authority boundary holds.
+ */
+data class ThreatAssessment(
+    val anchor: SceneOffset,
+    val shipCount: Int,
+    val rangeToAsset: Float,
+)
