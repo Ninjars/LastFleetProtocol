@@ -288,8 +288,12 @@ object KineticImpactResolver {
      * floor (`deviationBaseM`); the hit factor is `size / (size + spread)`, so a large target stays
      * near 1 while a small/fast/distant one falls toward 0. Returns exactly 1f (no effect) when the
      * weapon authors no deviation curve or the target size is unknown — the legacy path.
+     *
+     * **`internal` (U12):** the fire-reservation estimator ([TargetSuitability.expectedDeposit])
+     * reuses this exact factor so a salvo's reserved hit-likelihood matches the resolver's actual
+     * one — estimator and resolver share the single U3 deviation model (no drift).
      */
-    private fun geometricHitFactor(
+    internal fun geometricHitFactor(
         projectile: ProjectileStats,
         rangeM: Float,
         targetSizeM: Float,
@@ -314,8 +318,11 @@ object KineticImpactResolver {
      * the penetration margin has run `apOverpenFalloffMargin` past the cutoff — heavy fire that hugely
      * out-penetrates thin light armour deposits almost nothing. Unauthored weapons return the legacy
      * flat [AP_OVERPEN_DAMAGE_FRACTION] (byte-identical to pre-U3 behaviour).
+     *
+     * **`internal` (U12):** the fire-reservation estimator ([TargetSuitability.expectedDeposit])
+     * reuses this so a reserved over-pen contribution matches the resolver's actual deposit fraction.
      */
-    private fun overpenDepositFraction(projectile: ProjectileStats, overpenMargin: Float): Float {
+    internal fun overpenDepositFraction(projectile: ProjectileStats, overpenMargin: Float): Float {
         if (!projectile.hasOverpenDepositCurve) return AP_OVERPEN_DAMAGE_FRACTION
         val excess = (overpenMargin - projectile.apOverpenCutoff).coerceAtLeast(0f)
         val t = if (projectile.apOverpenFalloffMargin > 0f) {

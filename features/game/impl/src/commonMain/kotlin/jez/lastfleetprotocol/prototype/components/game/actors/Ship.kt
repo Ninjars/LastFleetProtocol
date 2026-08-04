@@ -1016,6 +1016,13 @@ class Ship(
     internal val evasionModifier: Float get() = spec.combatStats.evasionModifier
 
     /**
+     * This ship's **nominal (class) durability** (U12, R13) — its total system max HP, an observable
+     * class property (not the privileged live-damage state). The fire-reservation finishing margin
+     * reads a *target's* value to decide when committed fire already assures its destruction.
+     */
+    internal val nominalDurability: Float get() = shipSystems.nominalDurability()
+
+    /**
      * The target's **expected facing armour** as seen from [source] (U6, R6): the [beltArmour]
      * resolved for the facing a shot fired from [source] would strike. Uses authored base armour,
      * not the live weakened segments — a stable, pre-fire estimate for turret target selection, so

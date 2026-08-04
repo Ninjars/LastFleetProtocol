@@ -191,6 +191,18 @@ class ShipSystems(
         systems.any { it.currentHp < it.spec.maxHp }
 
     /**
+     * The ship's **nominal (class) durability** — total *max* HP across all internal systems (U12,
+     * R13). Class-observable (a function of the ship's authored spec/facet layout, not its live
+     * damage), so the fire-reservation finishing-margin may read it without touching the privileged
+     * current-damage state. `0f` for a system-less fixture (no durability model ⇒ never "handled").
+     */
+    fun nominalDurability(): Float {
+        var max = 0f
+        for (s in systems) max += s.spec.maxHp
+        return max
+    }
+
+    /**
      * Aggregate health as a fraction in `[0, 1]`: total current HP across all systems over total
      * max HP. 1.0 = pristine, 0.0 = every system gone. Returns 1.0 for a system-less fixture so a
      * test ship without internals never reads as damaged.

@@ -774,7 +774,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** All four responses observed across gate variants; AE15's observer-neutrality holds.
 
-- [ ] **Unit 12: Expected-damage fire reservations**
+- [x] **Unit 12: Expected-damage fire reservations**
 
 **Goal:** Fire control respects division target intent and in-flight committed damage: salvos reserve a discounted expected contribution against their intended target, released on resolution, avoiding overkill without abandoning uncertain kills.
 

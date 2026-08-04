@@ -66,6 +66,12 @@ object ShotLifecycle {
      * Register a newly created shot and emit its [ShotFired]. Returns the mutable [InFlightShot]
      * handle the owning `Bullet` keeps to update its live trajectory each frame and to resolve it.
      * The [origin]/[velocity] are the launch geometry (muzzle point + muzzle vector).
+     *
+     * U12 (R13): [reservedDamage] is this shot's discounted expected contribution against
+     * [intendedTargetId] (computed by the firing `Turret` from observable state; 0f when the shot has
+     * no intended target or the reservation ablation is off). It is recorded in the team-local
+     * [FireReservationLedger] here — the single fire funnel — and released the instant the shot
+     * resolves, so the ledger updates only from the shot lifecycle, never a per-tick diff.
      */
     fun fire(
         salvoId: Long,
@@ -74,6 +80,7 @@ object ShotLifecycle {
         intendedTargetId: String?,
         origin: SceneOffset,
         velocity: SceneOffset,
+        reservedDamage: Float = 0f,
     ): InFlightShot {
         val shot = InFlightShot(
             shotId = nextShotId++,
@@ -87,6 +94,10 @@ object ShotLifecycle {
             launchVelY = velocity.y.raw,
         )
         inFlight[shot.shotId] = shot
+        // U12 (R13): register this shot's committed expected contribution against its intended target.
+        if (intendedTargetId != null) {
+            FireReservationLedger.reserve(shot.shotId, teamId, intendedTargetId, reservedDamage)
+        }
         BattleEvents.emit(
             ShotFired(
                 shotId = shot.shotId,
@@ -109,6 +120,8 @@ object ShotLifecycle {
      */
     fun resolve(shotId: Long, outcome: ShotOutcome, struckShipId: String?, position: SceneOffset) {
         val shot = inFlight.remove(shotId) ?: return
+        // U12 (R13): the shot can no longer contribute — release its reservation (idempotent).
+        FireReservationLedger.release(shotId)
         BattleEvents.emit(
             ShotResolved(
                 shotId = shot.shotId,
@@ -134,6 +147,7 @@ object ShotLifecycle {
         val remaining = inFlight.values.toList()
         inFlight.clear()
         for (shot in remaining) {
+            FireReservationLedger.release(shot.shotId) // U12: release every terminated shot's reservation.
             BattleEvents.emit(
                 ShotResolved(
                     shotId = shot.shotId,
@@ -154,6 +168,9 @@ object ShotLifecycle {
         inFlight.clear()
         nextShotId = 0L
         nextSalvoId = 0L
+        // U12: the team-local fire-reservation ledger is 1:1 with in-flight shots, so it rides this
+        // reset — a battle (and a sweep's per-battle run) always begins with an empty ledger.
+        FireReservationLedger.reset()
     }
 
     /**

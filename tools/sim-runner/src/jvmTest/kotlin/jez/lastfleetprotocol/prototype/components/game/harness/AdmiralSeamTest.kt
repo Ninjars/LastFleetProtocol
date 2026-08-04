@@ -1,6 +1,7 @@
 package jez.lastfleetprotocol.prototype.components.game.harness
 
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
+import jez.lastfleetprotocol.prototype.components.game.managers.Phase2AblationConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.AdmiralKind
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.DemoScenarioPreset
 import kotlinx.coroutines.Dispatchers
@@ -118,8 +119,34 @@ class AdmiralSeamTest {
          * within the 40k cap) with a comparable impact band (152–237 → 154–219) — a sensible movement
          * shift, not a broken regression (no non-engaging ships, no unresolved battles). Value read from
          * the printed `[u6/r7]` digest.
+         *
+         * **Re-pinned for Foundation A / U12 — expected-damage fire reservations (2026-08-05):
+         * `bd2f0de6ecc8` → `459f572b3988`** (154 impacts / 15 lost → 189 / 16). Deliberate and
+         * plan-sanctioned (System-Wide Impact lists U12 among the event-stream-changing units): with
+         * `RESERVATIONS_ENABLED` (default on), `BasicAI`/`TargetSuitability` now consult the team-local
+         * `FireReservationLedger` at the 500ms retarget cadence — each in-flight salvo reserves a
+         * discounted expected contribution against its intended target (resolver-faithful estimator,
+         * `TargetSuitability.expectedDeposit`), and fire control redirects the next salvo off a target
+         * whose destruction its team's committed fire already assures (finishing margin) toward one
+         * whose destruction is still uncertain, with per-ship target stickiness to prevent thrash. That
+         * changes which enemy each ship shoots and when, so the passive battle's impact stream shifts
+         * (less overkill piled on dying ships ⇒ fire is spread to resolve more of the engagement — more
+         * impacts, more losses). The estimator + selection are pure/closed-form over a stable order (no
+         * RNG), so same-seed determinism holds for the NEW digest (sibling replayability test +
+         * `MasterSeedDeterminismTest`). **`RESERVATIONS_ENABLED=false` reproduces the pre-U12 golden
+         * [PRE_U12_GOLDEN_5EED] byte-identically** (asserted below) — the clean baseline U15 ablates
+         * against. Value read from the printed `[u6/r7]` digest.
          */
-        const val PASSIVE_GOLDEN_5EED = "bd2f0de6ecc8"
+        const val PASSIVE_GOLDEN_5EED = "459f572b3988"
+
+        /**
+         * The pre-U12 passive digest (fire reservations OFF). U12's ledger is a pure read-side input to
+         * target selection gated on [Phase2AblationConfig.RESERVATIONS_ENABLED]; with it off, fire
+         * control falls back to the exact pre-U12 suitability pick and the ledger stays empty, so the
+         * battle must be **byte-identical** to the pre-U12 tree. This is what lets U15 ablate the
+         * mechanic cleanly (enabled-vs-baseline on identical inputs, R20c).
+         */
+        const val PRE_U12_GOLDEN_5EED = "bd2f0de6ecc8"
     }
 
     private fun run(kind: AdmiralKind) =
@@ -135,6 +162,22 @@ class AdmiralSeamTest {
             "the passive-default digest drifted from the pre-seam value — R7 violated (something in the " +
                 "combat/enemy-admiral path changed)",
         )
+    }
+
+    @Test
+    fun `reservations OFF reproduce the pre-U12 battle byte-identically (U15 ablation baseline)`() {
+        Phase2AblationConfig.RESERVATIONS_ENABLED = false
+        try {
+            val off = run(AdmiralKind.PASSIVE)
+            println("[u12/off] passive seed=$SEED digest=${off.eventDigest} (impacts=${off.impacts} lost=${off.shipsLost})")
+            assertEquals(
+                PRE_U12_GOLDEN_5EED, off.eventDigest.take(PRE_U12_GOLDEN_5EED.length),
+                "RESERVATIONS_ENABLED=false must reproduce the pre-U12 fire-control battle byte-identically — " +
+                    "the ledger must be a pure read-side input, else U15 cannot ablate it cleanly",
+            )
+        } finally {
+            Phase2AblationConfig.RESERVATIONS_ENABLED = true
+        }
     }
 
     @Test

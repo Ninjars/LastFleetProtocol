@@ -86,7 +86,8 @@ private enum class Ablation(val cliToken: String, val apply: (Boolean) -> Unit) 
     EVASION("evasion", { Phase2AblationConfig.EVASION_ENABLED = it }),
     THREAT_FACING("threat-facing", { Phase2AblationConfig.THREAT_FACING_ENABLED = it }),
     ATTACK_GEOMETRY("attack-geometry", { Phase2AblationConfig.ATTACK_GEOMETRY_ENABLED = it }),
-    DEVIATION("deviation", { Phase2AblationConfig.DEVIATION_ENABLED = it });
+    DEVIATION("deviation", { Phase2AblationConfig.DEVIATION_ENABLED = it }),
+    RESERVATIONS("reservations", { Phase2AblationConfig.RESERVATIONS_ENABLED = it });
 
     companion object {
         fun fromToken(raw: String): Ablation? =

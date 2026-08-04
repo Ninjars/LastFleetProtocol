@@ -1,5 +1,6 @@
 package jez.lastfleetprotocol.prototype.components.game.ai
 
+import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.combat.KineticImpactResolver
 import jez.lastfleetprotocol.prototype.components.gamecore.data.AmmoType
@@ -68,6 +69,96 @@ internal object TargetSuitability {
             if (gunScore > best) best = gunScore
         }
         return best
+    }
+
+    /**
+     * **Fire-reservation estimator (U12, R13):** the expected deposited damage a *single* shot from
+     * [gun], fired from [shooterPosition] at [target], will contribute — the discounted quantity a
+     * salvo reserves against its intended target in the [jez.lastfleetprotocol.prototype.components.game.combat.FireReservationLedger].
+     *
+     * ```
+     * deposit = hitLikelihood(evasion, U3 deviation curve) × expectedDeposit(AP/HE incl. U3 over-pen)
+     * ```
+     *
+     * Deliberately **resolver-faithful**, so the reservation matches what the round will actually do
+     * (KTD: estimator and resolver share assumptions). It reuses the *same* U3 models the
+     * [KineticImpactResolver] applies at impact:
+     * - **hit likelihood** — the resolver's step-1 combination of evasion-vs-to-hit with the U3
+     *   [KineticImpactResolver.geometricHitFactor] (range × target size × crossing motion), *not* the
+     *   [score] `leadFactor` heuristic, which would double-count motion and diverge from the resolver.
+     * - **expected deposit** — the AP no-fuse / clean-fuse / true-overpen branches of the resolver,
+     *   with the true-overpen branch using the resolver's own [KineticImpactResolver.overpenDepositFraction]
+     *   (the U3 class-differential deposit curve) rather than the coarse flat fraction [score] uses.
+     *
+     * Observable inputs only (R7b): [target] armour class + facet layout via [Ship.expectedArmourToward],
+     * its authored [Ship.evasionModifier], size and live velocity. Pure float math, no RNG (the
+     * resolver's per-shot variance is replaced by its mean, exactly as [score] does). 0 for a target
+     * with no belt (everything penetrates a hull-less fixture ⇒ falls back to full damage anyway).
+     */
+    fun expectedDeposit(shooterPosition: SceneOffset, target: Ship, gun: ProjectileStats): Float {
+        val armour = target.expectedArmourToward(shooterPosition)
+        val distance = distanceFrom(shooterPosition, target)
+        val crossSpeed = crossSpeedTowardLos(shooterPosition, target, distance)
+        val effAp = effectiveApAt(gun, distance)
+        // Hit likelihood, faithful to KineticImpactResolver.resolve step 1 (evasion + U3 deviation).
+        val baseMiss = (target.evasionModifier - gun.toHitModifier)
+            .coerceIn(0f, 1f - KineticImpactResolver.MIN_HIT_CHANCE)
+        val hitGeom = KineticImpactResolver.geometricHitFactor(gun, distance, target.targetSizeM, crossSpeed)
+        val missChance = if (hitGeom >= 1f) {
+            baseMiss
+        } else {
+            (1f - (1f - baseMiss) * hitGeom).coerceIn(0f, 1f - KineticImpactResolver.MIN_HIT_CHANCE)
+        }
+        val hitChance = 1f - missChance
+        return hitChance * expectedDepositGivenHit(gun, effAp, armour)
+    }
+
+    /**
+     * Resolver-faithful expected damage *given a hit* — the mean-value analogue of the AP/HE branches
+     * in [KineticImpactResolver], differing from [expectedDamage] only in using the U3 over-pen
+     * deposit curve ([KineticImpactResolver.overpenDepositFraction]) for the true-overpen branch, so
+     * the reservation matches the resolver's class-differential deposit rather than a flat fraction.
+     */
+    private fun expectedDepositGivenHit(gun: ProjectileStats, effAp: Float, armour: ArmourStats): Float =
+        when (gun.ammoType) {
+            AmmoType.AP -> when {
+                effAp < armour.hardness ->
+                    gun.damage * KineticImpactResolver.AP_NO_FUSE_SURFACE_FRACTION
+                gun.apOverpenCutoff > 0f && (effAp - armour.hardness) > gun.apOverpenCutoff ->
+                    gun.damage * KineticImpactResolver.overpenDepositFraction(gun, effAp - armour.hardness)
+                else -> gun.effectiveBurstDamage
+            }
+            AmmoType.HE -> {
+                val compromised = gun.hePierceCompromiseThreshold > 0f &&
+                    armour.density <= gun.hePierceCompromiseThreshold
+                if (compromised) gun.effectiveBurstDamage
+                else gun.effectiveBurstDamage * KineticImpactResolver.HE_SURFACE_PAYLOAD_FRACTION
+            }
+        }
+
+    /** Straight-line distance (metres) from [shooterPosition] to [target]'s centre. */
+    private fun distanceFrom(shooterPosition: SceneOffset, target: Ship): Float {
+        val dx = target.body.position.x.raw - shooterPosition.x.raw
+        val dy = target.body.position.y.raw - shooterPosition.y.raw
+        return sqrt(dx * dx + dy * dy)
+    }
+
+    /**
+     * The target's speed **perpendicular to the line of sight** from [shooterPosition] — the lead-error
+     * axis the resolver's deviation motion term reads. Matches how `Bullet` derives `targetCrossSpeed`
+     * for [KineticImpactResolver.resolve] (target velocity's component across the shot direction). 0
+     * when coincident (no defined line of sight).
+     */
+    private fun crossSpeedTowardLos(shooterPosition: SceneOffset, target: Ship, distance: Float): Float {
+        if (distance < 1f) return 0f
+        val ux = (target.body.position.x.raw - shooterPosition.x.raw) / distance
+        val uy = (target.body.position.y.raw - shooterPosition.y.raw) / distance
+        val vx = target.velocity.x.raw
+        val vy = target.velocity.y.raw
+        val along = vx * ux + vy * uy
+        val px = vx - along * ux
+        val py = vy - along * uy
+        return sqrt(px * px + py * py)
     }
 
     /**

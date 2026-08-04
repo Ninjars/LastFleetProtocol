@@ -45,6 +45,14 @@ class Gun(
      */
     private val firingShipId: String = "",
     private val intendedTargetId: () -> String? = { null },
+    /**
+     * Autonomous Combat Foundation / U12 (R13): the discounted expected damage this shot will
+     * contribute against its intended target, read live at spawn (the owning [Turret] computes it
+     * from observable target state via `TargetSuitability.expectedDeposit`). Recorded in the
+     * team-local `FireReservationLedger` at the fire funnel. Defaults to `{ 0f }` — unarmed fixtures,
+     * ambient mounts, and the disabled-reservation ablation reserve nothing.
+     */
+    private val reservedDamage: () -> Float = { 0f },
 ) {
 
     enum class Condition {
@@ -120,6 +128,7 @@ class Gun(
             intendedTargetId = intendedTargetId(),
             origin = origin,
             velocity = launchVelocity,
+            reservedDamage = reservedDamage(),
         )
         val bullet = Bullet(
             initialPosition = origin,

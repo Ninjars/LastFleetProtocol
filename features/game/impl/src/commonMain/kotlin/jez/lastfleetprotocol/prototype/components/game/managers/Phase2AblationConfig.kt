@@ -108,4 +108,23 @@ object Phase2AblationConfig {
      */
     var DEVIATION_ENABLED: Boolean = true
 
+    /**
+     * **(g) Expected-damage fire-reservation toggle — the Autonomous Combat Foundation / U12 (R13)
+     * ablation hook.** When `true` (baseline), fire control consults the
+     * [jez.lastfleetprotocol.prototype.components.game.combat.FireReservationLedger]: each in-flight
+     * salvo reserves a discounted expected contribution against its intended target, and
+     * [jez.lastfleetprotocol.prototype.components.game.ai.BasicAI] redirects the next salvo off a
+     * target whose destruction the committed fire already assures (finishing margin) rather than
+     * over-killing it — while never withholding fire from a sole / still-uncertain target.
+     *
+     * When `false`, `BasicAI` falls back to the pre-U12 pure-suitability
+     * [jez.lastfleetprotocol.prototype.components.game.ai.mostSuitableTarget] pick and the ledger is
+     * left empty (the reservation amount computed at [jez.lastfleetprotocol.prototype.components.game.actors.Turret]
+     * fire time collapses to 0f), so a flag-off run is **byte-identical to pre-U12 fire control** —
+     * the clean baseline U15 ablates against (proven by `AdmiralSeamTest` reproducing the OLD golden).
+     *
+     * Baseline = `true`. Reset to `true` before committing.
+     */
+    var RESERVATIONS_ENABLED: Boolean = true
+
 }

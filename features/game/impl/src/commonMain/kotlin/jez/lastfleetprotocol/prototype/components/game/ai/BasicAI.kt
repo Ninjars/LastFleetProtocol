@@ -7,6 +7,7 @@ import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
 import com.pandulapeter.kubriko.types.AngleRadians
 import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
+import jez.lastfleetprotocol.prototype.components.game.combat.FireReservationLedger
 import jez.lastfleetprotocol.prototype.components.game.managers.Phase2AblationConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.data.CombatBehaviour
 import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture
@@ -233,7 +234,15 @@ class BasicAI(
         if (retargetTimerMs <= 0) {
             retargetTimerMs = retargetIntervalMs
             if (ship.shipSystems.hasFireControl()) {
-                currentTarget = mostSuitableTarget(ship, targets)
+                // U12 (R13): consult the fire-reservation ledger so this ship doesn't pile onto a
+                // target whose destruction its team's committed fire already assures, while sticking
+                // to its incumbent unless a switch clears a margin (anti-thrash). Flag off ⇒ the exact
+                // pre-U12 suitability pick (byte-identical baseline).
+                currentTarget = if (Phase2AblationConfig.RESERVATIONS_ENABLED) {
+                    reservationAwareTarget(ship, targets, currentTarget)
+                } else {
+                    mostSuitableTarget(ship, targets)
+                }
             }
         }
 
@@ -582,4 +591,84 @@ internal fun mostSuitableTarget(ship: Ship, candidates: List<Ship>): Ship? {
         }
     }
     return best
+}
+
+/**
+ * Suitability margin (fraction) a *new* target's score must beat the still-viable [incumbent] by
+ * before fire control switches to it (U12, R13 anti-thrash — the fire-control analogue of R7c's
+ * response hysteresis). Without it, near-simultaneous 500ms retargets across a division would herd
+ * on and off a dying target at cadence. Only a materially better target (or the incumbent becoming
+ * overkilled / invalid) clears the margin, so per-ship target switches stay well bounded. Tunable.
+ */
+private const val TARGET_SWITCH_MARGIN = 0.25f
+
+/**
+ * **Reservation-aware fire-control target pick (U12, R13, AE7).** Chooses the enemy this ship's
+ * turrets should engage, consulting the team-local [FireReservationLedger] so the division balances
+ * over- and under-commitment:
+ *
+ *  - A candidate is **open** (still worth fresh fire) while its team's committed in-flight expected
+ *    damage has NOT yet reached the finishing margin against its class durability
+ *    ([FireReservationLedger.isSufficientlyReserved] `== false`) — its destruction is materially
+ *    uncertain. Once committed fire suffices, it is **handled** and the next salvo redirects off it.
+ *  - **Never withholds fire.** If every candidate is already handled (or a sole target is), the ship
+ *    still fires — it holds its incumbent to avoid thrash, else takes the best by suitability. Only
+ *    the *choice between* live targets is steered; a target is never left un-engaged while fire is
+ *    available (no under-commitment).
+ *  - **Sticky.** While the [incumbent] stays open, a switch requires a new target to beat it by
+ *    [TARGET_SWITCH_MARGIN]; an overkilled or invalid incumbent is abandoned immediately.
+ *
+ * Tie-breaks match [mostSuitableTarget] exactly (higher score, then nearer, then candidate order) so
+ * behaviour degrades cleanly to the pre-U12 pick when no reservations exist. RNG-free and
+ * deterministic given the (deterministic) ledger and candidate order.
+ */
+internal fun reservationAwareTarget(ship: Ship, candidates: List<Ship>, incumbent: Ship?): Ship? {
+    val teamId = ship.teamId
+    val filter = ship.targetFilter
+    var bestOpen: Ship? = null
+    var bestOpenScore = -1f
+    var bestOpenDistSq = Float.MAX_VALUE
+    var bestAny: Ship? = null
+    var bestAnyScore = -1f
+    var bestAnyDistSq = Float.MAX_VALUE
+    var incumbentViable = false
+    var incumbentOpen = false
+    var incumbentScore = -1f
+    for (candidate in candidates) {
+        if (!candidate.isValidTarget()) continue
+        if (!filter.allows(candidate)) continue
+        val score = TargetSuitability.score(ship, candidate)
+        val delta = candidate.body.position - ship.body.position
+        val distSq = delta.length().raw.let { it * it }
+        val open = !FireReservationLedger.isSufficientlyReserved(teamId, candidate.displayName, candidate.nominalDurability)
+        if (score > bestAnyScore || (score == bestAnyScore && distSq < bestAnyDistSq)) {
+            bestAnyScore = score
+            bestAnyDistSq = distSq
+            bestAny = candidate
+        }
+        if (open && (score > bestOpenScore || (score == bestOpenScore && distSq < bestOpenDistSq))) {
+            bestOpenScore = score
+            bestOpenDistSq = distSq
+            bestOpen = candidate
+        }
+        if (candidate === incumbent) {
+            incumbentViable = true
+            incumbentOpen = open
+            incumbentScore = score
+        }
+    }
+    return when {
+        // At least one target's destruction is still uncertain ⇒ fire there. Stay on an open
+        // incumbent unless a materially better open target clears the switch margin.
+        bestOpen != null ->
+            if (incumbentViable && incumbentOpen && bestOpenScore <= incumbentScore * (1f + TARGET_SWITCH_MARGIN)) {
+                incumbent
+            } else {
+                bestOpen
+            }
+        // Every live target is already handled (or the sole target is) ⇒ never withhold: keep firing
+        // on a still-valid incumbent (no flicker), else the best by suitability.
+        bestAny != null -> if (incumbentViable) incumbent else bestAny
+        else -> null
+    }
 }
