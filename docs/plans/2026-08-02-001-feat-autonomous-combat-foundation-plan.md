@@ -798,7 +798,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** AE7 harness scenarios pass; overkill ablation recorded for U15; Gate 1 corpus re-run passes under the ledger (rear-attrition pacing intact — the ledger redistributes exactly the fire Gate 1's slow-attrition story depends on).
 
-- [ ] **Unit 13: Minimal legibility surfaces**
+- [x] **Unit 13: Minimal legibility surfaces**
 
 **Goal:** Division-anchored decision cue, battle log of division decisions, and selected-division goal/response detail — all derived from `DivisionDecision` events through the team-relative contract.
 

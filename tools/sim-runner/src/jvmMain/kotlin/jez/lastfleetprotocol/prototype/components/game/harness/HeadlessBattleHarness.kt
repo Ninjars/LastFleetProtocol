@@ -17,6 +17,7 @@ import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.PlanExecuti
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Battleplan
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.BattleplanAssignment
 import jez.lastfleetprotocol.prototype.components.game.managers.AudioManager
+import jez.lastfleetprotocol.prototype.components.game.managers.DivisionStatusManager
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.GameResult
 import jez.lastfleetprotocol.prototype.components.game.render.radar.DefaultBattleTheme
@@ -163,6 +164,9 @@ object HeadlessBattleHarness {
             val gameStateManager = GameStateManager(
                 stateManager, actorManager, viewportManager,
                 DefaultShipDesignLoader(), TurretGunLoader(), DefaultBattleTheme,
+                // Unit 13: read-side legibility manager. The headless harness has no UI, so it just
+                // holds an unread instance; the recorder observes DivisionDecision events directly.
+                DivisionStatusManager(),
             )
             val tick = TickSource.manual()
             val kubriko = Kubriko.newInstance(

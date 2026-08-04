@@ -1005,6 +1005,9 @@ class GameStateManager(
     private val shipDesignLoader: DefaultShipDesignLoader,
     private val turretGunLoader: TurretGunLoader,
     private val battleTheme: BattleTheme,
+    // Unit 13: the read-side division legibility seam. `@Singleton @Inject` (DI learning) so its
+    // StateFlow is shared by every reader; this manager owns its scene lifecycle (attach/reset).
+    private val divisionStatusManager: DivisionStatusManager,
 ) : Manager(), Unique {
 
     enum class GameResult {
@@ -1149,6 +1152,15 @@ class GameStateManager(
 
     /** Toggle the player plan's mass-concentration intervention (B4.1). No-op with no plan / on cooldown. */
     fun toggleDoctrineConcentration() = doctrineCommandManager.toggleConcentration()
+
+    /** The team-relative division legibility surface (Unit 13, R7) — the cue/log/detail read this. */
+    val divisionStatusState: StateFlow<DivisionStatusUiState> get() = divisionStatusManager.state
+
+    /** Select a division for the goal/response detail surface (Unit 13). Pure presentation, no sim read. */
+    fun selectDivision(divisionId: String) = divisionStatusManager.selectDivision(divisionId)
+
+    /** Hide/reveal the detailed reason text — the AE14 masked-review affordance (Unit 13). */
+    fun toggleDivisionReasonMask() = divisionStatusManager.toggleReasonMask()
 
     /** Round-trip forwarders (mirrors [setRangeRingsVisible]); the VM calls these from `accept`. */
     fun selectSquadron(squadronId: String) = commandManager.selectSquadron(squadronId)
@@ -1691,6 +1703,14 @@ class GameStateManager(
         // the same BattleEvents seam — the readable "why did it die" stream behind the
         // §9 legibility checkpoint. Same subscribe-on-add / reset-on-clearScene lifecycle.
         actorManager.add(CombatEventLogger())
+
+        // Division decision legibility (Unit 13, R7): subscribe the team-relative status manager to
+        // DivisionDecision events so the cue/log/detail DERIVE from the event stream (never a parallel
+        // state read). reset() begins the scene with an empty log; attach() re-subscribes after
+        // clearScene's BattleEvents.reset. A read-only consumer — it emits nothing and consumes no RNG,
+        // so it is inert to the R7 impact-only event digest.
+        divisionStatusManager.reset()
+        divisionStatusManager.attach()
 
         // Post-loop fallback: if either team ended up with zero spawned ships
         // (every slot on that team failed a gate), resolve the match immediately

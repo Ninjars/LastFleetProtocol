@@ -232,6 +232,20 @@ private fun GameScreen(
             )
         }
 
+        // Division legibility panel (Unit 13, R7): team-relative decision cue + battle log + selected
+        // detail, top-right. Self-hides until a division has made a decision. Sibling to the viewport
+        // (no full-size pointerInput → pan/zoom unaffected). Styling/placement deferred (Scope Boundaries).
+        if (!state.isPaused && state.gameResult == null) {
+            DivisionStatusPanel(
+                state = state.divisionStatusState,
+                onIntent = { eventHandler.accept(it) },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(16.dp),
+            )
+        }
+
         // Pause menu overlay
         if (state.isPaused) {
             OverlayMenu(
