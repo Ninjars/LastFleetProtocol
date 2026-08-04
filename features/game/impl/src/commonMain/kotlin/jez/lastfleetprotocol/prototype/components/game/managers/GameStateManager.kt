@@ -35,6 +35,9 @@ import jez.lastfleetprotocol.prototype.components.game.render.radar.TurretArcSna
 import jez.lastfleetprotocol.prototype.components.game.squadron.Admiral
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.AdmiralKind
 import jez.lastfleetprotocol.prototype.components.game.squadron.CombatState
+import jez.lastfleetprotocol.prototype.components.game.squadron.DivisionCommander
+import jez.lastfleetprotocol.prototype.components.game.squadron.EnemyContact
+import jez.lastfleetprotocol.prototype.components.game.squadron.EnemyObservation
 import jez.lastfleetprotocol.prototype.components.game.squadron.OrbitDirection
 import jez.lastfleetprotocol.prototype.components.game.squadron.BattleplanAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.PassiveAdmiral
@@ -1055,6 +1058,24 @@ class GameStateManager(
     val activePlayerSquadrons: List<Squadron> get() = playerBindings.map { it.squadron }
     val activeEnemySquadrons: List<Squadron> get() = enemyBindings.map { it.squadron }
 
+    /** Live squadrons of [bindings] keyed by stable id — the input to opening-orders compilation (U7). */
+    private fun squadronsById(bindings: List<SquadronBinding>): Map<String, Squadron> =
+        bindings.associate { it.squadron.squadronId to it.squadron }
+
+    /**
+     * Reduce a side's live squadrons to the **team-relative** [EnemyObservation] the opposing
+     * DivisionCommanders read (U7, R7b): visible position + strength only, no privileged command
+     * state. Eliminated squadrons are dropped. This is where the observable/privileged boundary is
+     * enforced — the manager holds full [Squadron] state; the commander only ever sees this reduction.
+     */
+    private fun observationOf(bindings: List<SquadronBinding>): EnemyObservation =
+        EnemyObservation(
+            bindings.mapNotNull { binding ->
+                val count = binding.squadron.survivingMemberCount()
+                if (count <= 0) null else EnemyContact(binding.squadron.anchor(), count)
+            },
+        )
+
     /**
      * The current scene's [InputController] (held so the radar command layer can read the
      * awaiting-point cursor / last-touch position for its ghost reticle, Unit 8). Set in the spawn
@@ -1150,6 +1171,18 @@ class GameStateManager(
      * measure whether issuing orders beats issuing none. Rebuilt per scene in [startScene].
      */
     private var playerAdmiral: Admiral = PassiveAdmiral
+
+    /**
+     * The per-division runtime commanders for each side in **opening-orders** mode (Foundation A,
+     * Unit 7). Populated ONCE in [startScene] — by compiling that side's opening [Battleplan] into one
+     * [DivisionCommander] per division — only when the side's [AdmiralKind] is
+     * [AdmiralKind.OPENING_ORDERS]; empty otherwise. Ticked from [tickSquadrons] between the (inert)
+     * admiral and the squadron tick, so a division owns its own tactical execution with no recurring
+     * admiral coordination (R1–R3). Empty ⇒ the block is a no-op, so every existing scenario is
+     * byte-identical. Cleared with the scene in [clearScene] and rebuilt in [startScene].
+     */
+    private val playerDivisionCommanders = mutableListOf<DivisionCommander>()
+    private val enemyDivisionCommanders = mutableListOf<DivisionCommander>()
 
     /**
      * Detected result — set the instant a side is wiped out (or the stalemate
@@ -1493,17 +1526,33 @@ class GameStateManager(
         // L3/L2 executor on the same Admiral seam — overriding the AdmiralKind selector for that side.
         // Phase A always runs a passive enemy (battleplans?.enemy == null), so this branch is dormant
         // on the enemy side for the agency gate; the seam is in place for the Phase-B enemy admiral.
-        this.enemyAdmiral = battleplans?.enemy?.let { plan -> BattleplanAdmiral(plan, Ship.TEAM_ENEMY, enemyPlanMode) }
-            ?: when (enemyAdmiral) {
-                AdmiralKind.PASSIVE -> PassiveAdmiral
-                AdmiralKind.RANDOM -> RandomAdmiral(
-                    random = masterSeed
-                        ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.ENEMY_ADMIRAL)) }
-                        ?: Random(RandomAdmiral.DEFAULT_SEED),
-                    mode = Phase2AblationConfig.ADMIRAL_MODE,
-                )
-                AdmiralKind.SCRIPTED -> ScriptedAdmiral()
-            }
+        // Foundation A opening-orders mode (Unit 7): compile the side's plan into per-division
+        // commanders ONCE and leave the recurring admiral inert (PassiveAdmiral) — the divisions own
+        // execution. Distinct from the recurring BattleplanAdmiral path a plan takes under the other
+        // kinds; only entered when explicitly selected, so existing scenarios never touch it.
+        enemyDivisionCommanders.clear()
+        this.enemyAdmiral = if (enemyAdmiral == AdmiralKind.OPENING_ORDERS) {
+            val plan = battleplans?.enemy
+                ?: error("enemy side selected OPENING_ORDERS but no enemy battleplan was assigned")
+            enemyDivisionCommanders += DivisionCommander.compileOpeningOrders(
+                plan, Ship.TEAM_ENEMY, squadronsById(enemyBindings),
+            )
+            PassiveAdmiral
+        } else {
+            battleplans?.enemy?.let { plan -> BattleplanAdmiral(plan, Ship.TEAM_ENEMY, enemyPlanMode) }
+                ?: when (enemyAdmiral) {
+                    AdmiralKind.PASSIVE -> PassiveAdmiral
+                    AdmiralKind.RANDOM -> RandomAdmiral(
+                        random = masterSeed
+                            ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.ENEMY_ADMIRAL)) }
+                            ?: Random(RandomAdmiral.DEFAULT_SEED),
+                        mode = Phase2AblationConfig.ADMIRAL_MODE,
+                    )
+                    AdmiralKind.SCRIPTED -> ScriptedAdmiral()
+                    // Handled by the outer branch; present only for `when` exhaustiveness.
+                    AdmiralKind.OPENING_ORDERS -> PassiveAdmiral
+                }
+        }
 
         // Player-side admiral (harness plan U6, agency delta). PASSIVE (the default) is the shipped
         // behaviour — the player side runs on human input, so a no-op admiral is a behaviour-neutral
@@ -1513,17 +1562,29 @@ class GameStateManager(
         // The player side runs its assigned plan (the plan-static/plan-active rungs of the agency
         // gate — Unit A5 supplies the plan); with no plan it falls back to the AdmiralKind selector,
         // whose PASSIVE default is the shipped human-commanded behaviour (R7 behaviour-neutral).
-        this.playerAdmiral = battleplans?.player?.let { plan -> BattleplanAdmiral(plan, Ship.TEAM_PLAYER, playerPlanMode) }
-            ?: when (playerAdmiral) {
-                AdmiralKind.PASSIVE -> PassiveAdmiral
-                AdmiralKind.RANDOM -> RandomAdmiral(
-                    random = masterSeed
-                        ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.PLAYER_ADMIRAL)) }
-                        ?: Random(RandomAdmiral.DEFAULT_SEED),
-                    mode = Phase2AblationConfig.ADMIRAL_MODE,
-                )
-                AdmiralKind.SCRIPTED -> ScriptedAdmiral()
-            }
+        playerDivisionCommanders.clear()
+        this.playerAdmiral = if (playerAdmiral == AdmiralKind.OPENING_ORDERS) {
+            val plan = battleplans?.player
+                ?: error("player side selected OPENING_ORDERS but no player battleplan was assigned")
+            playerDivisionCommanders += DivisionCommander.compileOpeningOrders(
+                plan, Ship.TEAM_PLAYER, squadronsById(playerBindings),
+            )
+            PassiveAdmiral
+        } else {
+            battleplans?.player?.let { plan -> BattleplanAdmiral(plan, Ship.TEAM_PLAYER, playerPlanMode) }
+                ?: when (playerAdmiral) {
+                    AdmiralKind.PASSIVE -> PassiveAdmiral
+                    AdmiralKind.RANDOM -> RandomAdmiral(
+                        random = masterSeed
+                            ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.PLAYER_ADMIRAL)) }
+                            ?: Random(RandomAdmiral.DEFAULT_SEED),
+                        mode = Phase2AblationConfig.ADMIRAL_MODE,
+                    )
+                    AdmiralKind.SCRIPTED -> ScriptedAdmiral()
+                    // Handled by the outer branch; present only for `when` exhaustiveness.
+                    AdmiralKind.OPENING_ORDERS -> PassiveAdmiral
+                }
+        }
 
         // B4.1: bind the doctrine command seam to the player's plan (null when the player runs none),
         // so the "Concentrate" verb can toggle its mass-concentration intervention.
@@ -1712,6 +1773,22 @@ class GameStateManager(
         )
         // B4.1: advance the doctrine-command R21 cooldown clock (UI/gating only; no combat effect).
         doctrineCommandManager.tick(deltaTimeInMilliseconds)
+
+        // Division commanders (Foundation A, Unit 7, R1–R4): in opening-orders mode each division
+        // owns its own tactical execution — compiled ONCE from the opening battleplan at startScene,
+        // with NO recurring admiral coordination. Ticked AFTER the (inert) admiral and BEFORE the
+        // squadron tick so orders they issue take effect the same frame (admiral → division →
+        // squadron → ship). Each side reads only a team-relative observation of the OTHER side
+        // (observable state only — the structural authority boundary, R7b). Empty for every
+        // non-opening-orders scenario, so this whole block is a no-op there (byte-identical).
+        if (playerDivisionCommanders.isNotEmpty()) {
+            val enemyObservation = observationOf(enemyBindings)
+            for (commander in playerDivisionCommanders) commander.tick(enemyObservation, deltaTimeInMilliseconds)
+        }
+        if (enemyDivisionCommanders.isNotEmpty()) {
+            val playerObservation = observationOf(playerBindings)
+            for (commander in enemyDivisionCommanders) commander.tick(playerObservation, deltaTimeInMilliseconds)
+        }
 
         // Per-frame fleet geometry (fleet-relative command model): compute the two fleet centres
         // ONCE before any per-squadron work, then derive each side's geometry (own/enemy centre)
@@ -2048,6 +2125,9 @@ class GameStateManager(
         // Runtime squadrons are rebuilt from scratch on the next startScene (Unit 2).
         playerBindings.clear()
         enemyBindings.clear()
+        // Opening-orders division commanders are recompiled from the plan on the next startScene (U7).
+        playerDivisionCommanders.clear()
+        enemyDivisionCommanders.clear()
         // Drop any command selection/mode so a restart starts with nothing selected (Unit 7).
         commandManager.reset()
         // The old scene's InputController is removed with removeAll above; drop the reference so the

@@ -185,6 +185,30 @@ data class PlanPhaseChanged(
 ) : BattleEvent
 
 /**
+ * A division's **goal state** transitioned — Active → Complete / Infeasible → Fallback (Autonomous
+ * Combat Foundation, Unit 7, R4/R7). Emitted from the
+ * [jez.lastfleetprotocol.prototype.components.game.squadron.DivisionCommander] at each transition
+ * (never diffed by an observer), so the recorder and a future admiral read the same signal — the
+ * "this division has finished / can no longer pursue its goal" moment a future admiral would re-task
+ * on. State labels are stable strings so this event carries no dependency on the impl state type.
+ *
+ * Additive telemetry (R7): only opening-orders scenarios have a subscriber-less broadcast, so it is
+ * inert to the impact-only event digest and cannot perturb an existing scenario's golden.
+ */
+data class DivisionGoalChanged(
+    /** Owning side (`Ship.TEAM_PLAYER` / `TEAM_ENEMY`). */
+    val teamId: String,
+    /** The division whose goal state changed ([Division.id]). */
+    val divisionId: String,
+    /** The division's assigned goal kind ([DivisionGoalKind.name]). */
+    val goal: String,
+    /** Goal state transitioned *from* (a `DivisionGoalState` label). */
+    val fromState: String,
+    /** Goal state transitioned *into*. */
+    val toState: String,
+) : BattleEvent
+
+/**
  * Periodic squadron position telemetry, emitted by the sim loop
  * ([jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager]) on a fixed sim-time
  * cadence — the cadence is the loop's, not an observer's, so a recorder never has to poll live actor

@@ -660,7 +660,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 ### Phase 2 — Division command architecture
 
-- [ ] **Unit 7: Runtime division commander and opening-orders battleplan**
+- [x] **Unit 7: Runtime division commander and opening-orders battleplan**
 
 **Goal:** Introduce `DivisionCommander` as the runtime owner of one division's goal, compiled once from the opening battleplan; Foundation A scenarios run with no recurring admiral coordination.
 

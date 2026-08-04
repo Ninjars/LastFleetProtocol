@@ -2,6 +2,7 @@ package jez.lastfleetprotocol.prototype.components.game.harness
 
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvent
+import jez.lastfleetprotocol.prototype.components.game.combat.DivisionGoalChanged
 import jez.lastfleetprotocol.prototype.components.game.combat.EngagementChanged
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.combat.OrderIssued
@@ -244,6 +245,16 @@ class BattleRecorder(
                 J.obj(
                     "t" to currentTick, "type" to "planPhase", "side" to sideForTeam(event.teamId),
                     "plan" to event.planId, "from" to event.fromPhaseId, "to" to event.toPhaseId,
+                ),
+            )
+
+            // Foundation A U7: a division's goal state transitioned (Active → Complete/Infeasible →
+            // Fallback). Additive line type — the decision-event seam a future admiral would re-task on.
+            is DivisionGoalChanged -> line(
+                J.obj(
+                    "t" to currentTick, "type" to "divisionGoal", "side" to sideForTeam(event.teamId),
+                    "division" to event.divisionId, "goal" to event.goal,
+                    "from" to event.fromState, "to" to event.toState,
                 ),
             )
 
