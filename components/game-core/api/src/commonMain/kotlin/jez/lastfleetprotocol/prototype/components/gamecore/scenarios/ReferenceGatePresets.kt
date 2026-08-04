@@ -42,6 +42,28 @@ object ReferenceGatePresets {
             squadronRole = role,
         )
 
+    // ---- Unit 8: role-aware placement + deviation envelope (R8) -------------------------------
+    //
+    // The reference designs' battlefield attributes, derived from the design name at preset-
+    // definition time (the pure transform never loads a `ShipConfig`). These feed
+    // [BattleplanFormation.placeByRole], which repositions the *canonical* gate presets by role
+    // (heavies anchor the line, mediums screen forward at range, lights swing to the flanks) and
+    // stamps each slot's deviation envelope for Units 4/9. The hand-authored U6 geometry corpus
+    // variants (bearing / tight / wide / density) and the pacing mirror are left raw on purpose:
+    // they exist to sweep deliberate formation offsets, so role-shaping would defeat their purpose.
+
+    private fun profileFor(designName: String): SlotFormationProfile = when (designName) {
+        "reference-light" -> SlotFormationProfile(FormationClass.LIGHT, MobilityBand.FAST, RangeBand.SHORT)
+        "reference-medium" -> SlotFormationProfile(FormationClass.MEDIUM, MobilityBand.STANDARD, RangeBand.MEDIUM)
+        "reference-heavy" -> SlotFormationProfile(FormationClass.HEAVY, MobilityBand.SLOW, RangeBand.LONG)
+        else -> SlotFormationProfile(FormationClass.MEDIUM, MobilityBand.STANDARD, RangeBand.MEDIUM)
+    }
+
+    private fun SpawnSlotConfig.profiled(): ProfiledSlot = ProfiledSlot(this, profileFor(designName))
+
+    private fun List<SpawnSlotConfig>.placedByRole(): List<SpawnSlotConfig> =
+        BattleplanFormation.placeByRole(map { it.profiled() })
+
     // ---- Gate 1: light squadron raids an isolated heavy (R17) --------------------------------
 
     /** Four reference-lights (one squadron) that must isolate and defeat a single reference-heavy. */
@@ -57,8 +79,10 @@ object ReferenceGatePresets {
 
     val GATE1_LIGHT_RAID: Scenario = Scenario(
         name = "ref-gate1-light-raid",
-        slots = GATE1_LIGHTS.map { it.slot(team = "player", drawOrder = 10f) } +
-            listOf(GATE1_HEAVY.slot(team = "enemy", drawOrder = 20f, rotation = 180f)),
+        slots = (
+            GATE1_LIGHTS.map { it.slot(team = "player", drawOrder = 10f) } +
+                listOf(GATE1_HEAVY.slot(team = "enemy", drawOrder = 20f, rotation = 180f))
+            ).placedByRole(),
     )
 
     // ---- U6 Gate 1 geometry corpus (R19) ------------------------------------------------------
@@ -146,12 +170,14 @@ object ReferenceGatePresets {
 
     val GATE2_CONDITION_CHANGE: Scenario = Scenario(
         name = "ref-gate2-condition-change",
-        slots = LINE_DIVISION.map { it.slot(team = "player", drawOrder = 10f) } +
-            PLAYER_FLANK_DIVISION.map { it.slot(team = "player", drawOrder = 12f) } +
-            // Enemy line division: X negated, rotated 180° to face the player. No flank division.
-            LINE_DIVISION.map {
-                it.copy(x = -it.x).slot(team = "enemy", drawOrder = 20f, rotation = 180f)
-            },
+        slots = (
+            LINE_DIVISION.map { it.slot(team = "player", drawOrder = 10f) } +
+                PLAYER_FLANK_DIVISION.map { it.slot(team = "player", drawOrder = 12f) } +
+                // Enemy line division: X negated, rotated 180° to face the player. No flank division.
+                LINE_DIVISION.map {
+                    it.copy(x = -it.x).slot(team = "enemy", drawOrder = 20f, rotation = 180f)
+                }
+            ).placedByRole(),
     )
 
     // ---- Reference heavy mirror: coarse pacing probe (R14 substrate) --------------------------

@@ -121,6 +121,17 @@ data class SpawnSlotConfig(
      * runtime state, never authored here.
      */
     val squadronRole: String? = null,
+    /**
+     * **Deviation envelope radius** (scene units / metres) for this slot — the bound within which
+     * per-ship combat manoeuvres and evasion may deviate from the formation slot without abandoning
+     * the division's shape (Unit 8, R8). This is *derived formation output*, not a ship stat: it is
+     * stamped by [BattleplanFormation.placeByRole] from the slot's role/mobility, alongside the
+     * role-aware position. `null` = no envelope authored (every existing preset), so the field is
+     * omitted from serialised output (`encodeDefaults = false`) and existing scenario JSON is
+     * byte-identical (R7). Units 4 (bounded evasion) and 9 (movement-intent persistence) consume it;
+     * Unit 8 only produces it. A `null` envelope means "unconstrained / legacy default" to consumers.
+     */
+    val deviationEnvelope: Float? = null,
 )
 
 /**

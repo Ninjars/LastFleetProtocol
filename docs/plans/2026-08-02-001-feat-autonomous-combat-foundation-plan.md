@@ -685,7 +685,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** AE9 scenario passes; tick-order characterization tests green before and after.
 
-- [ ] **Unit 8: Role-aware reference formations and the formation envelope**
+- [x] **Unit 8: Role-aware reference formations and the formation envelope**
 
 **Goal:** Formation placement derives from battlefield role, armour, effective range, and mobility rather than authored slot order; each slot carries an explicit deviation envelope.
 

@@ -4,55 +4,59 @@
         {
             "designName": "reference-light",
             "position": {
-                "x": -2400.0,
-                "y": -150.0
+                "x": -2250.0,
+                "y": -550.0
             },
             "teamId": "player",
             "withAI": true,
             "drawOrder": 10.0,
             "squadronId": "player-raiders",
-            "squadronRole": "light raiders"
+            "squadronRole": "light raiders",
+            "deviationEnvelope": 630.0
         },
         {
             "designName": "reference-light",
             "position": {
-                "x": -2500.0,
-                "y": -50.0
+                "x": -2350.0,
+                "y": -450.0
             },
             "teamId": "player",
             "withAI": true,
             "drawOrder": 10.0,
             "squadronId": "player-raiders",
-            "squadronRole": "light raiders"
+            "squadronRole": "light raiders",
+            "deviationEnvelope": 630.0
         },
         {
             "designName": "reference-light",
             "position": {
-                "x": -2500.0,
-                "y": 50.0
+                "x": -2350.0,
+                "y": 450.0
             },
             "teamId": "player",
             "withAI": true,
             "drawOrder": 10.0,
             "squadronId": "player-raiders",
-            "squadronRole": "light raiders"
+            "squadronRole": "light raiders",
+            "deviationEnvelope": 630.0
         },
         {
             "designName": "reference-light",
             "position": {
-                "x": -2400.0,
-                "y": 150.0
+                "x": -2250.0,
+                "y": 550.0
             },
             "teamId": "player",
             "withAI": true,
             "drawOrder": 10.0,
             "squadronId": "player-raiders",
-            "squadronRole": "light raiders"
+            "squadronRole": "light raiders",
+            "deviationEnvelope": 630.0
         },
         {
             "designName": "reference-heavy",
             "position": {
-                "x": 2400.0,
+                "x": 2600.0,
                 "y": 0.0
             },
             "teamId": "enemy",
@@ -60,7 +64,8 @@
             "drawOrder": 20.0,
             "rotationDegrees": 180.0,
             "squadronId": "enemy-target",
-            "squadronRole": "cruiser line"
+            "squadronRole": "cruiser line",
+            "deviationEnvelope": 126.0
         }
     ]
 }
