@@ -8,6 +8,7 @@ import com.pandulapeter.kubriko.pointerInput.PointerInputManager
 import jez.lastfleetprotocol.prototype.components.game.GameStateHolder
 import jez.lastfleetprotocol.prototype.components.game.managers.CommandUiState
 import jez.lastfleetprotocol.prototype.components.game.managers.DoctrineCommandUiState
+import jez.lastfleetprotocol.prototype.components.game.managers.DivisionStatusUiState
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.GameResult
 import jez.lastfleetprotocol.prototype.components.game.managers.PostureAxis
@@ -55,6 +56,12 @@ sealed interface GameIntent {
 
     /** B4.1: toggle the player plan's mass-concentration intervention (the "Concentrate" doctrine verb). */
     data object ToggleDoctrineConcentration : GameIntent
+
+    /** Unit 13: select a division for the goal/response detail surface (re-select clears it). */
+    data class SelectDivision(val divisionId: String) : GameIntent
+
+    /** Unit 13: hide/reveal the division decision-log reason text (the AE14 masked-review toggle). */
+    data object ToggleDivisionReasonMask : GameIntent
 }
 
 data class GameState(
@@ -98,6 +105,12 @@ data class GameState(
      * this to render the verb (disabled-with-reason when the player has no plan or the cooldown runs).
      */
     val doctrineCommandState: DoctrineCommandUiState = DoctrineCommandUiState(),
+    /**
+     * Unit 13: the team-relative division legibility surface (decision cue + battle log + selected
+     * detail), mirrored from `GameStateManager.divisionStatusManager.state`. All fields are already
+     * derived through the team-relative observer contract (R7); the panel reads this with no logic.
+     */
+    val divisionStatusState: DivisionStatusUiState = DivisionStatusUiState(),
 )
 
 sealed interface GameSideEffect {
@@ -148,10 +161,13 @@ class GameVM(
             rings to arcs
         },
         _simSpeed,
-        // Player command surfaces folded into one arg so the typed 5-ary combine still fits (B4.1).
-        combine(gameStateManager.commandState, gameStateManager.doctrineCommandState) { squad, doctrine ->
-            squad to doctrine
-        },
+        // Player command + legibility surfaces folded into one arg so the typed 5-ary combine still
+        // fits (B4.1 + Unit 13): squadron command, doctrine command, and the division status readout.
+        combine(
+            gameStateManager.commandState,
+            gameStateManager.doctrineCommandState,
+            gameStateManager.divisionStatusState,
+        ) { squad, doctrine, division -> Triple(squad, doctrine, division) },
     ) { result, paused, layers, simSpeed, command ->
         GameState(
             kubriko = gameStateHolder.gameKubriko,
@@ -165,6 +181,7 @@ class GameVM(
             simSpeedMultiplier = simSpeed,
             commandState = command.first,
             doctrineCommandState = command.second,
+            divisionStatusState = command.third,
         )
     }.stateIn(
         viewModelScope,
@@ -213,6 +230,10 @@ class GameVM(
             is GameIntent.TogglePosture -> gameStateManager.togglePosture(intent.axis)
             GameIntent.CycleFlankPreference -> gameStateManager.cycleFlankPreference()
             GameIntent.ToggleDoctrineConcentration -> gameStateManager.toggleDoctrineConcentration()
+
+            // Division legibility (Unit 13) — forwarded to the manager; the panel holds no logic.
+            is GameIntent.SelectDivision -> gameStateManager.selectDivision(intent.divisionId)
+            GameIntent.ToggleDivisionReasonMask -> gameStateManager.toggleDivisionReasonMask()
         }
     }
 

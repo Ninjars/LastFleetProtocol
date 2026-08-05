@@ -47,7 +47,36 @@ data class Division(
     val role: DivisionRole,
     /** Stable ids of the squadrons this division commands (see `SpawnSlotConfig.squadronId`). */
     val squadronIds: List<String> = emptyList(),
+    /**
+     * The opening **goal** this division pursues in the Foundation A opening-orders launch mode
+     * ([AdmiralKind.OPENING_ORDERS], Unit 7). `null` for the legacy recurring-admiral path
+     * ([BattleplanAdmiral]), which drives divisions from [role]/phases and ignores this field — so
+     * every existing (mirror-ladder / B4) plan decodes and behaves unchanged (R7, additive/nullable).
+     * A division compiled into a runtime `DivisionCommander` at `startScene` **requires** a non-null
+     * goal; a `null` goal in opening-orders mode is a compilation error, not a mid-battle failure.
+     */
+    val goal: DivisionGoalKind? = null,
 )
+
+/**
+ * The division-level **goal kind** an opening battleplan assigns to a division (Foundation A, Unit 7,
+ * R2). A goal is *what the division is for*; it is distinct from its [DivisionRole] (how it fights)
+ * and its [RiskPosture] (how much attrition it accepts). Compiled ONCE at `startScene` into a runtime
+ * `DivisionCommander` that owns the division's tactical execution with no recurring admiral
+ * coordination (R1–R3).
+ *
+ * Deliberately holds ONLY the two kinds the Foundation A gates exercise — further kinds wait for
+ * Foundation B rather than growing this enum speculatively (slot-authoring learning). The R4
+ * engage-or-preserve fallback is a goal **state** the commander enters after a goal completes or
+ * becomes infeasible, NOT a goal kind, so it does not appear here.
+ */
+enum class DivisionGoalKind {
+    /** Advance into and hold the engagement with the opposing line (Gate 1/2 line divisions). */
+    ENGAGE_LINE,
+
+    /** Swing off-axis to a flank and drive for the opposing heavy's rear (Gate 2 flank division). */
+    FLANK_AND_ATTACK_REAR,
+}
 
 /**
  * The **role library** (R2b): the closed set of division roles the MVP plans assign, each bundling a

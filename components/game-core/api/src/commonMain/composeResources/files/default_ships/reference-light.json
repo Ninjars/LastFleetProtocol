@@ -1,0 +1,235 @@
+{
+    "name": "reference-light",
+    "formatVersion": 4,
+    "itemDefinitions": [
+        {
+            "id": "keel_reference_light_0",
+            "name": "Keel",
+            "vertices": [
+                { "x": 42.0, "y": 0.0 },
+                { "x": -20.0, "y": 30.0 },
+                { "x": -42.0, "y": 15.0 },
+                { "x": -42.0, "y": -15.0 },
+                { "x": -20.0, "y": -30.0 }
+            ],
+            "attributes": {
+                "type": "keel",
+                "armour": {
+                    "hardness": 3.0,
+                    "density": 1.5,
+                    "frontMultiplier": 1.2,
+                    "sideMultiplier": 1.0,
+                    "rearMultiplier": 0.8
+                },
+                "sizeCategory": "small",
+                "mass": 30.0,
+                "forwardDragModifier": 0.8,
+                "lateralDragModifier": 0.9,
+                "reverseDragModifier": 0.9,
+                "maxHp": 120.0,
+                "lift": 140.0,
+                "shipClass": "fighter",
+                "combatPosture": "standoff",
+                "evasionModifier": 0.40,
+                "evasionJinkMagnitude": 70.0,
+                "evasionJinkPeriodMs": 800.0,
+                "damageControlTeams": 1,
+                "repairRatePerSecond": 4.0,
+                "slots": [
+                    {
+                        "id": "keel_power",
+                        "name": "Power",
+                        "category": "POWER",
+                        "vertices": [
+                            { "x": -8.0, "y": 6.0 },
+                            { "x": 6.0, "y": 6.0 },
+                            { "x": 6.0, "y": 16.0 },
+                            { "x": -8.0, "y": 16.0 }
+                        ]
+                    },
+                    {
+                        "id": "keel_propulsion",
+                        "name": "Propulsion",
+                        "category": "PROPULSION",
+                        "vertices": [
+                            { "x": -31.0, "y": -7.0 },
+                            { "x": -17.0, "y": -7.0 },
+                            { "x": -17.0, "y": 7.0 },
+                            { "x": -31.0, "y": 7.0 }
+                        ]
+                    },
+                    {
+                        "id": "keel_command",
+                        "name": "Command",
+                        "category": "COMMAND",
+                        "vertices": [
+                            { "x": -8.0, "y": -16.0 },
+                            { "x": 6.0, "y": -16.0 },
+                            { "x": 6.0, "y": -6.0 },
+                            { "x": -8.0, "y": -6.0 }
+                        ]
+                    },
+                    {
+                        "id": "keel_weapon_0",
+                        "name": "Weapon 1",
+                        "category": "WEAPON",
+                        "vertices": [
+                            { "x": -6.0, "y": -36.0 },
+                            { "x": 6.0, "y": -36.0 },
+                            { "x": 6.0, "y": -24.0 },
+                            { "x": -6.0, "y": -24.0 }
+                        ],
+                        "weaponMount": {
+                            "mountPoint": { "x": 8.0, "y": 0.0 },
+                            "defaultFacing": 0.0,
+                            "minArc": -2.3562,
+                            "maxArc": 2.3562
+                        }
+                    },
+                    {
+                        "id": "keel_weapon_1",
+                        "name": "Weapon 2",
+                        "category": "WEAPON",
+                        "vertices": [
+                            { "x": -6.0, "y": 24.0 },
+                            { "x": 6.0, "y": 24.0 },
+                            { "x": 6.0, "y": 36.0 },
+                            { "x": -6.0, "y": 36.0 }
+                        ],
+                        "weaponMount": {
+                            "mountPoint": { "x": -8.0, "y": 0.0 },
+                            "defaultFacing": 0.0,
+                            "minArc": -2.3562,
+                            "maxArc": 2.3562
+                        }
+                    }
+                ]
+            }
+        },
+        {
+            "id": "module_reference_light_reactor",
+            "name": "REACTOR",
+            "vertices": [],
+            "attributes": {
+                "type": "module",
+                "systemType": "REACTOR",
+                "maxHp": 60.0,
+                "density": 5.0,
+                "mass": 10.0,
+                "repairPriority": 100,
+                "volatile": {
+                    "radius": 30.0,
+                    "strength": 80.0
+                }
+            }
+        },
+        {
+            "id": "module_reference_light_main_engine",
+            "name": "MAIN_ENGINE",
+            "vertices": [],
+            "attributes": {
+                "type": "module",
+                "systemType": "MAIN_ENGINE",
+                "maxHp": 50.0,
+                "density": 3.0,
+                "mass": 8.0,
+                "forwardThrust": 1400.0,
+                "lateralThrust": 400.0,
+                "reverseThrust": 500.0,
+                "angularThrust": 220.0,
+                "repairPriority": 60
+            }
+        },
+        {
+            "id": "module_reference_light_bridge",
+            "name": "BRIDGE",
+            "vertices": [],
+            "attributes": {
+                "type": "module",
+                "systemType": "BRIDGE",
+                "maxHp": 40.0,
+                "density": 2.0,
+                "mass": 5.0,
+                "repairPriority": 80
+            }
+        },
+        {
+            "id": "turret_reference_light_0",
+            "name": "Turret",
+            "vertices": [
+                { "x": 16.0, "y": 0.0 },
+                { "x": -8.0, "y": -8.0 },
+                { "x": -8.0, "y": 8.0 }
+            ],
+            "attributes": {
+                "type": "turret",
+                "mass": 5.0,
+                "sizeCategory": "Small"
+            }
+        },
+        {
+            "id": "turret_reference_light_1",
+            "name": "Turret",
+            "vertices": [
+                { "x": 16.0, "y": 0.0 },
+                { "x": -8.0, "y": -8.0 },
+                { "x": -8.0, "y": 8.0 }
+            ],
+            "attributes": {
+                "type": "turret",
+                "mass": 5.0,
+                "sizeCategory": "Small"
+            }
+        }
+    ],
+    "placedKeel": {
+        "id": "placed_keel_0",
+        "itemDefinitionId": "keel_reference_light_0",
+        "position": { "x": 0.0, "y": 0.0 },
+        "rotation": 0.0
+    },
+    "placedModules": [],
+    "placedTurrets": [],
+    "slotAssignments": [
+        {
+            "id": "assign_power",
+            "parentPlacedItemId": "placed_keel_0",
+            "slotId": "keel_power",
+            "mountedItemDefinitionId": "module_reference_light_reactor",
+            "mountedKind": "MODULE",
+            "systemType": "REACTOR"
+        },
+        {
+            "id": "assign_propulsion",
+            "parentPlacedItemId": "placed_keel_0",
+            "slotId": "keel_propulsion",
+            "mountedItemDefinitionId": "module_reference_light_main_engine",
+            "mountedKind": "MODULE",
+            "systemType": "MAIN_ENGINE"
+        },
+        {
+            "id": "assign_command",
+            "parentPlacedItemId": "placed_keel_0",
+            "slotId": "keel_command",
+            "mountedItemDefinitionId": "module_reference_light_bridge",
+            "mountedKind": "MODULE",
+            "systemType": "BRIDGE"
+        },
+        {
+            "id": "assign_weapon_0",
+            "parentPlacedItemId": "placed_keel_0",
+            "slotId": "keel_weapon_0",
+            "mountedItemDefinitionId": "turret_reference_light_0",
+            "mountedKind": "WEAPON",
+            "turretConfigId": "ref_pd_light"
+        },
+        {
+            "id": "assign_weapon_1",
+            "parentPlacedItemId": "placed_keel_0",
+            "slotId": "keel_weapon_1",
+            "mountedItemDefinitionId": "turret_reference_light_1",
+            "mountedKind": "WEAPON",
+            "turretConfigId": "ref_pd_light"
+        }
+    ]
+}

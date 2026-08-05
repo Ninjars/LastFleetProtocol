@@ -6,6 +6,7 @@ import jez.lastfleetprotocol.prototype.components.game.squadron.CombatState
 import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
 import jez.lastfleetprotocol.prototype.components.game.systems.DamageState
 import jez.lastfleetprotocol.prototype.components.game.systems.SystemStateSnapshot
+import jez.lastfleetprotocol.prototype.components.gamecore.command.DivisionDecisionPayload
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType
 
 /**
@@ -185,6 +186,82 @@ data class PlanPhaseChanged(
 ) : BattleEvent
 
 /**
+ * A division's **goal state** transitioned — Active → Complete / Infeasible → Fallback (Autonomous
+ * Combat Foundation, Unit 7, R4/R7). Emitted from the
+ * [jez.lastfleetprotocol.prototype.components.game.squadron.DivisionCommander] at each transition
+ * (never diffed by an observer), so the recorder and a future admiral read the same signal — the
+ * "this division has finished / can no longer pursue its goal" moment a future admiral would re-task
+ * on. State labels are stable strings so this event carries no dependency on the impl state type.
+ *
+ * Additive telemetry (R7): only opening-orders scenarios have a subscriber-less broadcast, so it is
+ * inert to the impact-only event digest and cannot perturb an existing scenario's golden.
+ */
+data class DivisionGoalChanged(
+    /** Owning side (`Ship.TEAM_PLAYER` / `TEAM_ENEMY`). */
+    val teamId: String,
+    /** The division whose goal state changed ([Division.id]). */
+    val divisionId: String,
+    /** The division's assigned goal kind ([DivisionGoalKind.name]). */
+    val goal: String,
+    /** Goal state transitioned *from* (a `DivisionGoalState` label). */
+    val fromState: String,
+    /** Goal state transitioned *into*. */
+    val toState: String,
+) : BattleEvent
+
+/**
+ * A division made a **structured command decision** — a goal transition and/or a change of structured
+ * response (Autonomous Combat Foundation, Unit 11, R5–R7c). This is the richer decision event that
+ * supersedes [DivisionGoalChanged] as the single machine-readable source of truth (R7): it carries
+ * prior + current goal state, prior + current [StructuredResponse], reason codes, the triggering
+ * tactical conditions, and the coarse enemy-observable behaviour. Emitted from the
+ * [jez.lastfleetprotocol.prototype.components.game.squadron.DivisionCommander] at each transition
+ * (never diffed by an observer).
+ *
+ * Player-facing cues, the battle log, and the selected-division detail (Unit 13) all **derive** from
+ * this event through the [jez.lastfleetprotocol.prototype.components.gamecore.command.TeamRelativeDivisionObserver]
+ * contract — never a parallel state read.
+ *
+ * Additive telemetry (R7): only opening-orders scenarios emit it, and the R7 impact-only digest folds
+ * impacts alone, so it is inert to every existing golden.
+ */
+data class DivisionDecision(
+    val payload: DivisionDecisionPayload,
+) : BattleEvent
+
+/**
+ * A division's **screening response** armed or was recalled (Autonomous Combat Foundation, Unit 10
+ * behaviour / Unit 14 Gate 2 integration, R18 / AE10). Emitted from the
+ * [jez.lastfleetprotocol.prototype.components.game.squadron.DivisionCommander] the moment a recognised
+ * flanking threat re-tasks own squadrons to interpose ([active] = `true`), and again when the threat
+ * clears and the screeners re-form ([active] = `false`). It carries the metrics the Gate 2 screening
+ * check is scored from:
+ *  - the *reaction latency* — this event's tick minus the flanker's arrival tick (from `position`
+ *    telemetry) is the "threat-recognition → mediums re-tasked" time, checked against the reaction window;
+ *  - the *pressure cost* — [frontPressing] is how many own squadrons are still pressing the front
+ *    (the AE10 proxy), which drops by the number of screeners the moment a screen arms;
+ *  - the threat + protected-asset anchors, for the interpose geometry.
+ *
+ * Additive telemetry (R7): only opening-orders scenarios ever construct a `DivisionCommander`, so this
+ * is a subscriber-less broadcast on every existing scenario and is not an [ImpactEvent] — inert to the
+ * impact-only R7 digest (`PASSIVE_GOLDEN_5EED` unchanged), same-seed replays stay byte-identical.
+ */
+data class DivisionScreenChanged(
+    val teamId: String,
+    val divisionId: String,
+    /** `true` = a screen just armed (squadrons re-tasked to interpose); `false` = the screen was recalled. */
+    val active: Boolean,
+    /** Ids of own squadrons re-tasked to hold the interpose station (empty on a best-effort/recognised-only arm). */
+    val screenerIds: List<String>,
+    /** Own squadrons still pressing the division's front after this transition (the AE10 pressure proxy). */
+    val frontPressing: Int,
+    /** Anchor of the protected (rear-most) own squadron the screen defends. */
+    val assetAnchor: SceneOffset?,
+    /** Anchor of the flanking threat being screened against, or `null` on a recall. */
+    val threatAnchor: SceneOffset?,
+) : BattleEvent
+
+/**
  * Periodic squadron position telemetry, emitted by the sim loop
  * ([jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager]) on a fixed sim-time
  * cadence — the cadence is the loop's, not an observer's, so a recorder never has to poll live actor
@@ -196,6 +273,38 @@ data class PositionSample(
     val position: SceneOffset,
     /** Surviving (Active + Withdrawing) member count at sample time. */
     val memberCount: Int,
+) : BattleEvent
+
+/**
+ * Periodic **per-ship** kinematic telemetry (Autonomous Combat Foundation U6, schema v6), emitted by
+ * the sim loop on the SAME fixed cadence as [PositionSample] (one batch per [POSITION_SAMPLE_INTERVAL]
+ * — ~1 s), for every Active ship on both sides. It carries the two geometry primitives the Gate 1
+ * behaviour metrics are scored from:
+ *
+ *  - [headingRad] (the ship's hull facing) — vs the bearing to the dominant threat gives **heavy
+ *    threat-facing adherence** (AE3); vs the squadron anchor from [PositionSample] gives **formation
+ *    offset**.
+ *  - [position] together with the heavy's [headingRad] gives each raider's **rear-arc access** (AE3).
+ *
+ * [threatFacing] flags whether this ship is *actively* threat-facing this sample (its [BasicAI]
+ * latched a [jez.lastfleetprotocol.prototype.components.game.ai.ThreatFacing.FacingIntent]); it lets
+ * the metrics separate "the heavy chose to re-orient" from an incidental heading.
+ *
+ * Read-only sampling of already-computed actor state on the loop's own cadence — like [PositionSample]
+ * it consumes no RNG and is not an [ImpactEvent], so it is inert to the R7 impact-only event digest
+ * (`PASSIVE_GOLDEN_5EED` unchanged) and same-seed replays stay byte-identical.
+ */
+data class ShipFacingSample(
+    val teamId: String,
+    val squadronId: String,
+    /** Stable, human-legible ship id (`"<team> <class> <n>"`), the same key impacts/losses use. */
+    val shipId: String,
+    val shipClass: String,
+    val position: SceneOffset,
+    /** Hull facing in radians (normalised `body.rotation`). */
+    val headingRad: Float,
+    /** `true` when the ship's AI is actively holding a threat-facing intent this sample. */
+    val threatFacing: Boolean,
 ) : BattleEvent
 
 /**
@@ -335,10 +444,15 @@ object BattleEvents {
         battleSubscribers -= subscriber
     }
 
-    /** Detach everything. Called from `GameStateManager.clearScene` (scene scope). */
+    /**
+     * Detach everything. Called from `GameStateManager.clearScene` (scene scope). Also clears the
+     * [ShotLifecycle] in-flight registry (Unit 2) so a battle always begins with `shotId == 0` — the
+     * registry rides the same scene lifecycle as the bus it emits on.
+     */
     fun reset() {
         impactSubscribers.clear()
         battleSubscribers.clear()
+        ShotLifecycle.reset()
     }
 
     /** Dispatch a combat moment: reaches impact-only subscribers *and* all-events subscribers. */

@@ -16,5 +16,10 @@ package jez.lastfleetprotocol.prototype.components.gamecore.scenarios
  *   admiral is decorrelated from the enemy one; the "any input beats none?" reference.
  * - [SCRIPTED] — a deterministic geometry-reading heuristic, the "does *smart* input beat
  *   random?" probe.
+ * - [OPENING_ORDERS] — Foundation A (Unit 7): the side's assigned [Battleplan] is compiled ONCE at
+ *   `startScene` into per-division runtime `DivisionCommander`s, then **no recurring admiral runs**
+ *   (the side's `Admiral` seam is left inert). Each division owns its own tactical execution from its
+ *   opening goal/role/risk (R1–R4). Requires an assigned battleplan for that side; distinct from the
+ *   recurring [BattleplanAdmiral] path a plan takes under the other kinds.
  */
-enum class AdmiralKind { PASSIVE, RANDOM, SCRIPTED }
+enum class AdmiralKind { PASSIVE, RANDOM, SCRIPTED, OPENING_ORDERS }

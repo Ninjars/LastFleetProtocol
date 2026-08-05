@@ -18,9 +18,11 @@ import com.pandulapeter.kubriko.manager.ActorManager
 import com.pandulapeter.kubriko.types.AngleRadians
 import com.pandulapeter.kubriko.types.SceneOffset
 import com.pandulapeter.kubriko.types.SceneSize
+import jez.lastfleetprotocol.prototype.components.game.ai.TargetSuitability
 import jez.lastfleetprotocol.prototype.components.game.combat.LeadAim
 import jez.lastfleetprotocol.prototype.components.game.data.DrawOrder
 import jez.lastfleetprotocol.prototype.components.game.data.Gun
+import jez.lastfleetprotocol.prototype.components.game.managers.Phase2AblationConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.data.GunData
 import jez.lastfleetprotocol.prototype.components.gamecore.data.effectiveRangeM
 import kotlin.math.PI
@@ -69,6 +71,11 @@ class Turret(
     private val defaultFacing: Float = 0f,
     private val minArc: Float? = null,
     private val maxArc: Float? = null,
+    /**
+     * Autonomous Combat Foundation / U2: the owning ship's battle-stable id, stamped onto every shot
+     * this turret's [Gun] fires (durable shot intent). Defaults blank for unarmed mounts / fixtures.
+     */
+    private val firingShipId: String = "",
 ) : Child(
     parent = parent,
     offsetFromParentPivot = offsetFromParentPivot,
@@ -177,6 +184,23 @@ class Turret(
             teamId = teamId,
             shooterVelocity = { shooter.velocity },
             nextProjectileRandom = nextProjectileRandom,
+            // U2: durable shot intent. The intended target is read live at spawn — this turret's
+            // current target, when it is a Ship (the only thing carrying a battle-stable id).
+            firingShipId = firingShipId,
+            intendedTargetId = { (target as? Ship)?.displayName },
+            // U12 (R13): this shot's committed expected damage against its intended target, from
+            // observable state only (mount world position + target armour class/facet/size/motion).
+            // Zero when the reservation ablation is off, so the ledger stays empty and fire control
+            // is byte-identical to pre-U12 — the clean baseline U15 ablates against.
+            reservedDamage = {
+                if (!Phase2AblationConfig.RESERVATIONS_ENABLED) {
+                    0f
+                } else {
+                    (target as? Ship)?.let {
+                        TargetSuitability.expectedDeposit(body.position, it, gunData.projectileStats)
+                    } ?: 0f
+                }
+            },
         )
     }
 

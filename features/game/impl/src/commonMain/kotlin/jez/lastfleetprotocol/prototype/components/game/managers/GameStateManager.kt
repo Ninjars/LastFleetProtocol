@@ -26,6 +26,7 @@ import jez.lastfleetprotocol.prototype.components.game.combat.BattleSeeds
 import jez.lastfleetprotocol.prototype.components.game.combat.CombatRandom
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.combat.PositionSample
+import jez.lastfleetprotocol.prototype.components.game.combat.ShipFacingSample
 import jez.lastfleetprotocol.prototype.components.game.debug.DebugVisualiser
 import jez.lastfleetprotocol.prototype.components.game.input.InputController
 import jez.lastfleetprotocol.prototype.components.game.render.radar.RadarOverlay
@@ -34,6 +35,9 @@ import jez.lastfleetprotocol.prototype.components.game.render.radar.TurretArcSna
 import jez.lastfleetprotocol.prototype.components.game.squadron.Admiral
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.AdmiralKind
 import jez.lastfleetprotocol.prototype.components.game.squadron.CombatState
+import jez.lastfleetprotocol.prototype.components.game.squadron.DivisionCommander
+import jez.lastfleetprotocol.prototype.components.game.squadron.EnemyContact
+import jez.lastfleetprotocol.prototype.components.game.squadron.EnemyObservation
 import jez.lastfleetprotocol.prototype.components.game.squadron.OrbitDirection
 import jez.lastfleetprotocol.prototype.components.game.squadron.BattleplanAdmiral
 import jez.lastfleetprotocol.prototype.components.game.squadron.PassiveAdmiral
@@ -48,6 +52,7 @@ import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronControll
 import jez.lastfleetprotocol.prototype.components.game.squadron.StandingOrder
 import jez.lastfleetprotocol.prototype.components.game.squadron.UnderFire
 import jez.lastfleetprotocol.prototype.components.game.squadron.asSquadronMember
+import jez.lastfleetprotocol.prototype.components.game.ai.AttackGeometry
 import jez.lastfleetprotocol.prototype.components.game.ai.SquadronCommand
 import jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ShipConfig
@@ -105,6 +110,13 @@ internal data class SpawnedMember(
     val teamId: String,
     val member: jez.lastfleetprotocol.prototype.components.game.squadron.SquadronMember,
     val ship: Ship? = null,
+    /**
+     * The slot's Unit 8 formation **deviation envelope** radius (scene units), or `null` when the
+     * slot authored none (legacy presets). Carried so [groupIntoSquadrons] can stamp it on the
+     * runtime [Squadron] for Unit 9's movement-intent-persistence clamp. Slots of one squadron are
+     * class-coherent (same role ⇒ same envelope); grouping takes the first non-null.
+     */
+    val deviationEnvelope: Float? = null,
 )
 
 /**
@@ -324,9 +336,15 @@ internal fun movementTargetFor(
  *      member's effective weapon range; switch targets if a nearer one appears; disengage when none
  *      is in range (resume order). Orbit direction is latched from this squadron's side on the first
  *      engage and kept across target switches (only a new order, which clears engagement, re-latches).
- * 3. **Drive movement + targeting:**
- *    - Engaged → filter each member to the locked enemy squadron's live ships; command Committed;
- *      push NO cluster moveTo (BasicAI owns the orbit).
+ * 3. **Drive movement + targeting:** the division/squadron **movement intent persists through
+ *    contact** (Unit 9, R9) — the cluster movement target is computed the same way whether or not
+ *    the squadron is engaged, and each member is pushed its formation-slot destination in every
+ *    moving state. Engagement changes only *targeting* and how the per-ship combat manoeuvre relates
+ *    to that slot:
+ *    - Engaged → filter each member to the locked enemy squadron's live ships; command Committed
+ *      carrying the member's formation slot + the squadron's deviation envelope; push the cluster
+ *      moveTo (the slot). BasicAI then applies orbit/chase/attack-geometry as a **bounded deviation**
+ *      from that slot (never replacing the intent); a member with no live target re-forms to its slot.
  *    - Unengaged + movement target → filter All; command Repositioning; push cluster moveTo.
  *    - Unengaged + halt → filter All; command HoldAndFire; no moveTo.
  */
@@ -368,35 +386,55 @@ internal fun applySquadronTick(
     // --- Drive movement + targeting -------------------------------------------
     val engaged = squadron.combatState as? CombatState.Engaged
 
+    // U9 (R9): the movement intent is computed the SAME way whether or not the squadron is engaged —
+    // the division/squadron target persists through contact. (Unengaged movement is therefore
+    // byte-identical to pre-U9; only the engaged case, which used to drop the target, changes.)
+    val nearestEnemyAnchor = nearestEnemyAnchor(anchor, opposingBindings)
+    // Attack-Flank: latch "reached the flank" once the cluster arrives at the flank point, so it
+    // then advances to contact instead of holding the stand-off (latched ⇒ no snap-back oscillation).
+    if (squadron.order == StandingOrder.AttackFlank && !squadron.flankReached && anchor != null) {
+        val fp = flankPoint(geometry, anchor, flankSide)
+        if (fp != null) {
+            val dx = anchor.x.raw - fp.x.raw
+            val dy = anchor.y.raw - fp.y.raw
+            if (dx * dx + dy * dy <= Squadron.ARRIVAL_RADIUS_M * Squadron.ARRIVAL_RADIUS_M) {
+                squadron.markFlankReached()
+            }
+        }
+    }
+    // U14 (Gate 2, R18/AE10): a screening re-task (DivisionCommander.armScreen — opening-orders only)
+    // overrides the order's move target. The screener breaks off the front and repositions onto its
+    // interpose station between the protected asset and the flanking threat; the standing order is
+    // untouched (R6), so the redirect visibly drops front pressure while blocking the rear approach.
+    // `screenStation` is null on every non-opening-orders scenario → byte-identical for goldens (R7).
+    val screenStation: SceneOffset? = squadron.screenStation
+    val moveTarget: SceneOffset? = screenStation ?: movementTargetFor(
+        squadron.order, anchor, geometry, nearestEnemyAnchor, squadron.flankReached, flankSide,
+        underFire = squadron.underFire is UnderFire.Taking,
+    )
+
+    // U9 (R9): resolve the deviation envelope once — authored (Unit 8) or the neutral default that
+    // keeps legacy scenarios on the SAME movement-intent-persistence path (no legacy fork).
+    val deviationEnvelope = squadron.deviationEnvelope ?: SquadronController.NEUTRAL_DEVIATION_ENVELOPE_M
+
     val command: SquadronCommand
     val filter: TargetFilter
-    val moveTarget: SceneOffset?
 
-    if (engaged != null) {
+    if (screenStation != null) {
+        // Screening (U14): break the front lock and reposition onto the interpose station — the whole
+        // point of a screen is to leave the front (so front pressure drops). Members still fire at will
+        // en route / on station, so the screen both physically blocks the flanker and shoots it.
+        filter = TargetFilter.All
+        command = SquadronCommand.Repositioning
+    } else if (engaged != null) {
         val lockedShips = opposingBindings
             .firstOrNull { it.squadron.squadronId == engaged.targetSquadronId }
             ?.liveShips()
         filter = if (lockedShips.isNullOrEmpty()) TargetFilter.All else TargetFilter.OnlyTheseShips(lockedShips)
-        command = SquadronCommand.Committed(squadron.posture, engaged.orbitDirection)
-        moveTarget = null // BasicAI orbits; no cluster moveTo.
+        // The per-member formationSlot is stamped in the loop below (it differs per member); the
+        // envelope is squadron-wide. Combat manoeuvre becomes a bounded deviation from the slot.
+        command = SquadronCommand.Committed(squadron.posture, engaged.orbitDirection, deviationEnvelope = deviationEnvelope)
     } else {
-        val nearestEnemyAnchor = nearestEnemyAnchor(anchor, opposingBindings)
-        // Attack-Flank: latch "reached the flank" once the cluster arrives at the flank point, so it
-        // then advances to contact instead of holding the stand-off (latched ⇒ no snap-back oscillation).
-        if (squadron.order == StandingOrder.AttackFlank && !squadron.flankReached && anchor != null) {
-            val fp = flankPoint(geometry, anchor, flankSide)
-            if (fp != null) {
-                val dx = anchor.x.raw - fp.x.raw
-                val dy = anchor.y.raw - fp.y.raw
-                if (dx * dx + dy * dy <= Squadron.ARRIVAL_RADIUS_M * Squadron.ARRIVAL_RADIUS_M) {
-                    squadron.markFlankReached()
-                }
-            }
-        }
-        moveTarget = movementTargetFor(
-            squadron.order, anchor, geometry, nearestEnemyAnchor, squadron.flankReached, flankSide,
-            underFire = squadron.underFire is UnderFire.Taking,
-        )
         filter = TargetFilter.All
         command = if (moveTarget != null) SquadronCommand.Repositioning else SquadronCommand.HoldAndFire
     }
@@ -406,28 +444,123 @@ internal fun applySquadronTick(
 
     val heading = squadron.headingToward(moveTarget)
 
+    // U5 (R17): when an engaged squadron is faster than its locked target, fan member approach
+    // bearings around the target's exposed rear (attack geometry). Null ⇒ the legacy single-orbit
+    // path (byte-identical to pre-U5), including against a peer/slower target or when ablated off.
+    val attackFacing: Float? = if (engaged != null) {
+        resolveAttackGeometryFacing(squadron, binding, opposingBindings, engaged)
+    } else {
+        squadron.attackFacing = Float.NaN
+        null
+    }
+
     var activeIndex = 0
     val activeCount = squadron.members.count { it.lifecycle is ShipLifecycle.Active }
     for (i in squadron.members.indices) {
         val ship = binding.ships.getOrNull(i) ?: continue
         if (ship.lifecycle !is ShipLifecycle.Active) continue
 
-        binding.basicAis.getOrNull(i)?.setCommand(command)
-        ship.targetFilter = filter
-
-        if (moveTarget != null) {
-            val dest = SquadronController.repositionDestination(
+        // The member's formation slot — the persisted movement intent (U9, R9). Null only when there
+        // is no movement target (halt / degenerate geometry), in which case there is nothing to bound
+        // the orbit against and the committed ship free-orbits exactly as pre-U9.
+        val slot: SceneOffset? = if (moveTarget != null) {
+            SquadronController.repositionDestination(
                 index = activeIndex,
                 activeCount = activeCount,
                 anchor = moveTarget,
                 heading = heading,
                 damaged = ship.shipSystems.isDamaged(),
             )
-            ship.moveTo(dest)
+        } else {
+            null
+        }
+
+        // Committed members carry their formation slot + envelope so BasicAI bounds the combat
+        // manoeuvre to the slot (U9); the attack-geometry fan (U5) still distributes the bearing.
+        val memberCommand = if (command is SquadronCommand.Committed) {
+            command.copy(
+                attackBearingRad = if (attackFacing != null) {
+                    AttackGeometry.assignedBearing(activeIndex, activeCount, attackFacing)
+                } else {
+                    command.attackBearingRad
+                },
+                formationSlot = slot,
+            )
+        } else {
+            command
+        }
+        binding.basicAis.getOrNull(i)?.setCommand(memberCommand)
+        ship.targetFilter = filter
+
+        // Push the formation slot as the base movement intent (both Repositioning and Committed). For a
+        // committed ship this is also the re-formation destination BasicAI leaves in place once its
+        // local target clears; while it has a target BasicAI overrides with the bounded orbit deviation.
+        if (slot != null) {
+            ship.moveTo(slot)
         }
 
         activeIndex++
     }
+}
+
+/** U5 (R17): minimum ratio of the squadron's fastest member top speed to its target's for a rear-access race. */
+private const val ATTACKER_FASTER_RATIO = 1.1f
+
+/**
+ * U5 (R17): the stabilised target facing to fan an engaged squadron's attack bearings around, or
+ * `null` to fall back to the legacy single-orbit path. Non-null **only** when
+ * [Phase2AblationConfig.ATTACK_GEOMETRY_ENABLED] and the squadron's fastest live member is at least
+ * [ATTACKER_FASTER_RATIO]× its locked target's top-speed proxy — the rear-access race is only
+ * winnable (and only meaningful) against a slower ship, so a peer/slower target trips neither and
+ * legacy orbits stay byte-identical. Reads only observable target facing/position and authored
+ * top-speed proxies (R7b); the facing is latched on the squadron with hysteresis so the fan does not
+ * thrash on target-hull jitter.
+ */
+internal fun resolveAttackGeometryFacing(
+    squadron: Squadron,
+    binding: SquadronBinding,
+    opposingBindings: List<SquadronBinding>,
+    engaged: CombatState.Engaged,
+): Float? {
+    if (!Phase2AblationConfig.ATTACK_GEOMETRY_ENABLED) {
+        squadron.attackFacing = Float.NaN
+        return null
+    }
+    val enemyBinding = opposingBindings.firstOrNull { it.squadron.squadronId == engaged.targetSquadronId }
+    val targetShip = enemyBinding?.let { nearestActiveShip(it, squadron.anchor()) }
+    if (targetShip == null) {
+        squadron.attackFacing = Float.NaN
+        return null
+    }
+    val fastestMember = binding.ships.asSequence()
+        .filterNotNull()
+        .filter { it.lifecycle is ShipLifecycle.Active }
+        .maxOfOrNull { it.topSpeedProxy } ?: 0f
+    if (fastestMember <= targetShip.topSpeedProxy * ATTACKER_FASTER_RATIO) {
+        squadron.attackFacing = Float.NaN
+        return null
+    }
+    val stable = AttackGeometry.stabilizeFacing(squadron.attackFacing, targetShip.body.rotation.raw)
+    squadron.attackFacing = stable
+    return stable
+}
+
+/** U5: the nearest Active ship in [binding] to [to] (or the first Active if [to] is null), else null. */
+private fun nearestActiveShip(binding: SquadronBinding, to: SceneOffset?): Ship? {
+    var best: Ship? = null
+    var bestSq = Float.MAX_VALUE
+    for (s in binding.ships) {
+        if (s == null || s.lifecycle !is ShipLifecycle.Active) continue
+        if (to == null) return s
+        val dx = s.body.position.x.raw - to.x.raw
+        val dy = s.body.position.y.raw - to.y.raw
+        val d = dx * dx + dy * dy
+        if (d < bestSq) {
+            bestSq = d
+            best = s
+        }
+    }
+    return best
 }
 
 /**
@@ -607,6 +740,9 @@ internal fun groupIntoSquadrons(members: List<SpawnedMember>): Pair<List<Squadro
     data class Build(val squadronId: String, val role: String, val teamId: String) {
         val members = mutableListOf<jez.lastfleetprotocol.prototype.components.game.squadron.SquadronMember>()
         val ships = mutableListOf<Ship?>()
+        // Unit 9: the squadron's formation deviation envelope — the first non-null across its slots
+        // (class-coherent members share one envelope; null ⇒ legacy, resolved to the neutral default).
+        var deviationEnvelope: Float? = null
     }
 
     val builds = LinkedHashMap<String, Build>()
@@ -618,6 +754,7 @@ internal fun groupIntoSquadrons(members: List<SpawnedMember>): Pair<List<Squadro
         }
         build.members.add(spawned.member)
         build.ships.add(spawned.ship)
+        if (build.deviationEnvelope == null) build.deviationEnvelope = spawned.deviationEnvelope
     }
 
     val player = mutableListOf<SquadronBinding>()
@@ -629,6 +766,7 @@ internal fun groupIntoSquadrons(members: List<SpawnedMember>): Pair<List<Squadro
             role = build.role,
             members = build.members.mapIndexed { index, m -> m.reKeyed("${build.squadronId}#$index") },
             teamId = build.teamId,
+            deviationEnvelope = build.deviationEnvelope,
         )
         val binding = SquadronBinding(squadron, build.ships.toList())
         when (build.teamId) {
@@ -879,6 +1017,9 @@ class GameStateManager(
     private val shipDesignLoader: DefaultShipDesignLoader,
     private val turretGunLoader: TurretGunLoader,
     private val battleTheme: BattleTheme,
+    // Unit 13: the read-side division legibility seam. `@Singleton @Inject` (DI learning) so its
+    // StateFlow is shared by every reader; this manager owns its scene lifecycle (attach/reset).
+    private val divisionStatusManager: DivisionStatusManager,
 ) : Manager(), Unique {
 
     enum class GameResult {
@@ -923,6 +1064,18 @@ class GameStateManager(
     private var combatRandom: CombatRandom = CombatRandom(nextBattleSeed)
 
     /**
+     * Active-evasion jink-phase seam (Autonomous Combat Foundation / U4, R10). Each ship draws one
+     * deterministic phase (radians) from [evasionPhaseSeed] by spawn ordinal ([nextEvasionOrdinal]),
+     * so squadron-mates weave out of unison while replay stays byte-identical. The seed comes from a
+     * decorrelated [BattleSeeds.Consumer.EVASION] sub-seed under a master seed (harness), else from
+     * the per-battle [nextBattleSeed] (shipped game). Drawing from this stream never perturbs the
+     * COMBAT stream, so authoring evasion on the reference roster leaves the default-roster R7 golden
+     * unchanged. Reset per battle alongside [combatRandom].
+     */
+    private var evasionPhaseSeed: Long = nextBattleSeed
+    private var nextEvasionOrdinal: Long = 0L
+
+    /**
      * Master-seed override for reproducible harness battles (harness plan U2, R2). When a
      * [startScene] call supplies one, both stochastic subsystems — [combatRandom] and
      * [enemyAdmiral] — are re-seeded from decorrelated [BattleSeeds] sub-seeds, so
@@ -964,6 +1117,24 @@ class GameStateManager(
     val activePlayerSquadrons: List<Squadron> get() = playerBindings.map { it.squadron }
     val activeEnemySquadrons: List<Squadron> get() = enemyBindings.map { it.squadron }
 
+    /** Live squadrons of [bindings] keyed by stable id — the input to opening-orders compilation (U7). */
+    private fun squadronsById(bindings: List<SquadronBinding>): Map<String, Squadron> =
+        bindings.associate { it.squadron.squadronId to it.squadron }
+
+    /**
+     * Reduce a side's live squadrons to the **team-relative** [EnemyObservation] the opposing
+     * DivisionCommanders read (U7, R7b): visible position + strength only, no privileged command
+     * state. Eliminated squadrons are dropped. This is where the observable/privileged boundary is
+     * enforced — the manager holds full [Squadron] state; the commander only ever sees this reduction.
+     */
+    private fun observationOf(bindings: List<SquadronBinding>): EnemyObservation =
+        EnemyObservation(
+            bindings.mapNotNull { binding ->
+                val count = binding.squadron.survivingMemberCount()
+                if (count <= 0) null else EnemyContact(binding.squadron.anchor(), count)
+            },
+        )
+
     /**
      * The current scene's [InputController] (held so the radar command layer can read the
      * awaiting-point cursor / last-touch position for its ghost reticle, Unit 8). Set in the spawn
@@ -993,6 +1164,15 @@ class GameStateManager(
 
     /** Toggle the player plan's mass-concentration intervention (B4.1). No-op with no plan / on cooldown. */
     fun toggleDoctrineConcentration() = doctrineCommandManager.toggleConcentration()
+
+    /** The team-relative division legibility surface (Unit 13, R7) — the cue/log/detail read this. */
+    val divisionStatusState: StateFlow<DivisionStatusUiState> get() = divisionStatusManager.state
+
+    /** Select a division for the goal/response detail surface (Unit 13). Pure presentation, no sim read. */
+    fun selectDivision(divisionId: String) = divisionStatusManager.selectDivision(divisionId)
+
+    /** Hide/reveal the detailed reason text — the AE14 masked-review affordance (Unit 13). */
+    fun toggleDivisionReasonMask() = divisionStatusManager.toggleReasonMask()
 
     /** Round-trip forwarders (mirrors [setRangeRingsVisible]); the VM calls these from `accept`. */
     fun selectSquadron(squadronId: String) = commandManager.selectSquadron(squadronId)
@@ -1059,6 +1239,18 @@ class GameStateManager(
      * measure whether issuing orders beats issuing none. Rebuilt per scene in [startScene].
      */
     private var playerAdmiral: Admiral = PassiveAdmiral
+
+    /**
+     * The per-division runtime commanders for each side in **opening-orders** mode (Foundation A,
+     * Unit 7). Populated ONCE in [startScene] — by compiling that side's opening [Battleplan] into one
+     * [DivisionCommander] per division — only when the side's [AdmiralKind] is
+     * [AdmiralKind.OPENING_ORDERS]; empty otherwise. Ticked from [tickSquadrons] between the (inert)
+     * admiral and the squadron tick, so a division owns its own tactical execution with no recurring
+     * admiral coordination (R1–R3). Empty ⇒ the block is a no-op, so every existing scenario is
+     * byte-identical. Cleared with the scene in [clearScene] and rebuilt in [startScene].
+     */
+    private val playerDivisionCommanders = mutableListOf<DivisionCommander>()
+    private val enemyDivisionCommanders = mutableListOf<DivisionCommander>()
 
     /**
      * Detected result — set the instant a side is wiped out (or the stalemate
@@ -1216,6 +1408,12 @@ class GameStateManager(
         masterSeed?.let { seed ->
             combatRandom = CombatRandom(BattleSeeds.derive(seed, BattleSeeds.Consumer.COMBAT))
         }
+        // U4 (R10): seed the per-ship evasion jink phases for this battle from a decorrelated
+        // sub-seed (master path) or the per-battle seed (shipped path). Ordinal restarts at 0 so a
+        // fixed (scenario, masterSeed) replays each ship's phase identically.
+        evasionPhaseSeed = masterSeed?.let { BattleSeeds.derive(it, BattleSeeds.Consumer.EVASION) }
+            ?: nextBattleSeed
+        nextEvasionOrdinal = 0L
 
         // Fresh result / stalemate-timeout state for the new scene (U6). Also
         // clears any stale result left on this singleton manager from a previous
@@ -1355,6 +1553,7 @@ class GameStateManager(
                             teamId = slot.teamId,
                             member = ship.asSquadronMember(id = slot.squadronId ?: slot.designName),
                             ship = ship,
+                            deviationEnvelope = slot.deviationEnvelope,
                         ),
                     )
                 }
@@ -1396,17 +1595,33 @@ class GameStateManager(
         // L3/L2 executor on the same Admiral seam — overriding the AdmiralKind selector for that side.
         // Phase A always runs a passive enemy (battleplans?.enemy == null), so this branch is dormant
         // on the enemy side for the agency gate; the seam is in place for the Phase-B enemy admiral.
-        this.enemyAdmiral = battleplans?.enemy?.let { plan -> BattleplanAdmiral(plan, Ship.TEAM_ENEMY, enemyPlanMode) }
-            ?: when (enemyAdmiral) {
-                AdmiralKind.PASSIVE -> PassiveAdmiral
-                AdmiralKind.RANDOM -> RandomAdmiral(
-                    random = masterSeed
-                        ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.ENEMY_ADMIRAL)) }
-                        ?: Random(RandomAdmiral.DEFAULT_SEED),
-                    mode = Phase2AblationConfig.ADMIRAL_MODE,
-                )
-                AdmiralKind.SCRIPTED -> ScriptedAdmiral()
-            }
+        // Foundation A opening-orders mode (Unit 7): compile the side's plan into per-division
+        // commanders ONCE and leave the recurring admiral inert (PassiveAdmiral) — the divisions own
+        // execution. Distinct from the recurring BattleplanAdmiral path a plan takes under the other
+        // kinds; only entered when explicitly selected, so existing scenarios never touch it.
+        enemyDivisionCommanders.clear()
+        this.enemyAdmiral = if (enemyAdmiral == AdmiralKind.OPENING_ORDERS) {
+            val plan = battleplans?.enemy
+                ?: error("enemy side selected OPENING_ORDERS but no enemy battleplan was assigned")
+            enemyDivisionCommanders += DivisionCommander.compileOpeningOrders(
+                plan, Ship.TEAM_ENEMY, squadronsById(enemyBindings),
+            )
+            PassiveAdmiral
+        } else {
+            battleplans?.enemy?.let { plan -> BattleplanAdmiral(plan, Ship.TEAM_ENEMY, enemyPlanMode) }
+                ?: when (enemyAdmiral) {
+                    AdmiralKind.PASSIVE -> PassiveAdmiral
+                    AdmiralKind.RANDOM -> RandomAdmiral(
+                        random = masterSeed
+                            ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.ENEMY_ADMIRAL)) }
+                            ?: Random(RandomAdmiral.DEFAULT_SEED),
+                        mode = Phase2AblationConfig.ADMIRAL_MODE,
+                    )
+                    AdmiralKind.SCRIPTED -> ScriptedAdmiral()
+                    // Handled by the outer branch; present only for `when` exhaustiveness.
+                    AdmiralKind.OPENING_ORDERS -> PassiveAdmiral
+                }
+        }
 
         // Player-side admiral (harness plan U6, agency delta). PASSIVE (the default) is the shipped
         // behaviour — the player side runs on human input, so a no-op admiral is a behaviour-neutral
@@ -1416,17 +1631,29 @@ class GameStateManager(
         // The player side runs its assigned plan (the plan-static/plan-active rungs of the agency
         // gate — Unit A5 supplies the plan); with no plan it falls back to the AdmiralKind selector,
         // whose PASSIVE default is the shipped human-commanded behaviour (R7 behaviour-neutral).
-        this.playerAdmiral = battleplans?.player?.let { plan -> BattleplanAdmiral(plan, Ship.TEAM_PLAYER, playerPlanMode) }
-            ?: when (playerAdmiral) {
-                AdmiralKind.PASSIVE -> PassiveAdmiral
-                AdmiralKind.RANDOM -> RandomAdmiral(
-                    random = masterSeed
-                        ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.PLAYER_ADMIRAL)) }
-                        ?: Random(RandomAdmiral.DEFAULT_SEED),
-                    mode = Phase2AblationConfig.ADMIRAL_MODE,
-                )
-                AdmiralKind.SCRIPTED -> ScriptedAdmiral()
-            }
+        playerDivisionCommanders.clear()
+        this.playerAdmiral = if (playerAdmiral == AdmiralKind.OPENING_ORDERS) {
+            val plan = battleplans?.player
+                ?: error("player side selected OPENING_ORDERS but no player battleplan was assigned")
+            playerDivisionCommanders += DivisionCommander.compileOpeningOrders(
+                plan, Ship.TEAM_PLAYER, squadronsById(playerBindings),
+            )
+            PassiveAdmiral
+        } else {
+            battleplans?.player?.let { plan -> BattleplanAdmiral(plan, Ship.TEAM_PLAYER, playerPlanMode) }
+                ?: when (playerAdmiral) {
+                    AdmiralKind.PASSIVE -> PassiveAdmiral
+                    AdmiralKind.RANDOM -> RandomAdmiral(
+                        random = masterSeed
+                            ?.let { Random(BattleSeeds.derive(it, BattleSeeds.Consumer.PLAYER_ADMIRAL)) }
+                            ?: Random(RandomAdmiral.DEFAULT_SEED),
+                        mode = Phase2AblationConfig.ADMIRAL_MODE,
+                    )
+                    AdmiralKind.SCRIPTED -> ScriptedAdmiral()
+                    // Handled by the outer branch; present only for `when` exhaustiveness.
+                    AdmiralKind.OPENING_ORDERS -> PassiveAdmiral
+                }
+        }
 
         // B4.1: bind the doctrine command seam to the player's plan (null when the player runs none),
         // so the "Concentrate" verb can toggle its mass-concentration intervention.
@@ -1488,6 +1715,14 @@ class GameStateManager(
         // the same BattleEvents seam — the readable "why did it die" stream behind the
         // §9 legibility checkpoint. Same subscribe-on-add / reset-on-clearScene lifecycle.
         actorManager.add(CombatEventLogger())
+
+        // Division decision legibility (Unit 13, R7): subscribe the team-relative status manager to
+        // DivisionDecision events so the cue/log/detail DERIVE from the event stream (never a parallel
+        // state read). reset() begins the scene with an empty log; attach() re-subscribes after
+        // clearScene's BattleEvents.reset. A read-only consumer — it emits nothing and consumes no RNG,
+        // so it is inert to the R7 impact-only event digest.
+        divisionStatusManager.reset()
+        divisionStatusManager.attach()
 
         // Post-loop fallback: if either team ended up with zero spawned ships
         // (every slot on that team failed a gate), resolve the match immediately
@@ -1616,6 +1851,22 @@ class GameStateManager(
         // B4.1: advance the doctrine-command R21 cooldown clock (UI/gating only; no combat effect).
         doctrineCommandManager.tick(deltaTimeInMilliseconds)
 
+        // Division commanders (Foundation A, Unit 7, R1–R4): in opening-orders mode each division
+        // owns its own tactical execution — compiled ONCE from the opening battleplan at startScene,
+        // with NO recurring admiral coordination. Ticked AFTER the (inert) admiral and BEFORE the
+        // squadron tick so orders they issue take effect the same frame (admiral → division →
+        // squadron → ship). Each side reads only a team-relative observation of the OTHER side
+        // (observable state only — the structural authority boundary, R7b). Empty for every
+        // non-opening-orders scenario, so this whole block is a no-op there (byte-identical).
+        if (playerDivisionCommanders.isNotEmpty()) {
+            val enemyObservation = observationOf(enemyBindings)
+            for (commander in playerDivisionCommanders) commander.tick(enemyObservation, deltaTimeInMilliseconds)
+        }
+        if (enemyDivisionCommanders.isNotEmpty()) {
+            val playerObservation = observationOf(playerBindings)
+            for (commander in enemyDivisionCommanders) commander.tick(playerObservation, deltaTimeInMilliseconds)
+        }
+
         // Per-frame fleet geometry (fleet-relative command model): compute the two fleet centres
         // ONCE before any per-squadron work, then derive each side's geometry (own/enemy centre)
         // so movement targets + side-of-axis are consistent across the frame.
@@ -1661,6 +1912,29 @@ class GameStateManager(
     private fun emitPositionSamples() {
         for (binding in playerBindings) emitPositionSample(binding.squadron)
         for (binding in enemyBindings) emitPositionSample(binding.squadron)
+        // U6 (schema v6): per-ship facing/kinematic telemetry on the SAME cadence. Read-only sampling
+        // of already-computed rotation/position — consumes no RNG, so replay stays byte-identical.
+        for (binding in playerBindings) emitFacingSamples(binding)
+        for (binding in enemyBindings) emitFacingSamples(binding)
+    }
+
+    /** Emit one [ShipFacingSample] per Active ship in [binding] (skips absent / non-Active members). */
+    private fun emitFacingSamples(binding: SquadronBinding) {
+        val squadron = binding.squadron
+        binding.ships.forEachIndexed { i, ship ->
+            if (ship == null || ship.lifecycle !is ShipLifecycle.Active) return@forEachIndexed
+            BattleEvents.emit(
+                ShipFacingSample(
+                    teamId = squadron.teamId,
+                    squadronId = squadron.squadronId,
+                    shipId = ship.displayName,
+                    shipClass = ship.shipClass,
+                    position = ship.body.position,
+                    headingRad = ship.body.rotation.normalized,
+                    threatFacing = binding.basicAis.getOrNull(i)?.facingIntent != null,
+                ),
+            )
+        }
     }
 
     private fun emitPositionSample(squadron: Squadron) {
@@ -1710,7 +1984,24 @@ class GameStateManager(
         drawOrder: Float,
         initialVelocity: SceneOffset = SceneOffset.Zero,
     ): Ship {
-        val spec = ShipSpec.fromConfig(config)
+        // U4 (R10) ablation lever: when evasion is disabled, zero the authored jink envelope on a
+        // spec copy (the authored data is untouched) so the SAME reference scenario runs with active
+        // evasion OFF — the enabled-vs-baseline comparison U6 needs. Baseline `true` is a no-op.
+        val evasionAdjusted = if (Phase2AblationConfig.EVASION_ENABLED) {
+            config
+        } else {
+            config.copy(
+                combatStats = config.combatStats.copy(
+                    evasionJinkMagnitude = 0f,
+                    evasionJinkPeriodMs = 0f,
+                ),
+            )
+        }
+        val spec = ShipSpec.fromConfig(evasionAdjusted)
+        // Per-ship deterministic jink phase (radians), drawn in spawn order from the battle's
+        // evasion sub-seed. Inert for a ship with a zero envelope; decorrelates squadron-mates
+        // otherwise. Integer/float ops only ⇒ cross-platform-identical replay.
+        val evasionPhase = evasionPhaseForOrdinal(nextEvasionOrdinal++)
         // U10 ablation lever (a): the coarse durability scalar multiplies every internal system's
         // maxHp at spawn (a copy of the authored specs — the authored data is untouched). Baseline
         // 1.0f is a no-op; raising it widens the time-to-kill window to probe commit-timing
@@ -1750,6 +2041,8 @@ class GameStateManager(
             // Battle-scoped deterministic RNG (KTD8): one shared CombatRandom hands each shot a
             // per-projectile sub-seed in spawn order.
             nextProjectileRandom = { combatRandom.nextProjectileRandom() },
+            // U4 (R10): per-ship active-evasion jink phase (deterministic, spawn-ordinal-seeded).
+            evasionPhase = evasionPhase,
         )
 
         ship.onLifecycleTransition = ::onShipLifecycleTransition
@@ -1761,6 +2054,19 @@ class GameStateManager(
 
         actorManager.add(ship)
         return ship
+    }
+
+    /**
+     * U4 (R10): the deterministic active-evasion jink phase (radians in `[0, 2π)`) for the ship with
+     * spawn [ordinal]. Derives a well-separated value from [evasionPhaseSeed] via the shared
+     * SplitMix64 finalizer, so adjacent ordinals (a squadron's members) get decorrelated phases and
+     * a fixed `(scenario, masterSeed)` replays each phase identically. Integer/float ops only.
+     */
+    private fun evasionPhaseForOrdinal(ordinal: Long): Float {
+        val mixed = CombatRandom.mixSeed(evasionPhaseSeed, ordinal)
+        // Top 24 bits → a uniform fraction in [0,1), then scale to a full turn.
+        val fraction = ((mixed ushr 40) and 0xFFFFFF).toFloat() / 0x1000000.toFloat()
+        return fraction * TWO_PI_PHASE
     }
 
     /**
@@ -1896,6 +2202,9 @@ class GameStateManager(
         // Runtime squadrons are rebuilt from scratch on the next startScene (Unit 2).
         playerBindings.clear()
         enemyBindings.clear()
+        // Opening-orders division commanders are recompiled from the plan on the next startScene (U7).
+        playerDivisionCommanders.clear()
+        enemyDivisionCommanders.clear()
         // Drop any command selection/mode so a restart starts with nothing selected (Unit 7).
         commandManager.reset()
         // The old scene's InputController is removed with removeAll above; drop the reference so the
@@ -1948,5 +2257,8 @@ class GameStateManager(
          * U8 tunes toward, so progressing battles don't false-trip; configurable.
          */
         const val MAX_BATTLE_DURATION_MS = 10 * 60 * 1000L
+
+        /** A full turn in radians — the range of a per-ship evasion jink phase (U4, R10). */
+        const val TWO_PI_PHASE = 6.2831855f
     }
 }

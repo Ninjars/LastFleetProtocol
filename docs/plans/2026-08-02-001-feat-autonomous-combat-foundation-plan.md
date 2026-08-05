@@ -7,7 +7,7 @@ artifact_contract: ce-unified-plan/v1
 artifact_readiness: plan-ready
 product_contract_source: ce-brainstorm
 execution: code
-status: active
+status: complete
 ---
 
 # Autonomous Combat Foundation - Plan
@@ -518,7 +518,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 ### Phase 1 — Combat substrate and the light-raid gate
 
-- [ ] **Unit 1: Curated reference roster, gate presets, and pacing baseline**
+- [x] **Unit 1: Curated reference roster, gate presets, and pacing baseline**
 
 **Goal:** Author `reference-light/medium/heavy` designs expressing the fleet_design counter relationships, register Gate 1/Gate 2 scenario presets, and bring reference TTK into the 30–90s losing-to-lost window.
 
@@ -544,7 +544,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** Baseline report (playtest-note) records pre/post TTK distributions; existing golden digests unchanged.
 
-- [ ] **Unit 2: Deterministic shot lifecycle and pre-impact threat signal**
+- [x] **Unit 2: Deterministic shot lifecycle and pre-impact threat signal**
 
 **Goal:** Every projectile carries durable intent (firing ship, salvo id, intended target, launch geometry) and emits exactly one resolution event; ships gain a deterministic pre-impact incoming-threat evaluation.
 
@@ -570,7 +570,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** Lifecycle invariant holds over a 40k-tick sweep; threat signal is nonzero before first impact in an approach scenario; sweep wall-clock/tick-time delta vs pre-unit baseline recorded (threat evaluation cost budgeted before Units 4/5/12 depend on it).
 
-- [ ] **Unit 3: Weapon-authored range-dependent deviation and over-penetration class matrix**
+- [x] **Unit 3: Weapon-authored range-dependent deviation and over-penetration class matrix**
 
 **Goal:** Deviation becomes a per-weapon, range-dependent geometric uncertainty interacting with target size and motion; over-penetration becomes class-differential (heavy fire over-pens lights for limited deposited damage; heavy front resists light fire).
 
@@ -594,7 +594,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** AE1/AE2 qualitative behaviours visible in a Gate 1 dry run; digest re-pin documented.
 
-- [ ] **Unit 4: Bounded active evasion**
+- [x] **Unit 4: Bounded active evasion**
 
 **Goal:** Ships under pre-impact threat make bounded, mobility/role-constrained speed and heading changes without abandoning formation or objective (lights = primary case).
 
@@ -616,7 +616,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** AE1 holds in Gate 1 dry runs; ablation hook (`evasion off`) available for U6.
 
-- [ ] **Unit 5: Heavy threat-facing and light rear-access geometry**
+- [x] **Unit 5: Heavy threat-facing and light rear-access geometry**
 
 **Goal:** The two sides of Gate 1's geometry duel: a heavy that cannot escape keeps strongest armour and usable arcs toward the dominant threat and denies sustained rear access; attacking lights deterministically distribute bearings and seek rear-arc access rather than bunching on one quarter.
 
@@ -638,7 +638,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** AE3 behaviour (both sides) in Gate 1 dry runs; deterministic facing and bearing sequences per seed.
 
-- [ ] **Unit 6: Gate 1 — light-raid validation**
+- [x] **Unit 6: Gate 1 — light-raid validation**
 
 **Goal:** Pre-registered qualitative pass/fail conditions for the light-raid gate, telemetry/metrics to score them, characterization + tuning on a visible corpus, ablations, and a recorded gate report.
 
@@ -660,7 +660,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 ### Phase 2 — Division command architecture
 
-- [ ] **Unit 7: Runtime division commander and opening-orders battleplan**
+- [x] **Unit 7: Runtime division commander and opening-orders battleplan**
 
 **Goal:** Introduce `DivisionCommander` as the runtime owner of one division's goal, compiled once from the opening battleplan; Foundation A scenarios run with no recurring admiral coordination.
 
@@ -685,7 +685,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** AE9 scenario passes; tick-order characterization tests green before and after.
 
-- [ ] **Unit 8: Role-aware reference formations and the formation envelope**
+- [x] **Unit 8: Role-aware reference formations and the formation envelope**
 
 **Goal:** Formation placement derives from battlefield role, armour, effective range, and mobility rather than authored slot order; each slot carries an explicit deviation envelope.
 
@@ -706,7 +706,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** Gate presets spawn in role-explainable geometry (visual check via Test Scenarios launcher + formation test suite); Gate 1 corpus spot-re-run after the formation change (cheap regression tripwire).
 
-- [ ] **Unit 9: Movement intent persists through contact**
+- [x] **Unit 9: Movement intent persists through contact**
 
 **Goal:** Engaged squadrons keep executing division movement intent; per-ship combat manoeuvres (orbit/chase/evasion) become bounded deviations inside the formation envelope with re-formation when local need ends.
 
@@ -729,7 +729,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** AE5 observable in Gate 2 dry runs; movement characterization suite green with documented intentional diffs.
 
-- [ ] **Unit 10: Division tactical toolkit — commitment, recall, regroup, target intent, screening**
+- [x] **Unit 10: Division tactical toolkit — commitment, recall, regroup, target intent, screening**
 
 **Goal:** Give `DivisionCommander` the verbs the structured responses and Gate 2 need: commit/recall squadrons, regroup-and-re-form, set division target intent, and recognise + screen a new threat within its goal.
 
@@ -751,7 +751,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** AE10's behavioural chain reproducible in a scripted-threat harness scenario before Gate 2 integration.
 
-- [ ] **Unit 11: Structured responses, decision events, and team-relative state**
+- [x] **Unit 11: Structured responses, decision events, and team-relative state**
 
 **Goal:** The four-response vocabulary (Full Commit / Regroup and Reattempt / Preserve and Request Reassignment / Take the Initiative) selected deterministically with hysteresis and minimum commitment intervals, emitting machine-readable decision events, with a team-relative observation contract.
 
@@ -774,7 +774,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** All four responses observed across gate variants; AE15's observer-neutrality holds.
 
-- [ ] **Unit 12: Expected-damage fire reservations**
+- [x] **Unit 12: Expected-damage fire reservations**
 
 **Goal:** Fire control respects division target intent and in-flight committed damage: salvos reserve a discounted expected contribution against their intended target, released on resolution, avoiding overkill without abandoning uncertain kills.
 
@@ -798,7 +798,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** AE7 harness scenarios pass; overkill ablation recorded for U15; Gate 1 corpus re-run passes under the ledger (rear-attrition pacing intact — the ledger redistributes exactly the fire Gate 1's slow-attrition story depends on).
 
-- [ ] **Unit 13: Minimal legibility surfaces**
+- [x] **Unit 13: Minimal legibility surfaces**
 
 **Goal:** Division-anchored decision cue, battle log of division decisions, and selected-division goal/response detail — all derived from `DivisionDecision` events through the team-relative contract.
 
@@ -822,7 +822,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 ### Phase 3 — Condition-change gate and validation
 
-- [ ] **Unit 14: Gate 2 — staged condition-change ladder**
+- [x] **Unit 14: Gate 2 — staged condition-change ladder**
 
 **Goal:** Implement and run Gate 2's diagnostic sub-gates: line engagement without reinforcement; light-division flank execution; threat recognition + screening; full real-damage integration; opening-order contrast — with pre-registered pass conditions.
 
@@ -842,7 +842,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** Gate 2 report shows AE6, AE10, AE12 behaviours recurring across the corpus: staged arrival from goal execution, defender screening within the reaction window at visible cost, and behaviour-bearing opening orders (contrasted goal sets diverge explainably).
 
-- [ ] **Unit 15: Holdout, ablations, density variants, masked legibility, and Foundation A sign-off**
+- [x] **Unit 15: Holdout, ablations, density variants, masked legibility, and Foundation A sign-off**
 
 **Goal:** Freeze implementation + roster; run the locked geometry/seed holdout with mirrored teams and density variants; complete per-mechanic ablations; run the masked legibility pass; record the validation round and update the roadmap docs.
 

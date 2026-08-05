@@ -12,10 +12,12 @@ import jez.lastfleetprotocol.prototype.components.game.combat.BattleClockConfig
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvent
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
+import jez.lastfleetprotocol.prototype.components.game.combat.ShotLifecycle
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.PlanExecutionMode
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.Battleplan
 import jez.lastfleetprotocol.prototype.components.gamecore.scenarios.BattleplanAssignment
 import jez.lastfleetprotocol.prototype.components.game.managers.AudioManager
+import jez.lastfleetprotocol.prototype.components.game.managers.DivisionStatusManager
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager
 import jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager.GameResult
 import jez.lastfleetprotocol.prototype.components.game.render.radar.DefaultBattleTheme
@@ -142,6 +144,12 @@ object HeadlessBattleHarness {
         runBlocking(Dispatchers.Default) {
             Dispatchers.setMain(Dispatchers.Unconfined)
 
+            // U2: the shot-lifecycle registry is a process singleton (`startScene` does not clear it —
+            // only clearScene does, and the harness builds a fresh manager per run). Reset it here so
+            // every battle begins with shotId == 0 and a sweep's per-battle JSONL is byte-reproducible
+            // regardless of position in the sweep.
+            ShotLifecycle.reset()
+
             val stateManager = StateManager.newInstance(shouldAutoStart = true)
             val actorManager = ActorManager.newInstance(shouldPutFarAwayActorsToSleep = false)
             val collisionManager = CollisionManager.newInstance()
@@ -156,6 +164,9 @@ object HeadlessBattleHarness {
             val gameStateManager = GameStateManager(
                 stateManager, actorManager, viewportManager,
                 DefaultShipDesignLoader(), TurretGunLoader(), DefaultBattleTheme,
+                // Unit 13: read-side legibility manager. The headless harness has no UI, so it just
+                // holds an unread instance; the recorder observes DivisionDecision events directly.
+                DivisionStatusManager(),
             )
             val tick = TickSource.manual()
             val kubriko = Kubriko.newInstance(
@@ -227,6 +238,10 @@ object HeadlessBattleHarness {
                 }
                 val wallMs = (System.nanoTime() - startNanos) / 1_000_000.0
                 val simMs = ticks.toLong() * TICK_MS
+                // U2 termination flush: the loop exits on victory OR tick-budget exhaustion; either way
+                // every still-in-flight shot resolves as Expired here — while subscribers (the recorder)
+                // are still attached — so "exactly one resolution per shot" holds even on a truncated run.
+                ShotLifecycle.flushExpired()
                 recorder?.onBattleEnd(
                     result = gameStateManager.gameResult.value,
                     durationTicks = ticks,

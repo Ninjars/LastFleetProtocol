@@ -19,11 +19,14 @@ import com.pandulapeter.kubriko.types.AngleRadians
 import com.pandulapeter.kubriko.types.SceneOffset
 import com.pandulapeter.kubriko.types.SceneSize
 import jez.lastfleetprotocol.prototype.components.game.ai.AIModule
+import jez.lastfleetprotocol.prototype.components.game.ai.EvasionBehaviour
 import jez.lastfleetprotocol.prototype.components.game.combat.AreaBurst
 import jez.lastfleetprotocol.prototype.components.game.combat.LeadAim
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.Geometry2D
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
+import jez.lastfleetprotocol.prototype.components.game.combat.ShotLifecycle
+import jez.lastfleetprotocol.prototype.components.game.combat.ThreatEvaluation
 import jez.lastfleetprotocol.prototype.components.game.combat.systemStateChangeEvents
 import jez.lastfleetprotocol.prototype.components.game.systems.ArmourSegment
 import jez.lastfleetprotocol.prototype.components.game.systems.ArmourSegments
@@ -41,6 +44,7 @@ import jez.lastfleetprotocol.prototype.components.gamecore.data.effectiveRangeM
 import jez.lastfleetprotocol.prototype.components.gamecore.data.hullBoundsForClass
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
@@ -93,6 +97,14 @@ class Ship(
      * the default `{ Random.Default }` keeps test fixtures unseeded.
      */
     private val nextProjectileRandom: () -> Random = { Random.Default },
+    /**
+     * Autonomous Combat Foundation / U4 (R10): this ship's **active-evasion jink phase** in radians,
+     * seeded per-ship via `BattleSeeds.Consumer.EVASION` so squadron-mates weave out of unison while
+     * replay stays byte-identical. Consumed only when the ship authors a non-zero evasion envelope
+     * (`spec.combatStats.evasionJinkMagnitude`); the default `0f` keeps un-authored designs — and
+     * every test fixture — on the exact pre-U4 steering path.
+     */
+    private val evasionPhase: Float = 0f,
 ) : Targetable, Dynamic, Parent {
 
     /**
@@ -174,6 +186,8 @@ class Ship(
             defaultFacing = tc.defaultFacing,
             minArc = tc.minArc,
             maxArc = tc.maxArc,
+            // U2: stamp this ship's id onto the shots the turret fires (durable shot intent).
+            firingShipId = displayName,
         )
     }
 
@@ -377,6 +391,14 @@ class Ship(
         SceneSize((maxX - minX).sceneUnit, (maxY - minY).sceneUnit)
     }
 
+    /**
+     * Characteristic target size in scene units (≈ metres): the largest hull dimension. Fed to the
+     * kinetic resolver's range-dependent deviation curve (Autonomous Combat Foundation / U3, R12) —
+     * a large hull is geometrically easier to hit than a small one at the same range.
+     */
+    internal val targetSizeM: Float
+        get() = max(hullBoundsSize.width.raw, hullBoundsSize.height.raw)
+
     /** Hull class taxonomy (fighter/frigate/cruiser/…), surfaced for radar icon dispatch (R5). */
     val shipClass: String get() = spec.shipClass
 
@@ -416,15 +438,25 @@ class Ship(
                 for (ai in aiModules) {
                     ai.update(this, deltaTimeInMilliseconds)
                 }
-                destination = navigator.navigate(
+                // U2: refresh the pre-impact incoming-threat signal, then (U4, R10) apply bounded
+                // active evasion as a LATERAL offset within the AI-set movement intent. The steer
+                // target may be nudged sideways; `destination` — the true intent — is never replaced.
+                evaluateIncomingThreat(deltaTimeInMilliseconds)
+                val steerTarget = evasiveSteerTarget(destination, deltaTimeInMilliseconds)
+                val navResult = navigator.navigate(
                     movementConfig = spec.movementConfig,
                     physics = physics,
                     body = body,
                     combatTarget = combatTarget,
-                    destination = destination,
+                    destination = steerTarget,
                     deltaMs = deltaTimeInMilliseconds,
                     desiredHeading = desiredHeading,
                 )
+                // Preserve the true movement intent: only adopt the navigator's return (which clears
+                // the destination on arrival) when no jink offset displaced the steer target — i.e.
+                // the exact pre-U4 path for every non-evading ship (steer target unchanged). A live
+                // jink yields a structurally different offset point, so the true destination is kept.
+                destination = if (steerTarget == destination) navResult else destination
                 val result = physics.integrate(deltaTimeInMilliseconds)
                 body.position += result.positionDelta
                 // Rotation handled by navigator via turn-rate model (not physics-integrated)
@@ -761,6 +793,26 @@ class Ship(
     private var incomingBearingSumY: Float = 0f
     private var incomingShooterTeamId: String = ""
 
+    // ---- Pre-impact incoming-threat signal (Autonomous Combat Foundation / U2) ---------------
+    // The complement to the impact-triggered under-fire signal above: a closed-form read of live
+    // enemy projectile trajectories converging on this ship BEFORE they land, recomputed on a fixed
+    // cadence (docs: prefer closed-form over per-tick loops). Exposed alongside — not replacing —
+    // the impact-triggered squadron under-fire state. Unit 4 (evasion) and Unit 5 (threat-facing)
+    // consume [incomingThreat]; nothing in Foundation A's tick path reads it yet, so caching it is
+    // inert to the deterministic battle record (no RNG, no movement, no events).
+    private var threatEvalAccumMs: Int = ShotLifecycle.THREAT_EVAL_CADENCE_MS // eval on the first Active tick
+    private var cachedIncomingThreat: ThreatEvaluation = ThreatEvaluation.NONE
+
+    /** The latest pre-impact incoming-threat readout (recomputed every [ShotLifecycle.THREAT_EVAL_CADENCE_MS]). */
+    val incomingThreat: ThreatEvaluation get() = cachedIncomingThreat
+
+    // ---- Active-evasion state (Autonomous Combat Foundation / U4, R10) --------------------------
+    // Per-ship jink state carried across frames by the pure [EvasionBehaviour] policy (eased level +
+    // sinusoid clock). Only advances for a ship that authored a non-zero evasion envelope; a ship
+    // with a zero envelope never calls the policy, so this stays at rest and the steering path is
+    // byte-identical to pre-U4.
+    private var evasionState: EvasionBehaviour.State = EvasionBehaviour.State.ZERO
+
     /**
      * Record that a round from [shooterTeamId] arrived at this ship, travelling in world-space unit
      * direction ([travelDirX], [travelDirY]). Called from `Bullet` at impact resolution (any outcome
@@ -768,6 +820,59 @@ class Ship(
      * shooter** is the opposite of the round's travel direction, so we accumulate `-travelDir`; the
      * squadron normalises the sum into a mean threat bearing.
      */
+    /**
+     * U2: recompute the pre-impact incoming-threat signal on the fixed [ShotLifecycle.THREAT_EVAL_CADENCE_MS]
+     * cadence. Closed-form over the in-flight registry (observable projectile geometry), RNG-free, and
+     * caches the result — nothing consumes it in Foundation A yet, so it never perturbs the battle.
+     */
+    private fun evaluateIncomingThreat(deltaTimeInMilliseconds: Int) {
+        threatEvalAccumMs += deltaTimeInMilliseconds
+        if (threatEvalAccumMs < ShotLifecycle.THREAT_EVAL_CADENCE_MS) return
+        threatEvalAccumMs = 0
+        val halfDiagonal = 0.5f * sqrt(
+            body.size.width.raw * body.size.width.raw + body.size.height.raw * body.size.height.raw,
+        )
+        cachedIncomingThreat = ShotLifecycle.evaluateThreat(
+            teamId = teamId,
+            posX = body.position.x.raw,
+            posY = body.position.y.raw,
+            radius = halfDiagonal,
+        )
+    }
+
+    /**
+     * U4 (R10): the steer target the navigator should aim at this frame — the AI-set [dest] plus a
+     * **bounded lateral jink** when this ship authors an evasion envelope and is under pre-impact
+     * threat. Returns [dest] *unchanged (same reference)* when the ship never jinks (zero envelope),
+     * has no destination, or is degenerate — the caller keys the true-intent-preservation branch off
+     * that identity, so a non-evading ship is bit-for-bit on the pre-U4 path.
+     *
+     * The offset from [EvasionBehaviour] is perpendicular to the travel direction, so it shifts the
+     * approach cross-track without ever reversing progress toward [dest] (the movement intent, which
+     * is never replaced).
+     */
+    private fun evasiveSteerTarget(dest: SceneOffset?, deltaMs: Int): SceneOffset? {
+        val magnitude = spec.combatStats.evasionJinkMagnitude
+        if (magnitude <= 0f || dest == null) return dest
+        val toDest = dest - body.position
+        val len = toDest.length().raw
+        if (len < 1e-3f) return dest
+        val dirX = toDest.x.raw / len
+        val dirY = toDest.y.raw / len
+        val offset = EvasionBehaviour.step(
+            threat = cachedIncomingThreat,
+            bounds = EvasionBehaviour.EvasionBounds(magnitude, spec.combatStats.evasionJinkPeriodMs),
+            phase = evasionPhase,
+            travelDirX = dirX,
+            travelDirY = dirY,
+            prev = evasionState,
+            deltaMs = deltaMs,
+        )
+        evasionState = offset.state
+        if (offset.x == 0f && offset.y == 0f) return dest
+        return SceneOffset((dest.x.raw + offset.x).sceneUnit, (dest.y.raw + offset.y).sceneUnit)
+    }
+
     fun markIncomingFire(shooterTeamId: String, travelDirX: Float, travelDirY: Float) {
         incomingHitCount++
         incomingBearingSumX -= travelDirX
@@ -854,8 +959,68 @@ class Ship(
      */
     private val beltArmour: ArmourStats? = spec.hulls.maxByOrNull { it.armour.hardness }?.armour
 
+    /**
+     * U5 (R11): this ship's directional armour as a pure [EvasionBehaviour]-style
+     * [jez.lastfleetprotocol.prototype.components.game.ai.ThreatFacing.ArmourProfile], from
+     * [beltArmour]'s authored facet multipliers. Null for hull-less fixtures (no belt) — such a ship
+     * never threat-faces. Cached (the hull roster is fixed for the ship's life).
+     */
+    internal val threatFacingArmour: jez.lastfleetprotocol.prototype.components.game.ai.ThreatFacing.ArmourProfile? =
+        beltArmour?.let {
+            jez.lastfleetprotocol.prototype.components.game.ai.ThreatFacing.ArmourProfile(
+                it.frontMultiplier, it.sideMultiplier, it.rearMultiplier,
+            )
+        }
+
+    /**
+     * U5 (R11): the ship's firing arcs in the hull-relative frame, for threat-facing's arc-coverage
+     * term. Each turret's authored `[defaultFacing + minOffset, defaultFacing + maxOffset]` becomes a
+     * [jez.lastfleetprotocol.prototype.components.game.ai.ThreatFacing.Arc] (centre + half-width); a
+     * free 360° mount (null offsets) becomes a full arc. Cached (turret roster is fixed at spawn).
+     */
+    internal val firingArcs: List<jez.lastfleetprotocol.prototype.components.game.ai.ThreatFacing.Arc> =
+        turrets.map { t ->
+            val minO = t.arcMinOffset
+            val maxO = t.arcMaxOffset
+            if (minO == null || maxO == null) {
+                jez.lastfleetprotocol.prototype.components.game.ai.ThreatFacing.Arc(
+                    t.arcDefaultFacing, kotlin.math.PI.toFloat(),
+                )
+            } else {
+                jez.lastfleetprotocol.prototype.components.game.ai.ThreatFacing.Arc(
+                    centerRad = t.arcDefaultFacing + (minO + maxO) * 0.5f,
+                    halfWidthRad = (maxO - minO) * 0.5f,
+                )
+            }
+        }
+
+    /**
+     * U5 (R11/R17): a closed-form proxy for top forward speed — the quadratic-drag terminal velocity
+     * `sqrt(forwardThrust / forwardDragCoeff)` (the same law as the battle-start planner /
+     * `ShipMotionModel`). Frictionless designs (drag ≤ 0) return [Float.MAX_VALUE] (uncapped), so a
+     * fleet with no authored drag has no speed differential and the speed-gated U5 behaviours stay
+     * inert. Decides "can I outrun my attackers?" (threat-facing) and "are we faster than our target?"
+     * (attack geometry) from observable, authored config only (R7b).
+     */
+    val topSpeedProxy: Float
+        get() {
+            val mc = spec.movementConfig
+            return when {
+                mc.forwardDragCoeff <= 0f -> Float.MAX_VALUE
+                mc.forwardThrust <= 0f -> 0f
+                else -> sqrt(mc.forwardThrust / mc.forwardDragCoeff)
+            }
+        }
+
     /** This ship's evasion contribution to an incoming shell's miss chance (U6 scorer reads a target's). */
     internal val evasionModifier: Float get() = spec.combatStats.evasionModifier
+
+    /**
+     * This ship's **nominal (class) durability** (U12, R13) — its total system max HP, an observable
+     * class property (not the privileged live-damage state). The fire-reservation finishing margin
+     * reads a *target's* value to decide when committed fire already assures its destruction.
+     */
+    internal val nominalDurability: Float get() = shipSystems.nominalDurability()
 
     /**
      * The target's **expected facing armour** as seen from [source] (U6, R6): the [beltArmour]

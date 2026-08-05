@@ -174,6 +174,40 @@ import lastfleetprotocol.components.design.generated.resources.command_doctrine_
 import lastfleetprotocol.components.design.generated.resources.command_doctrine_concentrate
 import lastfleetprotocol.components.design.generated.resources.command_doctrine_faithful
 import lastfleetprotocol.components.design.generated.resources.command_doctrine_cooldown_format
+import lastfleetprotocol.components.design.generated.resources.division_status_title
+import lastfleetprotocol.components.design.generated.resources.division_log_title
+import lastfleetprotocol.components.design.generated.resources.division_detail_title
+import lastfleetprotocol.components.design.generated.resources.division_detail_none
+import lastfleetprotocol.components.design.generated.resources.division_reason_mask_hide
+import lastfleetprotocol.components.design.generated.resources.division_reason_mask_show
+import lastfleetprotocol.components.design.generated.resources.division_reason_hidden
+import lastfleetprotocol.components.design.generated.resources.division_goal_label
+import lastfleetprotocol.components.design.generated.resources.division_response_label
+import lastfleetprotocol.components.design.generated.resources.division_reason_label
+import lastfleetprotocol.components.design.generated.resources.division_activity_label
+import lastfleetprotocol.components.design.generated.resources.division_enemy_label
+import lastfleetprotocol.components.design.generated.resources.division_reassignment_pending
+import lastfleetprotocol.components.design.generated.resources.division_entry_format
+import lastfleetprotocol.components.design.generated.resources.division_response_full_commit
+import lastfleetprotocol.components.design.generated.resources.division_response_regroup
+import lastfleetprotocol.components.design.generated.resources.division_response_preserve
+import lastfleetprotocol.components.design.generated.resources.division_response_initiative
+import lastfleetprotocol.components.design.generated.resources.division_response_none
+import lastfleetprotocol.components.design.generated.resources.division_behaviour_advancing
+import lastfleetprotocol.components.design.generated.resources.division_behaviour_flanking
+import lastfleetprotocol.components.design.generated.resources.division_behaviour_holding
+import lastfleetprotocol.components.design.generated.resources.division_behaviour_withdrawing
+import lastfleetprotocol.components.design.generated.resources.division_behaviour_eliminated
+import lastfleetprotocol.components.design.generated.resources.division_reason_pursuing_goal
+import lastfleetprotocol.components.design.generated.resources.division_reason_strength_advantage
+import lastfleetprotocol.components.design.generated.resources.division_reason_goal_within_reach
+import lastfleetprotocol.components.design.generated.resources.division_reason_cohesion_lost
+import lastfleetprotocol.components.design.generated.resources.division_reason_under_heavy_fire
+import lastfleetprotocol.components.design.generated.resources.division_reason_strength_below_preservation
+import lastfleetprotocol.components.design.generated.resources.division_reason_goal_infeasible
+import lastfleetprotocol.components.design.generated.resources.division_reason_local_opportunity
+import lastfleetprotocol.components.design.generated.resources.division_reason_goal_complete
+import lastfleetprotocol.components.design.generated.resources.division_reason_division_destroyed
 import lastfleetprotocol.components.design.generated.resources.megrim_regular
 import lastfleetprotocol.components.design.generated.resources.sairacondensed_black
 import lastfleetprotocol.components.design.generated.resources.sairacondensed_bold
@@ -389,6 +423,40 @@ object LFRes {
         val command_doctrine_concentrate: StringResource = Res.string.command_doctrine_concentrate
         val command_doctrine_faithful: StringResource = Res.string.command_doctrine_faithful
         val command_doctrine_cooldown_format: StringResource = Res.string.command_doctrine_cooldown_format
+        val division_status_title: StringResource = Res.string.division_status_title
+        val division_log_title: StringResource = Res.string.division_log_title
+        val division_detail_title: StringResource = Res.string.division_detail_title
+        val division_detail_none: StringResource = Res.string.division_detail_none
+        val division_reason_mask_hide: StringResource = Res.string.division_reason_mask_hide
+        val division_reason_mask_show: StringResource = Res.string.division_reason_mask_show
+        val division_reason_hidden: StringResource = Res.string.division_reason_hidden
+        val division_goal_label: StringResource = Res.string.division_goal_label
+        val division_response_label: StringResource = Res.string.division_response_label
+        val division_reason_label: StringResource = Res.string.division_reason_label
+        val division_activity_label: StringResource = Res.string.division_activity_label
+        val division_enemy_label: StringResource = Res.string.division_enemy_label
+        val division_reassignment_pending: StringResource = Res.string.division_reassignment_pending
+        val division_entry_format: StringResource = Res.string.division_entry_format
+        val division_response_full_commit: StringResource = Res.string.division_response_full_commit
+        val division_response_regroup: StringResource = Res.string.division_response_regroup
+        val division_response_preserve: StringResource = Res.string.division_response_preserve
+        val division_response_initiative: StringResource = Res.string.division_response_initiative
+        val division_response_none: StringResource = Res.string.division_response_none
+        val division_behaviour_advancing: StringResource = Res.string.division_behaviour_advancing
+        val division_behaviour_flanking: StringResource = Res.string.division_behaviour_flanking
+        val division_behaviour_holding: StringResource = Res.string.division_behaviour_holding
+        val division_behaviour_withdrawing: StringResource = Res.string.division_behaviour_withdrawing
+        val division_behaviour_eliminated: StringResource = Res.string.division_behaviour_eliminated
+        val division_reason_pursuing_goal: StringResource = Res.string.division_reason_pursuing_goal
+        val division_reason_strength_advantage: StringResource = Res.string.division_reason_strength_advantage
+        val division_reason_goal_within_reach: StringResource = Res.string.division_reason_goal_within_reach
+        val division_reason_cohesion_lost: StringResource = Res.string.division_reason_cohesion_lost
+        val division_reason_under_heavy_fire: StringResource = Res.string.division_reason_under_heavy_fire
+        val division_reason_strength_below_preservation: StringResource = Res.string.division_reason_strength_below_preservation
+        val division_reason_goal_infeasible: StringResource = Res.string.division_reason_goal_infeasible
+        val division_reason_local_opportunity: StringResource = Res.string.division_reason_local_opportunity
+        val division_reason_goal_complete: StringResource = Res.string.division_reason_goal_complete
+        val division_reason_division_destroyed: StringResource = Res.string.division_reason_division_destroyed
     }
 
     object Font {

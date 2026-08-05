@@ -160,6 +160,24 @@ object SquadronController {
     const val DRIFT_TOLERANCE_M = 250f
 
     /**
+     * **Neutral default deviation envelope (metres) (Unit 9, R9).** The formation-deviation bound
+     * substituted for a squadron whose slots carry **no authored envelope** (`deviationEnvelope ==
+     * null` — every legacy preset: `demo-9v9`, the mirrors, etc.). Applying this default means the
+     * *same* movement-intent-persistence code path runs for legacy and role-placed (Unit 8)
+     * scenarios alike — no legacy-vs-new fork.
+     *
+     * Sized to the combat-neighbourhood scale (cf. `BasicAI.THREAT_FACING_RANGE_M` = 4000m) so a
+     * legacy engaged ship can still reach essentially its Phase-1 orbit standoff
+     * (`ORBIT_RANGE_FRACTION` × effective range, low-thousands of metres for the default roster):
+     * the clamp only gently bounds an orbit that would otherwise run further from the cluster than
+     * the whole combat neighbourhood. Legacy movement therefore **approximates** — not reproduces —
+     * today's orbit: the cluster movement intent now persists as the deviation *base* and a ship
+     * with no local target re-forms to its slot. That bounded drift is deliberate and tracked by
+     * the legacy behavioural tripwire (System-Wide Impact), not special-cased away. **Tunable.**
+     */
+    const val NEUTRAL_DEVIATION_ENVELOPE_M = 4000f
+
+    /**
      * How far (metres) a **damaged** member's station offset is biased toward the disengaged
      * (rear, −x local) side of the formation axis (R11). **Placeholder — tunable.** Sized in the
      * same band as [CLUSTER_SPACING_M] so the slip is a visible "fall back behind the line" read

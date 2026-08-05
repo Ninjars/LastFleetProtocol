@@ -1,0 +1,286 @@
+{
+    "name": "ref-gate2-flank-near",
+    "slots": [
+        {
+            "designName": "reference-heavy",
+            "position": {
+                "x": -2893.8206,
+                "y": 90.694885
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-heavy",
+            "squadronRole": "cruiser line",
+            "deviationEnvelope": 126.0
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": -2058.0354,
+                "y": -401.26877
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-screen-a",
+            "squadronRole": "medium screen",
+            "deviationEnvelope": 300.0
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": -1959.6136,
+                "y": -572.5389
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-screen-a",
+            "squadronRole": "medium screen",
+            "deviationEnvelope": 300.0
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": -2160.774,
+                "y": -678.1786
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-screen-a",
+            "squadronRole": "medium screen",
+            "deviationEnvelope": 300.0
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": -2051.8372,
+                "y": 242.27116
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-screen-b",
+            "squadronRole": "medium screen",
+            "deviationEnvelope": 300.0
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": -1950.0948,
+                "y": 415.75482
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-screen-b",
+            "squadronRole": "medium screen",
+            "deviationEnvelope": 300.0
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": -2149.2632,
+                "y": 516.9672
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 10.0,
+            "squadronId": "player-screen-b",
+            "squadronRole": "medium screen",
+            "deviationEnvelope": 300.0
+        },
+        {
+            "designName": "reference-light",
+            "position": {
+                "x": -2420.8147,
+                "y": 1287.8048
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 12.0,
+            "squadronId": "player-flank",
+            "squadronRole": "light flank",
+            "deviationEnvelope": 630.0
+        },
+        {
+            "designName": "reference-light",
+            "position": {
+                "x": -2500.8145,
+                "y": 1387.8049
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 12.0,
+            "squadronId": "player-flank",
+            "squadronRole": "light flank",
+            "deviationEnvelope": 630.0
+        },
+        {
+            "designName": "reference-light",
+            "position": {
+                "x": -2380.8147,
+                "y": 1407.8047
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 12.0,
+            "squadronId": "player-flank",
+            "squadronRole": "light flank",
+            "deviationEnvelope": 630.0
+        },
+        {
+            "designName": "reference-light",
+            "position": {
+                "x": -2460.8147,
+                "y": 1507.8048
+            },
+            "teamId": "player",
+            "withAI": true,
+            "drawOrder": 12.0,
+            "squadronId": "player-flank",
+            "squadronRole": "light flank",
+            "deviationEnvelope": 630.0
+        },
+        {
+            "designName": "reference-heavy",
+            "position": {
+                "x": 2899.1702,
+                "y": -18.593067
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-heavy",
+            "squadronRole": "cruiser line",
+            "deviationEnvelope": 126.0
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": 2047.8251,
+                "y": -296.34747
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-screen-a",
+            "squadronRole": "medium screen",
+            "deviationEnvelope": 300.0
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": 1946.0828,
+                "y": -469.8311
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-screen-a",
+            "squadronRole": "medium screen",
+            "deviationEnvelope": 300.0
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": 2145.251,
+                "y": -571.04346
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-screen-a",
+            "squadronRole": "medium screen",
+            "deviationEnvelope": 300.0
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": 2054.0234,
+                "y": 347.1926
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-screen-b",
+            "squadronRole": "medium screen",
+            "deviationEnvelope": 300.0
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": 1955.6014,
+                "y": 518.4625
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-screen-b",
+            "squadronRole": "medium screen",
+            "deviationEnvelope": 300.0
+        },
+        {
+            "designName": "reference-medium",
+            "position": {
+                "x": 2156.7617,
+                "y": 624.1023
+            },
+            "teamId": "enemy",
+            "withAI": true,
+            "drawOrder": 20.0,
+            "rotationDegrees": 180.0,
+            "squadronId": "enemy-screen-b",
+            "squadronRole": "medium screen",
+            "deviationEnvelope": 300.0
+        }
+    ],
+    "battleplans": {
+        "player": {
+            "id": "fa-gate2-player",
+            "divisions": [
+                {
+                    "id": "player-line",
+                    "role": "VAN",
+                    "squadronIds": [
+                        "player-heavy",
+                        "player-screen-a",
+                        "player-screen-b"
+                    ],
+                    "goal": "ENGAGE_LINE"
+                },
+                {
+                    "id": "player-flank",
+                    "role": "HAMMER",
+                    "squadronIds": [
+                        "player-flank"
+                    ],
+                    "goal": "FLANK_AND_ATTACK_REAR"
+                }
+            ]
+        },
+        "enemy": {
+            "id": "fa-gate2-enemy",
+            "divisions": [
+                {
+                    "id": "enemy-line",
+                    "role": "VAN",
+                    "squadronIds": [
+                        "enemy-heavy",
+                        "enemy-screen-a",
+                        "enemy-screen-b"
+                    ],
+                    "goal": "ENGAGE_LINE"
+                }
+            ]
+        }
+    }
+}

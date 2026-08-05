@@ -1,5 +1,6 @@
 package jez.lastfleetprotocol.prototype.components.game.systems
 
+import jez.lastfleetprotocol.prototype.components.game.managers.Phase2AblationConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemSpec
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType
 
@@ -74,7 +75,12 @@ class ShipSystems(
         } else {
             damage * (system.spec.density / armourPiercing)
         }
-        return system.takeDamage(effectiveDamage)
+        // U14 (R20): harness-only damage-scale diagnostic. Baseline 1.0f is an exact identity
+        // (`x * 1.0f == x`), so a default/off run is byte-identical; only a sim-runner sweep that
+        // wrote a non-default scale ever deviates. Guarded so a `<= 0f` fat-finger stays lethal.
+        val scale = Phase2AblationConfig.DAMAGE_SCALE
+        val scaledDamage = if (scale > 0f && scale != 1.0f) effectiveDamage * scale else effectiveDamage
+        return system.takeDamage(scaledDamage)
     }
 
     /**
@@ -189,6 +195,18 @@ class ShipSystems(
      */
     fun hasTakenDamage(): Boolean =
         systems.any { it.currentHp < it.spec.maxHp }
+
+    /**
+     * The ship's **nominal (class) durability** — total *max* HP across all internal systems (U12,
+     * R13). Class-observable (a function of the ship's authored spec/facet layout, not its live
+     * damage), so the fire-reservation finishing-margin may read it without touching the privileged
+     * current-damage state. `0f` for a system-less fixture (no durability model ⇒ never "handled").
+     */
+    fun nominalDurability(): Float {
+        var max = 0f
+        for (s in systems) max += s.spec.maxHp
+        return max
+    }
 
     /**
      * Aggregate health as a fraction in `[0, 1]`: total current HP across all systems over total

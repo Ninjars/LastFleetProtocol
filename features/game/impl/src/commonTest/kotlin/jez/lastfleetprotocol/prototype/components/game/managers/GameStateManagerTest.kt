@@ -86,6 +86,7 @@ class GameStateManagerTest {
         shipDesignLoader = DefaultShipDesignLoader(),
         turretGunLoader = TurretGunLoader(),
         battleTheme = DefaultBattleTheme,
+        divisionStatusManager = DivisionStatusManager(),
     )
 
     /** Drive `systemType`'s HP to zero on `systems`. */

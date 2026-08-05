@@ -7,6 +7,9 @@ import jez.lastfleetprotocol.prototype.components.gamecore.data.ArmourStats
 import jez.lastfleetprotocol.prototype.components.gamecore.data.CombatStats
 import jez.lastfleetprotocol.prototype.components.gamecore.data.ProjectileStats
 import jez.lastfleetprotocol.prototype.components.gamecore.data.effectiveBurstDamage
+import jez.lastfleetprotocol.prototype.components.gamecore.data.hasDeviationCurve
+import jez.lastfleetprotocol.prototype.components.gamecore.data.hasOverpenDepositCurve
+import jez.lastfleetprotocol.prototype.components.game.managers.Phase2AblationConfig
 import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -107,7 +110,12 @@ object KineticImpactResolver {
     /** Fraction of [ProjectileStats.damage] an AP no-fuse hit feeds the struck segment as weakening. */
     const val AP_NO_FUSE_WEAKEN_FRACTION = 0.5f
 
-    /** Fraction of [ProjectileStats.damage] an AP over-penetration deposits on its way through. */
+    /**
+     * Legacy flat fraction of [ProjectileStats.damage] an AP over-penetration deposits on its way
+     * through, used when the weapon does **not** author the U3 penetration-margin deposit curve
+     * ([ProjectileStats.hasOverpenDepositCurve] false). Guns that author the curve replace this with a
+     * margin-dependent fraction (see [overpenDepositFraction]); guns that don't stay byte-identical.
+     */
     const val AP_OVERPEN_DAMAGE_FRACTION = 0.1f
 
     /** Fraction of the burst payload fed back into the struck segment as the entry-hole weakening. */
@@ -139,6 +147,12 @@ object KineticImpactResolver {
      * @param surfaceNormal outward unit normal of the struck facing, same frame as [velocity].
      * @param armour the struck facing's **current** (weakened, direction-resolved) armour.
      * @param combatStats target ship's combat stats (evasion).
+     * @param rangeM distance (scene units ≈ metres) the projectile has flown from muzzle to impact —
+     *        drives the U3 weapon-authored deviation curve (R12). 0 ⇒ point-blank / unknown.
+     * @param targetSizeM the struck ship's characteristic size (largest hull dimension). Larger
+     *        targets are geometrically easier to hit under deviation (R12). 0 ⇒ deviation disabled.
+     * @param targetCrossSpeed the target's speed perpendicular to the shot's line of travel — the
+     *        motion term of the deviation curve (R12). 0 ⇒ a stationary/head-on target.
      * @param random deterministic per-projectile source (KTD8); defaults to [Random.Default].
      */
     fun resolve(
@@ -148,16 +162,28 @@ object KineticImpactResolver {
         surfaceNormal: SceneOffset,
         armour: ArmourStats,
         combatStats: CombatStats,
+        rangeM: Float = 0f,
+        targetSizeM: Float = 0f,
+        targetCrossSpeed: Float = 0f,
         random: Random = Random.Default,
     ): ImpactOutcome {
-        // 1. Hit check (R15): the target's evasion raises the miss rate against the projectile's
-        // to-hit — the real focus-fire disperser. Clamped to sane bounds: a target can be hard to
-        // hit but never strictly un-hittable (hit chance floored at MIN_HIT_CHANCE), and to-hit
-        // outstripping evasion never drives the hit chance over 100% (miss chance floored at 0).
-        // Equivalent to the old `random + toHit < evasion` comparison while the value is in range,
-        // so it consumes the same single draw in the same position.
-        val missChance = (combatStats.evasionModifier - projectile.toHitModifier)
+        // 1. Hit check (R15 evasion + R12 deviation): the target's evasion raises the miss rate
+        // against the projectile's to-hit — the focus-fire disperser — and the weapon's
+        // range-dependent geometric deviation ([geometricHitFactor]) shrinks the hit chance further
+        // against small, fast, distant targets while leaving large slow ones near-unaffected.
+        // Clamped to sane bounds: a target can be hard to hit but never strictly un-hittable (hit
+        // chance floored at MIN_HIT_CHANCE), and to-hit outstripping evasion never drives the hit
+        // chance over 100% (miss chance floored at 0). When the weapon authors no deviation curve the
+        // factor is exactly 1f, so this consumes the same single draw against the same threshold as
+        // before — a weapon that doesn't opt in is byte-identical to today.
+        val baseMissChance = (combatStats.evasionModifier - projectile.toHitModifier)
             .coerceIn(0f, 1f - MIN_HIT_CHANCE)
+        val hitGeom = geometricHitFactor(projectile, rangeM, targetSizeM, targetCrossSpeed)
+        val missChance = if (hitGeom >= 1f) {
+            baseMissChance
+        } else {
+            (1f - (1f - baseMissChance) * hitGeom).coerceIn(0f, 1f - MIN_HIT_CHANCE)
+        }
         if (random.nextFloat() < missChance) {
             return ImpactOutcome.Miss
         }
@@ -197,9 +223,14 @@ object KineticImpactResolver {
         }
 
         val overpenMargin = effectiveAP - armour.hardness
-        // True-overpen vs light armour: punches clean through, deposits little (AP poor vs light craft).
+        // True-overpen vs light armour: punches clean through, deposits little (AP poor vs light
+        // craft). U3 (R15): the deposited fraction is now penetration-margin-dependent for weapons
+        // that author the curve — a shell that hugely out-penetrates thin armour passes cleaner and
+        // deposits *less* — while unauthored weapons keep the legacy flat fraction (byte-identical).
         if (projectile.apOverpenCutoff > 0f && overpenMargin > projectile.apOverpenCutoff) {
-            return ImpactOutcome.Overpenetrate(damage = projectile.damage * AP_OVERPEN_DAMAGE_FRACTION)
+            return ImpactOutcome.Overpenetrate(
+                damage = projectile.damage * overpenDepositFraction(projectile, overpenMargin),
+            )
         }
 
         // Clean pierce: fuse depth ∝ damage × overpen-margin (depth 0 ⇒ surface fuse if uncoeffed).
@@ -248,6 +279,59 @@ object KineticImpactResolver {
             armourPiercing = currentPenetration,
             weakenAmount = payload * HE_PIERCE_WEAKEN_FRACTION,
         )
+    }
+
+    /**
+     * The U3 range-dependent geometric hit factor (R12): a multiplier in `(0, 1]` applied to the base
+     * hit chance. Effective lateral shot spread grows with range (`deviationPerMeter`), a motion
+     * lead-error term (`deviationMotionCoefficient × crossSpeed × range`), and an authored point-blank
+     * floor (`deviationBaseM`); the hit factor is `size / (size + spread)`, so a large target stays
+     * near 1 while a small/fast/distant one falls toward 0. Returns exactly 1f (no effect) when the
+     * weapon authors no deviation curve or the target size is unknown — the legacy path.
+     *
+     * **`internal` (U12):** the fire-reservation estimator ([TargetSuitability.expectedDeposit])
+     * reuses this exact factor so a salvo's reserved hit-likelihood matches the resolver's actual
+     * one — estimator and resolver share the single U3 deviation model (no drift).
+     */
+    internal fun geometricHitFactor(
+        projectile: ProjectileStats,
+        rangeM: Float,
+        targetSizeM: Float,
+        targetCrossSpeed: Float,
+    ): Float {
+        // U6 (R20c) ablation lever: when deviation is disabled, every authored curve reads as absent so
+        // shots resolve on the legacy point-blank path. Baseline `true` is a no-op (byte-identical).
+        if (!Phase2AblationConfig.DEVIATION_ENABLED) return 1f
+        if (!projectile.hasDeviationCurve || targetSizeM <= 0f) return 1f
+        val range = rangeM.coerceAtLeast(0f)
+        val spread = projectile.deviationBaseM +
+            projectile.deviationPerMeter * range +
+            projectile.deviationMotionCoefficient * targetCrossSpeed.coerceAtLeast(0f) * range
+        if (spread <= 0f) return 1f
+        return (targetSizeM / (targetSizeM + spread)).coerceIn(0f, 1f)
+    }
+
+    /**
+     * The U3 over-penetration deposited-damage fraction (R15). For a weapon that authors the curve
+     * ([ProjectileStats.hasOverpenDepositCurve]) the fraction falls linearly from
+     * `apOverpenMaxDepositFraction` (at the over-pen boundary) to `apOverpenMinDepositFraction` once
+     * the penetration margin has run `apOverpenFalloffMargin` past the cutoff — heavy fire that hugely
+     * out-penetrates thin light armour deposits almost nothing. Unauthored weapons return the legacy
+     * flat [AP_OVERPEN_DAMAGE_FRACTION] (byte-identical to pre-U3 behaviour).
+     *
+     * **`internal` (U12):** the fire-reservation estimator ([TargetSuitability.expectedDeposit])
+     * reuses this so a reserved over-pen contribution matches the resolver's actual deposit fraction.
+     */
+    internal fun overpenDepositFraction(projectile: ProjectileStats, overpenMargin: Float): Float {
+        if (!projectile.hasOverpenDepositCurve) return AP_OVERPEN_DAMAGE_FRACTION
+        val excess = (overpenMargin - projectile.apOverpenCutoff).coerceAtLeast(0f)
+        val t = if (projectile.apOverpenFalloffMargin > 0f) {
+            (excess / projectile.apOverpenFalloffMargin).coerceIn(0f, 1f)
+        } else {
+            1f
+        }
+        return projectile.apOverpenMaxDepositFraction +
+            (projectile.apOverpenMinDepositFraction - projectile.apOverpenMaxDepositFraction) * t
     }
 
     private fun normalize(v: SceneOffset): SceneOffset {

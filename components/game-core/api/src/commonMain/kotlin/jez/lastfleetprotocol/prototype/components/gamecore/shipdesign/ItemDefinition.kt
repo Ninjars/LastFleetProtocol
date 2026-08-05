@@ -169,6 +169,17 @@ sealed interface ItemAttributes {
          */
         val evasionModifier: Float? = null,
         /**
+         * Autonomous Combat Foundation / U4 (R10) — the **active-evasion envelope** the ship jinks
+         * within under pre-impact threat, carried on the keel because it scopes the whole hull.
+         * [evasionJinkMagnitude] is the maximum lateral offset (scene units); [evasionJinkPeriodMs]
+         * the weave period (ms). Both `null` (default) ⇒ the converter writes `0` ⇒ **no jink**, so
+         * un-authored designs keep byte-identical kinematics (the R7 golden does not re-pin). Only the
+         * curated reference roster authors these; a light gets a large magnitude / short period, a
+         * heavy near-zero.
+         */
+        val evasionJinkMagnitude: Float? = null,
+        val evasionJinkPeriodMs: Float? = null,
+        /**
          * Ship-level damage-control dial (Phase 3 / U8, R10), carried by the keel because it scopes
          * the whole hull. [damageControlTeams] = systems serviceable concurrently each tick;
          * [repairRatePerSecond] = HP restored per team per second. The converter copies these onto

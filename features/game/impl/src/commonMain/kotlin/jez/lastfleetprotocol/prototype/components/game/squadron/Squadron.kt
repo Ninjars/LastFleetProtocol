@@ -80,6 +80,12 @@ data class SquadronStateRecord(
  * @param teamId owning admiral side (`Ship.TEAM_PLAYER` / `TEAM_ENEMY`), stamped onto the
  *   [OrderIssued] / [EngagementChanged] events this squadron emits. Defaults blank for the pure
  *   unit fixtures that construct a squadron without a side (they never inspect the emitted team).
+ * @param deviationEnvelope the formation **deviation envelope** radius (scene units) shared by this
+ *   squadron's slots (Unit 8 output; slots of one squadron are class-coherent, so they carry the
+ *   same envelope — the first non-null is taken at grouping). The bound within which an engaged
+ *   member's combat manoeuvre may deviate from its formation slot before it is re-anchored (Unit 9,
+ *   R9). `null` ⇒ no authored envelope (every legacy preset); consumers substitute
+ *   [SquadronController.NEUTRAL_DEVIATION_ENVELOPE_M] so the *same* clamp runs (no legacy fork).
  */
 class Squadron(
     val squadronId: String,
@@ -88,6 +94,7 @@ class Squadron(
     val teamId: String = "",
     initialPosture: EngagementPosture? = null,
     initialOrder: StandingOrder = StandingOrder.Ready,
+    val deviationEnvelope: Float? = null,
 ) {
 
     /** The persistent, player-set standing order. Default [StandingOrder.Ready]. */
@@ -153,6 +160,44 @@ class Squadron(
     /** Set/clear the flank-side override (see [flankOverride]). `null` restores Auto. No-op if eliminated. */
     fun setFlankOverride(side: OrbitDirection?) {
         if (!isEliminated()) flankOverride = side
+    }
+
+    /**
+     * U5 (R17): the **stabilised observed facing of the current engagement target**, the anchor the
+     * squadron tick fans its members' attack bearings around ([AttackGeometry]). Latched across frames
+     * with hysteresis so the fan doesn't thrash on target-hull jitter; `NaN` ([AttackGeometry.NO_FACING])
+     * means "not currently distributing" and is reset on [disengage]. Owned by the runtime tick, not the
+     * pure state model — a mutable scratch field like [flankOverride].
+     */
+    var attackFacing: Float = Float.NaN
+
+    /**
+     * Tactical **screen station** (Unit 10, R3/R6) — an explicit interpose destination set by this
+     * squadron's [DivisionCommander] when it re-tasks the squadron to screen a recognised flanking
+     * threat. `null` (the default) means "no screen tasking": the squadron follows its ordinary
+     * fleet-relative order target. While non-null it is the point the squadron movement tick steers
+     * the cluster toward *instead of* the order's computed target — the one thing the fleet-relative
+     * order surface (a [StandingOrder] with a geometry-derived target) cannot express, hence a new
+     * field rather than a reused verb.
+     *
+     * Crucially it does **not** change [order]: screening is a tactic *within the division's current
+     * goal* (R6), so the standing order and its auto-engage behaviour persist — the squadron still
+     * locks onto whatever reaches its guns, it just holds the interpose line rather than pressing the
+     * front. A scratch runtime override like [flankOverride] / [attackFacing], not part of the
+     * persistent `(order, combatState)` pair. Consumed by the squadron movement tick at Gate 2
+     * integration (Unit 14); emits no event, so setting/clearing it never perturbs the recorded stream.
+     */
+    var screenStation: SceneOffset? = null
+        private set
+
+    /** Re-task this squadron to hold the interpose [station] (see [screenStation]). No-op if eliminated. */
+    fun assignScreenStation(station: SceneOffset) {
+        if (!isEliminated()) screenStation = station
+    }
+
+    /** Clear any screen tasking — the squadron re-forms onto its ordinary order target. No-op if eliminated. */
+    fun clearScreenStation() {
+        if (!isEliminated()) screenStation = null
     }
 
     // ---- Membership-derived geometry (Active members only) -------------------
@@ -262,6 +307,7 @@ class Squadron(
      * resumes). Used when the locked target squadron is destroyed. No-op if already unengaged.
      */
     fun disengage() {
+        attackFacing = Float.NaN // U5: drop the attack-geometry facing latch when the lock ends.
         val previousState = combatState
         if (previousState is CombatState.Unengaged) return // already unengaged — no-op, no event
         combatState = CombatState.Unengaged

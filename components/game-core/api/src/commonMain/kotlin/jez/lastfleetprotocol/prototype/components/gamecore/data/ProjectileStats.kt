@@ -79,7 +79,90 @@ data class ProjectileStats(
     val hePierceCompromiseThreshold: Float = 0f,
     /** HE maximum random pierce depth in metres once the segment is compromised (R2b). */
     val heMaxPierceDepth: Float = 0f,
+    // --- Autonomous Combat Foundation / U3: weapon-authored range-dependent deviation (R12) ---
+    /**
+     * Deviation floor (R12): the lateral shot-spread in metres at point-blank (range 0). Together
+     * with [deviationPerMeter]/[deviationMotionCoefficient] it drives a *geometric* hit factor that
+     * shrinks the effective hit chance against small, fast, distant targets while leaving large slow
+     * ones near-unaffected. **All three default to 0 ⇒ no geometric deviation** (legacy: to-hit is
+     * evasion-vs-toHit only), so a weapon that does not author them is byte-identical to today.
+     */
+    val deviationBaseM: Float = 0f,
+    /**
+     * Deviation growth per metre of range (R12): adds `deviationPerMeter × rangeM` metres of lateral
+     * spread — an opening dispersion cone. 0 ⇒ range does not degrade accuracy.
+     */
+    val deviationPerMeter: Float = 0f,
+    /**
+     * Deviation added by target motion (R12): adds `deviationMotionCoefficient × targetCrossSpeed ×
+     * rangeM` metres of lead-error spread (motion matters more the longer the shell flies). 0 ⇒ a
+     * moving target is no harder to hit than a stationary one of the same size.
+     */
+    val deviationMotionCoefficient: Float = 0f,
+    // --- U3: class-differential over-penetration deposit curve (R15) ---
+    /**
+     * Over-pen deposited-damage fraction at the over-pen boundary (penetration margin just past
+     * [apOverpenCutoff]) — the *most* an over-penetrating shell deposits (R15). 0 (with
+     * [apOverpenMinDepositFraction] also 0) ⇒ the legacy flat over-pen fraction is used, so a weapon
+     * that does not author the curve is byte-identical to today.
+     */
+    val apOverpenMaxDepositFraction: Float = 0f,
+    /**
+     * Over-pen deposited-damage fraction once the penetration margin has run [apOverpenFalloffMargin]
+     * past the cutoff — the deep-over-pen floor (a shell that hugely out-penetrates thin armour punches
+     * clean through and deposits almost nothing, R15).
+     */
+    val apOverpenMinDepositFraction: Float = 0f,
+    /**
+     * Penetration-margin span (beyond [apOverpenCutoff]) over which the deposited fraction falls from
+     * [apOverpenMaxDepositFraction] to [apOverpenMinDepositFraction] (R15). Must be > 0 whenever the
+     * curve is authored (validated at conversion time — see [curveConfigError]).
+     */
+    val apOverpenFalloffMargin: Float = 0f,
 )
+
+/**
+ * True when this projectile authors the U3 range-dependent geometric deviation curve (R12). When
+ * false the resolver leaves the hit chance at the legacy evasion-vs-toHit value (byte-identical).
+ */
+val ProjectileStats.hasDeviationCurve: Boolean
+    get() = deviationBaseM > 0f || deviationPerMeter > 0f || deviationMotionCoefficient > 0f
+
+/**
+ * True when this projectile authors the U3 class-differential over-pen deposit curve (R15). When
+ * false the resolver falls back to the legacy flat over-pen fraction (byte-identical).
+ */
+val ProjectileStats.hasOverpenDepositCurve: Boolean
+    get() = apOverpenMaxDepositFraction > 0f || apOverpenMinDepositFraction > 0f
+
+/**
+ * Conversion-time validation (R12/R15): rejects zero/negative curve inputs so a malformed weapon
+ * fails at load rather than mid-battle. Returns a human-readable message on the first fault, or null
+ * when the projectile's curves are well-formed. Unauthored (all-zero) curves are valid — they simply
+ * disable the feature.
+ */
+fun ProjectileStats.curveConfigError(): String? {
+    if (deviationBaseM < 0f) return "deviationBaseM must be >= 0 (was $deviationBaseM)"
+    if (deviationPerMeter < 0f) return "deviationPerMeter must be >= 0 (was $deviationPerMeter)"
+    if (deviationMotionCoefficient < 0f) {
+        return "deviationMotionCoefficient must be >= 0 (was $deviationMotionCoefficient)"
+    }
+    if (apOverpenMaxDepositFraction < 0f) {
+        return "apOverpenMaxDepositFraction must be >= 0 (was $apOverpenMaxDepositFraction)"
+    }
+    if (apOverpenMinDepositFraction < 0f) {
+        return "apOverpenMinDepositFraction must be >= 0 (was $apOverpenMinDepositFraction)"
+    }
+    if (apOverpenFalloffMargin < 0f) {
+        return "apOverpenFalloffMargin must be >= 0 (was $apOverpenFalloffMargin)"
+    }
+    if (hasOverpenDepositCurve && apOverpenFalloffMargin <= 0f) {
+        return "over-pen deposit curve authored (max=$apOverpenMaxDepositFraction " +
+            "min=$apOverpenMinDepositFraction) but apOverpenFalloffMargin must be > 0 " +
+            "(was $apOverpenFalloffMargin) — a zero falloff would divide by zero mid-battle"
+    }
+    return null
+}
 
 /**
  * The damage the terminal area-burst deposits: the explicit [ProjectileStats.burstDamage] when

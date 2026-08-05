@@ -2,15 +2,21 @@ package jez.lastfleetprotocol.prototype.components.game.ai
 
 import com.pandulapeter.kubriko.helpers.extensions.length
 import com.pandulapeter.kubriko.helpers.extensions.normalized
+import com.pandulapeter.kubriko.helpers.extensions.rad
 import com.pandulapeter.kubriko.helpers.extensions.sceneUnit
 import com.pandulapeter.kubriko.types.AngleRadians
 import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.game.actors.Ship
+import jez.lastfleetprotocol.prototype.components.game.combat.FireReservationLedger
+import jez.lastfleetprotocol.prototype.components.game.managers.Phase2AblationConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.data.CombatBehaviour
 import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementPosture
 import jez.lastfleetprotocol.prototype.components.game.squadron.EngagementRange
 import jez.lastfleetprotocol.prototype.components.game.squadron.MovementBehaviour
 import jez.lastfleetprotocol.prototype.components.game.squadron.OrbitDirection
+import jez.lastfleetprotocol.prototype.components.game.squadron.SquadronController
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Basic combat AI that selects the nearest valid target from the ship's
@@ -66,6 +72,15 @@ class BasicAI(
     private var spinalAiming: Boolean = false
 
     /**
+     * U5 (R11) threat-facing hysteresis anchor: the facing intent chosen last frame, fed back into
+     * [ThreatFacing.evaluate] so two near-equal facings never oscillate. Public (read-only) so
+     * telemetry (U6) can recover the facing decision and its [ThreatFacing.Reason]. Null whenever the
+     * ship is not currently threat-facing (no threat, no faster attacker, or the ablation is off).
+     */
+    var facingIntent: ThreatFacing.FacingIntent? = null
+        private set
+
+    /**
      * The attack-run state machine (U4), created lazily since only `combatBehaviour = "attack_run"`
      * ships use it. Per-`BasicAI` (hence per-ship) so its phase/latched-target state dies with the
      * actor — no cross-battle leakage, no injected manager (per the game-state dual-instance doc).
@@ -105,15 +120,87 @@ class BasicAI(
         // repositioning ship's destination is owned by the squadron tick (Unit 4), not BasicAI.
         when (val c = command) {
             is SquadronCommand.Committed ->
-                if (target != null) moveToEngage(ship, target, c.resolvedPosture(ship), c.orbitDirection)
+                if (target != null) {
+                    // U9 (R9): the combat manoeuvre is a BOUNDED deviation from the squadron's persisted
+                    // formation slot — the division movement intent survives contact. When the tick
+                    // supplies no slot (degenerate geometry / fixtures) this is the pre-U9 free orbit.
+                    moveToEngage(
+                        ship, target, c.resolvedPosture(ship), c.orbitDirection, c.attackBearingRad,
+                        c.formationSlot, c.deviationEnvelope,
+                    )
+                }
+                // else: no valid target ⇒ local engagement pressure has cleared. The tick already set
+                // this ship's destination to its formation slot, so it RE-FORMS (U9, R9) rather than
+                // coasting on a stale orbit point — no move-to-engage override here.
             SquadronCommand.HoldAndFire,
             SquadronCommand.Repositioning -> Unit // fire-control only; no move-to-engage here.
         }
 
-        // U3 (R3): a ship with a primary spinal weapon, committed and inside the C3 envelope, holds
-        // its hull on the spinal's firing solution (translation still solves the range band — the
-        // designed lateral-thrust tax). Everyone else gets null → unchanged heading derivation.
-        ship.setDesiredHeading(resolveSpinalAim(ship, target))
+        // Heading precedence (highest wins): U3 spinal aim > U5 threat-facing > normal derivation.
+        // A ship with a primary spinal weapon, committed and inside the C3 envelope, holds its hull on
+        // the firing solution. Otherwise a ship that cannot outrun its attackers keeps its strongest
+        // facet toward the dominant threat (U5, R11). Everyone else gets null → unchanged derivation.
+        ship.setDesiredHeading(resolveSpinalAim(ship, target) ?: resolveThreatFacing(ship))
+    }
+
+    /**
+     * U5 (R11): the hull heading for a ship that **cannot outrun its attackers** — keep the strongest
+     * facet + usable firing arcs toward the dominant threat and deny the rear. Returns null (normal
+     * heading derivation) unless the ship is (a) actually under pre-impact fire ([Ship.incomingThreat],
+     * U2) and (b) faced by at least one enemy meaningfully faster than it (an attacker it cannot
+     * escape). Both are observable-state gates (R7b), so a symmetric peer engagement trips neither and
+     * this stays inert there. The dominant-threat bearing comes from U2's readout; nearer faster
+     * attackers add spread, so the compromise facing protects the rear against a multi-bearing raid.
+     * The chosen [ThreatFacing.FacingIntent] is latched in [facingIntent] for hysteresis + telemetry.
+     */
+    private fun resolveThreatFacing(ship: Ship): AngleRadians? {
+        if (!Phase2AblationConfig.THREAT_FACING_ENABLED) {
+            facingIntent = null
+            return null
+        }
+        val threat = ship.incomingThreat
+        val armour = ship.threatFacingArmour
+        if (!threat.isThreatened || armour == null) {
+            facingIntent = null
+            return null
+        }
+
+        val myTop = ship.topSpeedProxy
+        val bearings = ArrayList<ThreatFacing.ThreatBearing>()
+        // Dominant incoming-fire bearing (U2), weighted above individual attacker positions.
+        if (threat.bearingX != 0f || threat.bearingY != 0f) {
+            bearings.add(ThreatFacing.ThreatBearing(threat.bearingX, threat.bearingY, DOMINANT_THREAT_WEIGHT))
+        }
+        var hasFasterAttacker = false
+        for (enemy in ship.targetProvider()) {
+            if (!enemy.isValidTarget()) continue
+            if (enemy.topSpeedProxy <= myTop * CANNOT_ESCAPE_SPEED_RATIO) continue
+            hasFasterAttacker = true
+            val delta = enemy.body.position - ship.body.position
+            val dist = delta.length().raw
+            if (dist < 1f || dist > THREAT_FACING_RANGE_M) continue
+            bearings.add(
+                ThreatFacing.ThreatBearing(
+                    dirX = delta.x.raw / dist,
+                    dirY = delta.y.raw / dist,
+                    weight = THREAT_FACING_RANGE_M / (THREAT_FACING_RANGE_M + dist),
+                ),
+            )
+        }
+        if (!hasFasterAttacker || bearings.isEmpty()) {
+            facingIntent = null
+            return null
+        }
+
+        val intent = ThreatFacing.evaluate(
+            threats = bearings,
+            armour = armour,
+            arcs = ship.firingArcs,
+            currentFacingRad = ship.body.rotation.raw,
+            previous = facingIntent,
+        )
+        facingIntent = intent
+        return intent.headingRad.rad
     }
 
     /**
@@ -147,7 +234,15 @@ class BasicAI(
         if (retargetTimerMs <= 0) {
             retargetTimerMs = retargetIntervalMs
             if (ship.shipSystems.hasFireControl()) {
-                currentTarget = mostSuitableTarget(ship, targets)
+                // U12 (R13): consult the fire-reservation ledger so this ship doesn't pile onto a
+                // target whose destruction its team's committed fire already assures, while sticking
+                // to its incumbent unless a switch clears a margin (anti-thrash). Flag off ⇒ the exact
+                // pre-U12 suitability pick (byte-identical baseline).
+                currentTarget = if (Phase2AblationConfig.RESERVATIONS_ENABLED) {
+                    reservationAwareTarget(ship, targets, currentTarget)
+                } else {
+                    mostSuitableTarget(ship, targets)
+                }
             }
         }
 
@@ -181,11 +276,33 @@ class BasicAI(
         target: Ship,
         posture: EngagementPosture,
         orbitDirection: OrbitDirection,
+        attackBearingRad: Float?,
+        formationSlot: SceneOffset?,
+        deviationEnvelope: Float,
     ) {
         val engagementRange = computeEngagementRange(ship, posture.range)
-        val engagementPosition =
-            calculateEngagementPosition(ship, target, engagementRange, posture.movement, orbitDirection)
-        ship.moveTo(engagementPosition)
+        val engagementPosition = calculateEngagementPosition(
+            ship, target, engagementRange, posture.movement, orbitDirection, attackBearingRad,
+        )
+        // U9 (R9): keep the target-relative orbit/chase/attack-geometry point, but express it as a
+        // deviation from the persisted formation slot bounded by the envelope — so the division's
+        // movement intent survives contact and the ship re-forms once its local need ends. With no
+        // slot (degenerate geometry / fixtures) this is the exact pre-U9 orbit (byte-identical).
+        ship.moveTo(boundedDeviation(formationSlot, engagementPosition, deviationEnvelope))
+    }
+
+    /**
+     * U9 (R9): clamp a desired combat [target] point to within [envelope] of the formation [slot].
+     * The direction toward the desired point is preserved; only its distance from the slot is capped,
+     * so the ship still manoeuvres toward its orbit/chase/rear-access point but never abandons the
+     * formation. A `null` slot means "no persisted intent" ⇒ return the desired point unchanged
+     * (pre-U9 free orbit). Closed-form (no per-tick loop).
+     */
+    private fun boundedDeviation(slot: SceneOffset?, target: SceneOffset, envelope: Float): SceneOffset {
+        if (slot == null) return target
+        val offset = target - slot
+        val dist = offset.length()
+        return if (dist.raw <= envelope) target else slot + offset.normalized() * envelope
     }
 
     /**
@@ -214,7 +331,19 @@ class BasicAI(
         engagementRange: Float,
         movement: MovementBehaviour,
         orbitDirection: OrbitDirection,
+        attackBearingRad: Float?,
     ): SceneOffset {
+        // U5 (R17): an assigned attack bearing places the ship at its distributed rear-access quarter
+        // (target centre + range along the assigned world bearing), replacing the single-orbit sweep
+        // so a faster squadron spreads across the target's exposed rear instead of bunching. The
+        // movement intent (reach that standoff and fight) is preserved — only the standoff point moves.
+        if (attackBearingRad != null) {
+            return target.body.position + SceneOffset(
+                x = (cos(attackBearingRad) * engagementRange).sceneUnit,
+                y = (sin(attackBearingRad) * engagementRange).sceneUnit,
+            )
+        }
+
         val toTarget = target.body.position - ship.body.position
         val distance = toTarget.length()
 
@@ -290,6 +419,24 @@ class BasicAI(
          * to Phase 1. Chase uses 0 (drives straight in). **Tunable.**
          */
         const val ORBIT_SIDE_OFFSET_FRACTION = 0.3f
+
+        /**
+         * U5 (R11): the dominant incoming-fire bearing (U2 threat readout) is weighted this much
+         * higher than an individual attacker's position bearing in the threat-facing score, so the
+         * facing tracks where the fire is actually converging while nearer attackers only shade it.
+         */
+        const val DOMINANT_THREAT_WEIGHT = 2f
+
+        /**
+         * U5 (R11): an enemy must be at least this multiple of the ship's own top-speed proxy to
+         * count as an attacker it "cannot escape" — the gate that opens threat-facing. A symmetric
+         * peer (ratio ~1) never qualifies, so a peer engagement is inert (and, for the default roster,
+         * absorbed by the documented digest re-pin rather than silently changing peer behaviour).
+         */
+        const val CANNOT_ESCAPE_SPEED_RATIO = 1.1f
+
+        /** U5 (R11): only attackers within this range (metres) contribute a spread bearing to the facing. */
+        const val THREAT_FACING_RANGE_M = 4000f
     }
 }
 
@@ -338,6 +485,29 @@ sealed interface SquadronCommand {
     data class Committed(
         val posture: EngagementPosture? = null,
         val orbitDirection: OrbitDirection = OrbitDirection.CounterClockwise,
+        /**
+         * U5 (R17): this member's **assigned attack bearing** (world-space radians, from the target's
+         * centre out to the standoff quarter), or `null` to use the legacy single-[orbitDirection]
+         * orbit. Set per-member by the squadron tick's attack-geometry distribution only when the
+         * squadron is faster than its target; `null` everywhere else keeps the orbit byte-identical.
+         */
+        val attackBearingRad: Float? = null,
+        /**
+         * U9 (R9): this member's **formation slot** — the persisted division/squadron movement intent,
+         * the world point the cluster is steering it to (the tick's `repositionDestination` around the
+         * order's movement target). The committed combat manoeuvre (orbit/chase/attack-geometry) is
+         * applied as a **bounded deviation from this slot**, so the division's movement intent survives
+         * contact. `null` ⇒ no persisted intent this frame (degenerate geometry / pure unit fixtures);
+         * the ship then free-orbits exactly as pre-U9.
+         */
+        val formationSlot: SceneOffset? = null,
+        /**
+         * U9 (R9): the radius (scene units) the combat manoeuvre may pull this ship off its
+         * [formationSlot] before it is clamped back toward the slot. Always resolved to a finite value
+         * by the tick (`squadron.deviationEnvelope ?: SquadronController.NEUTRAL_DEVIATION_ENVELOPE_M`);
+         * only consulted when [formationSlot] is non-null.
+         */
+        val deviationEnvelope: Float = SquadronController.NEUTRAL_DEVIATION_ENVELOPE_M,
     ) : SquadronCommand {
         /** The posture to fight with: the explicit admiral order if any, else [ship]'s authored default. */
         fun resolvedPosture(ship: Ship): EngagementPosture = posture ?: ship.defaultCombatPosture
@@ -421,4 +591,84 @@ internal fun mostSuitableTarget(ship: Ship, candidates: List<Ship>): Ship? {
         }
     }
     return best
+}
+
+/**
+ * Suitability margin (fraction) a *new* target's score must beat the still-viable [incumbent] by
+ * before fire control switches to it (U12, R13 anti-thrash — the fire-control analogue of R7c's
+ * response hysteresis). Without it, near-simultaneous 500ms retargets across a division would herd
+ * on and off a dying target at cadence. Only a materially better target (or the incumbent becoming
+ * overkilled / invalid) clears the margin, so per-ship target switches stay well bounded. Tunable.
+ */
+private const val TARGET_SWITCH_MARGIN = 0.25f
+
+/**
+ * **Reservation-aware fire-control target pick (U12, R13, AE7).** Chooses the enemy this ship's
+ * turrets should engage, consulting the team-local [FireReservationLedger] so the division balances
+ * over- and under-commitment:
+ *
+ *  - A candidate is **open** (still worth fresh fire) while its team's committed in-flight expected
+ *    damage has NOT yet reached the finishing margin against its class durability
+ *    ([FireReservationLedger.isSufficientlyReserved] `== false`) — its destruction is materially
+ *    uncertain. Once committed fire suffices, it is **handled** and the next salvo redirects off it.
+ *  - **Never withholds fire.** If every candidate is already handled (or a sole target is), the ship
+ *    still fires — it holds its incumbent to avoid thrash, else takes the best by suitability. Only
+ *    the *choice between* live targets is steered; a target is never left un-engaged while fire is
+ *    available (no under-commitment).
+ *  - **Sticky.** While the [incumbent] stays open, a switch requires a new target to beat it by
+ *    [TARGET_SWITCH_MARGIN]; an overkilled or invalid incumbent is abandoned immediately.
+ *
+ * Tie-breaks match [mostSuitableTarget] exactly (higher score, then nearer, then candidate order) so
+ * behaviour degrades cleanly to the pre-U12 pick when no reservations exist. RNG-free and
+ * deterministic given the (deterministic) ledger and candidate order.
+ */
+internal fun reservationAwareTarget(ship: Ship, candidates: List<Ship>, incumbent: Ship?): Ship? {
+    val teamId = ship.teamId
+    val filter = ship.targetFilter
+    var bestOpen: Ship? = null
+    var bestOpenScore = -1f
+    var bestOpenDistSq = Float.MAX_VALUE
+    var bestAny: Ship? = null
+    var bestAnyScore = -1f
+    var bestAnyDistSq = Float.MAX_VALUE
+    var incumbentViable = false
+    var incumbentOpen = false
+    var incumbentScore = -1f
+    for (candidate in candidates) {
+        if (!candidate.isValidTarget()) continue
+        if (!filter.allows(candidate)) continue
+        val score = TargetSuitability.score(ship, candidate)
+        val delta = candidate.body.position - ship.body.position
+        val distSq = delta.length().raw.let { it * it }
+        val open = !FireReservationLedger.isSufficientlyReserved(teamId, candidate.displayName, candidate.nominalDurability)
+        if (score > bestAnyScore || (score == bestAnyScore && distSq < bestAnyDistSq)) {
+            bestAnyScore = score
+            bestAnyDistSq = distSq
+            bestAny = candidate
+        }
+        if (open && (score > bestOpenScore || (score == bestOpenScore && distSq < bestOpenDistSq))) {
+            bestOpenScore = score
+            bestOpenDistSq = distSq
+            bestOpen = candidate
+        }
+        if (candidate === incumbent) {
+            incumbentViable = true
+            incumbentOpen = open
+            incumbentScore = score
+        }
+    }
+    return when {
+        // At least one target's destruction is still uncertain ⇒ fire there. Stay on an open
+        // incumbent unless a materially better open target clears the switch margin.
+        bestOpen != null ->
+            if (incumbentViable && incumbentOpen && bestOpenScore <= incumbentScore * (1f + TARGET_SWITCH_MARGIN)) {
+                incumbent
+            } else {
+                bestOpen
+            }
+        // Every live target is already handled (or the sole target is) ⇒ never withhold: keep firing
+        // on a still-valid incumbent (no flicker), else the best by suitability.
+        bestAny != null -> if (incumbentViable) incumbent else bestAny
+        else -> null
+    }
 }

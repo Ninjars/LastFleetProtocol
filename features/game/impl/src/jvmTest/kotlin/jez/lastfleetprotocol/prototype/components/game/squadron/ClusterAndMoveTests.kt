@@ -336,9 +336,38 @@ class ClusterAndMoveTests {
     }
 
     @Test
-    fun engagedSquadron_getsCommittedCommand_butNoClusterMoveTo() {
-        // Engaged squadron sets the Committed command (BasicAI orbits) and the tick does NOT push a
-        // cluster moveTo (it would fight the orbit). We supply an enemy binding it is locked onto.
+    fun engagedSquadron_getsCommittedCommand_andMovementIntentPersists() {
+        // U9 (R9): an engaged squadron STILL executes its division movement intent — the tick keeps
+        // computing the movement target and pushes each member its formation slot (the base the
+        // committed combat manoeuvre then deviates from, bounded by the envelope). This replaces the
+        // pre-U9 behaviour where the engaged branch dropped the target (no cluster moveTo). We supply
+        // an enemy binding it is locked onto and a fleet geometry with a movement goal.
+        val ship = aiShip(point(0f, 0f))
+        val squadron = Squadron("sq", "frigate", listOf(ship.asSquadronMember("m0")))
+        squadron.issue(StandingOrder.Assault)
+        squadron.engage("enemy-sq", OrbitDirection.CounterClockwise)
+        val enemy = aiShip(point(50f, 0f))
+        val enemySquadron = Squadron("enemy-sq", "frigate", listOf(enemy.asSquadronMember("e0")))
+        val enemyBinding = SquadronBinding(enemySquadron, listOf(enemy))
+        val goal = point(4000f, 0f)
+
+        applySquadronTick(
+            SquadronBinding(squadron, listOf(ship)),
+            opposingBindings = listOf(enemyBinding),
+            geometry = assaultGeometry(goal),
+        )
+
+        val cmd = ai(ship).command
+        assertTrue(cmd is SquadronCommand.Committed, "expected Committed, was $cmd")
+        assertTrue(cmd.formationSlot != null, "engaged member carries its formation slot (intent persists)")
+        assertEquals(goal.x.raw, ship.destination!!.x.raw, 1f, "engaged tick pushes the formation slot toward the goal")
+    }
+
+    @Test
+    fun engagedSquadron_withNoMovementGoal_freeOrbits_noClusterMoveTo() {
+        // Degenerate: engaged with no movement target (default geometry ⇒ null enemy centre). There is
+        // nothing to anchor the formation to, so the tick pushes no slot and the ship free-orbits
+        // exactly as pre-U9 (byte-identical fallback — one code path, null slot ⇒ unclamped orbit).
         val ship = aiShip(point(0f, 0f))
         val squadron = Squadron("sq", "frigate", listOf(ship.asSquadronMember("m0")))
         squadron.issue(StandingOrder.Assault)
@@ -351,7 +380,7 @@ class ClusterAndMoveTests {
 
         val cmd = ai(ship).command
         assertTrue(cmd is SquadronCommand.Committed, "expected Committed, was $cmd")
-        assertNull(ship.destination, "engaged tick must not push a cluster moveTo")
+        assertNull(ship.destination, "no movement goal ⇒ no cluster moveTo (pre-U9 free orbit)")
     }
 
     @Test

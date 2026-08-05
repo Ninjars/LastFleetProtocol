@@ -15,9 +15,19 @@ package jez.lastfleetprotocol.prototype.components.gamecore.data
  *   kill ratchet (KTD7) — repair never touches a destroyed system and never erodes max HP, so the
  *   lever is purely the *rate*. Defaults (`1` team, `0` rate) keep test fixtures repair-free and
  *   behaviour-identical; the converter sources real values from the keel, and U11 tunes them.
+ * @property evasionJinkMagnitude Autonomous Combat Foundation / U4 (R10) — the **bounded active
+ *   evasion** envelope, in scene units: the maximum *lateral* offset a ship under pre-impact threat
+ *   adds within (never replacing) its movement intent. This is the per-class mobility/role lever —
+ *   author it large on an agile light, small on a medium, near-zero on a sluggish heavy. `0f`
+ *   (default) = **no jink**, so every un-authored design keeps byte-identical kinematics and the R7
+ *   golden does not re-pin. Only the curated reference roster authors it.
+ * @property evasionJinkPeriodMs the jink sinusoid period (ms) — the other half of the mobility/role
+ *   lever (a nimble light weaves faster ⇒ shorter period). Ignored when [evasionJinkMagnitude] is 0.
  */
 data class CombatStats(
     val evasionModifier: Float,
     val damageControlTeams: Int = 1,
     val repairRatePerSecond: Float = 0f,
+    val evasionJinkMagnitude: Float = 0f,
+    val evasionJinkPeriodMs: Float = 0f,
 )

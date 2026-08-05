@@ -50,6 +50,16 @@ object BattleSeeds {
          * future doctrine choice does need randomness. Appended, never renumbered (replay contract).
          */
         DOCTRINE(0x04),
+
+        /**
+         * The **active-evasion jink-phase** stream (Autonomous Combat Foundation / U4, R10). Each ship
+         * draws one deterministic phase offset from this sub-seed (by spawn ordinal) so squadron-mates
+         * weave out of unison while replay stays byte-identical. Decorrelated from [COMBAT] so drawing
+         * evasion phases never perturbs the impact stream — which is why authoring evasion on the
+         * reference roster leaves the default-roster R7 golden unchanged. Appended, never renumbered
+         * (replay contract).
+         */
+        EVASION(0x05),
     }
 
     /** The deterministic sub-seed for [consumer] under [masterSeed]. */
