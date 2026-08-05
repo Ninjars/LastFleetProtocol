@@ -822,7 +822,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 ### Phase 3 — Condition-change gate and validation
 
-- [ ] **Unit 14: Gate 2 — staged condition-change ladder**
+- [x] **Unit 14: Gate 2 — staged condition-change ladder**
 
 **Goal:** Implement and run Gate 2's diagnostic sub-gates: line engagement without reinforcement; light-division flank execution; threat recognition + screening; full real-damage integration; opening-order contrast — with pre-registered pass conditions.
 

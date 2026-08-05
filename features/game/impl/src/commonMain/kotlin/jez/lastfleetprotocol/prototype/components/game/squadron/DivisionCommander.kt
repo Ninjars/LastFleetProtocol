@@ -5,6 +5,7 @@ import com.pandulapeter.kubriko.types.SceneOffset
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvents
 import jez.lastfleetprotocol.prototype.components.game.combat.DivisionDecision
 import jez.lastfleetprotocol.prototype.components.game.combat.DivisionGoalChanged
+import jez.lastfleetprotocol.prototype.components.game.combat.DivisionScreenChanged
 import jez.lastfleetprotocol.prototype.components.gamecore.command.DivisionDecisionPayload
 import jez.lastfleetprotocol.prototype.components.gamecore.command.DivisionObservableBehaviour
 import jez.lastfleetprotocol.prototype.components.gamecore.command.DivisionReasonCode
@@ -288,23 +289,42 @@ class DivisionCommander(
     private fun armScreen(front: EnemyContact, threat: ThreatAssessment) {
         screenedThreat = threat
         screenActive = true
-        val asset = protectedAsset(front) ?: return
-        val assetAnchor = asset.anchor() ?: return
-        val screeners = squadrons.filter { !it.isEliminated() && it.anchor() != null && it !== asset }
-        if (screeners.isEmpty()) return // best-effort: nothing suitable to interpose; no cross-division help.
-        val station = SceneOffset(
-            lerp(assetAnchor.x.raw, threat.anchor.x.raw, INTERPOSE_FRACTION).sceneUnit,
-            lerp(assetAnchor.y.raw, threat.anchor.y.raw, INTERPOSE_FRACTION).sceneUnit,
-        )
-        for (s in screeners) {
-            priorOrders[s.squadronId] = s.order
-            s.assignScreenStation(station)
-            screeningIds += s.squadronId
+        val asset = protectedAsset(front)
+        val assetAnchor = asset?.anchor()
+        val screeners = if (asset != null && assetAnchor != null) {
+            squadrons.filter { !it.isEliminated() && it.anchor() != null && it !== asset }
+        } else {
+            emptyList() // no protectable asset → recognised-but-best-effort; nothing to interpose.
         }
+        if (assetAnchor != null && screeners.isNotEmpty()) {
+            val station = SceneOffset(
+                lerp(assetAnchor.x.raw, threat.anchor.x.raw, INTERPOSE_FRACTION).sceneUnit,
+                lerp(assetAnchor.y.raw, threat.anchor.y.raw, INTERPOSE_FRACTION).sceneUnit,
+            )
+            for (s in screeners) {
+                priorOrders[s.squadronId] = s.order
+                s.assignScreenStation(station)
+                screeningIds += s.squadronId
+            }
+        }
+        // U14 (Gate 2): the screen-armed decision telemetry (AE10). Emitted even on a best-effort arm
+        // (no suitable screener) — the recognition is the signal; [frontPressing] captures the cost.
+        BattleEvents.emit(
+            DivisionScreenChanged(
+                teamId = teamId,
+                divisionId = divisionId,
+                active = true,
+                screenerIds = screeningIds.toList(),
+                frontPressing = frontPressingCount(),
+                assetAnchor = assetAnchor,
+                threatAnchor = threat.anchor,
+            ),
+        )
     }
 
     /** Recall every screener: clear its interpose station and re-form it onto its pre-screen order. */
     private fun recallScreens() {
+        val recalled = screeningIds.toList()
         for (s in squadrons) {
             if (s.squadronId !in screeningIds) continue
             s.clearScreenStation()
@@ -316,6 +336,19 @@ class DivisionCommander(
         screenedThreat = null
         screenActive = false
         resetThreatTracking()
+        // U14 (Gate 2): the screen-recalled transition (the reaction ended; screeners re-form and
+        // front pressure is restored). Pairs with the arm above for the screen-duration metric.
+        BattleEvents.emit(
+            DivisionScreenChanged(
+                teamId = teamId,
+                divisionId = divisionId,
+                active = false,
+                screenerIds = recalled,
+                frontPressing = frontPressingCount(),
+                assetAnchor = null,
+                threatAnchor = null,
+            ),
+        )
     }
 
     private fun resetThreatTracking() {

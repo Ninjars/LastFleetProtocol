@@ -44,6 +44,13 @@ object ScenarioPresets {
     val REF_GATE2_CONDITION_CHANGE: Scenario = ReferenceGatePresets.GATE2_CONDITION_CHANGE
     val REF_HEAVY_MIRROR: Scenario = ReferenceGatePresets.REFERENCE_HEAVY_MIRROR
 
+    /** U14 Gate 2 sub-gate ladder + mirror + flank/arrival geometry corpus (R18/R19/R20). */
+    val REF_GATE2_LINE_ONLY: Scenario = ReferenceGatePresets.GATE2_LINE_ONLY
+    val REF_GATE2_MIRROR: Scenario = ReferenceGatePresets.GATE2_MIRROR
+    val REF_GATE2_FLANK_NEAR: Scenario = ReferenceGatePresets.GATE2_FLANK_NEAR
+    val REF_GATE2_FLANK_FAR: Scenario = ReferenceGatePresets.GATE2_FLANK_FAR
+    val REF_GATE2_CONTRAST_ENGAGE: Scenario = ReferenceGatePresets.GATE2_CONTRAST_ENGAGE
+
     /** U6 Gate 1 geometry corpus (R19) + density diagnostics (R20d). */
     val REF_GATE1_BEARING_AWAY: Scenario = ReferenceGatePresets.GATE1_BEARING_AWAY
     val REF_GATE1_BEARING_PERP: Scenario = ReferenceGatePresets.GATE1_BEARING_PERP
@@ -66,6 +73,11 @@ object ScenarioPresets {
         REF_GATE1_LIGHT_RAID,
         REF_GATE2_CONDITION_CHANGE,
         REF_HEAVY_MIRROR,
+        REF_GATE2_LINE_ONLY,
+        REF_GATE2_MIRROR,
+        REF_GATE2_FLANK_NEAR,
+        REF_GATE2_FLANK_FAR,
+        REF_GATE2_CONTRAST_ENGAGE,
         REF_GATE1_BEARING_AWAY,
         REF_GATE1_BEARING_PERP,
         REF_GATE1_TIGHT,

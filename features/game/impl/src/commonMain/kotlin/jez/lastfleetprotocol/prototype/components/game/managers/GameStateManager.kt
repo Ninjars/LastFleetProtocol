@@ -402,7 +402,13 @@ internal fun applySquadronTick(
             }
         }
     }
-    val moveTarget: SceneOffset? = movementTargetFor(
+    // U14 (Gate 2, R18/AE10): a screening re-task (DivisionCommander.armScreen — opening-orders only)
+    // overrides the order's move target. The screener breaks off the front and repositions onto its
+    // interpose station between the protected asset and the flanking threat; the standing order is
+    // untouched (R6), so the redirect visibly drops front pressure while blocking the rear approach.
+    // `screenStation` is null on every non-opening-orders scenario → byte-identical for goldens (R7).
+    val screenStation: SceneOffset? = squadron.screenStation
+    val moveTarget: SceneOffset? = screenStation ?: movementTargetFor(
         squadron.order, anchor, geometry, nearestEnemyAnchor, squadron.flankReached, flankSide,
         underFire = squadron.underFire is UnderFire.Taking,
     )
@@ -414,7 +420,13 @@ internal fun applySquadronTick(
     val command: SquadronCommand
     val filter: TargetFilter
 
-    if (engaged != null) {
+    if (screenStation != null) {
+        // Screening (U14): break the front lock and reposition onto the interpose station — the whole
+        // point of a screen is to leave the front (so front pressure drops). Members still fire at will
+        // en route / on station, so the screen both physically blocks the flanker and shoots it.
+        filter = TargetFilter.All
+        command = SquadronCommand.Repositioning
+    } else if (engaged != null) {
         val lockedShips = opposingBindings
             .firstOrNull { it.squadron.squadronId == engaged.targetSquadronId }
             ?.liveShips()

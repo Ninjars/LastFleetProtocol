@@ -242,5 +242,45 @@
             "squadronRole": "medium screen",
             "deviationEnvelope": 300.0
         }
-    ]
+    ],
+    "battleplans": {
+        "player": {
+            "id": "fa-gate2-player",
+            "divisions": [
+                {
+                    "id": "player-line",
+                    "role": "VAN",
+                    "squadronIds": [
+                        "player-heavy",
+                        "player-screen-a",
+                        "player-screen-b"
+                    ],
+                    "goal": "ENGAGE_LINE"
+                },
+                {
+                    "id": "player-flank",
+                    "role": "HAMMER",
+                    "squadronIds": [
+                        "player-flank"
+                    ],
+                    "goal": "FLANK_AND_ATTACK_REAR"
+                }
+            ]
+        },
+        "enemy": {
+            "id": "fa-gate2-enemy",
+            "divisions": [
+                {
+                    "id": "enemy-line",
+                    "role": "VAN",
+                    "squadronIds": [
+                        "enemy-heavy",
+                        "enemy-screen-a",
+                        "enemy-screen-b"
+                    ],
+                    "goal": "ENGAGE_LINE"
+                }
+            ]
+        }
+    }
 }

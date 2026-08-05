@@ -1,5 +1,6 @@
 package jez.lastfleetprotocol.prototype.components.game.systems
 
+import jez.lastfleetprotocol.prototype.components.game.managers.Phase2AblationConfig
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemSpec
 import jez.lastfleetprotocol.prototype.components.gamecore.data.InternalSystemType
 
@@ -74,7 +75,12 @@ class ShipSystems(
         } else {
             damage * (system.spec.density / armourPiercing)
         }
-        return system.takeDamage(effectiveDamage)
+        // U14 (R20): harness-only damage-scale diagnostic. Baseline 1.0f is an exact identity
+        // (`x * 1.0f == x`), so a default/off run is byte-identical; only a sim-runner sweep that
+        // wrote a non-default scale ever deviates. Guarded so a `<= 0f` fat-finger stays lethal.
+        val scale = Phase2AblationConfig.DAMAGE_SCALE
+        val scaledDamage = if (scale > 0f && scale != 1.0f) effectiveDamage * scale else effectiveDamage
+        return system.takeDamage(scaledDamage)
     }
 
     /**

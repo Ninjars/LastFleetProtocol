@@ -161,23 +161,105 @@ object ReferenceGatePresets {
         Placed(-2500f, 520f, "reference-medium", "screen-b", "medium screen"),
     )
 
-    private val PLAYER_FLANK_DIVISION: List<Placed> = listOf(
-        Placed(-2600f, 1400f, "reference-light", "flank", "light flank"),
-        Placed(-2680f, 1500f, "reference-light", "flank", "light flank"),
-        Placed(-2560f, 1520f, "reference-light", "flank", "light flank"),
-        Placed(-2640f, 1620f, "reference-light", "flank", "light flank"),
+    /** The main player flank division (one light squadron of 4) off-axis on the +Y flank (yBase 1400). */
+    private val PLAYER_FLANK_DIVISION: List<Placed> = playerFlankAt(1400f)
+
+    /**
+     * Build a light flank squadron of 4 at an off-axis Y band [yBase] (and rear-X depth [xBase]) — the
+     * knob the U14 geometry corpus (R19) sweeps. Varying [yBase] changes how far off-axis the flank
+     * starts, so following its `FLANK_AND_ATTACK_REAR` goal takes measurably longer/shorter to reach
+     * the opposing heavy's rear. That arrival-time *variance across geometry* is the by-construction
+     * proof the staged arrival follows from placement + goal execution, never a hardcoded battle timer.
+     */
+    private fun playerFlankAt(yBase: Float, xBase: Float = -2600f): List<Placed> = listOf(
+        Placed(xBase, yBase, "reference-light", "flank", "light flank"),
+        Placed(xBase - 80f, yBase + 100f, "reference-light", "flank", "light flank"),
+        Placed(xBase + 40f, yBase + 120f, "reference-light", "flank", "light flank"),
+        Placed(xBase - 40f, yBase + 220f, "reference-light", "flank", "light flank"),
     )
 
-    val GATE2_CONDITION_CHANGE: Scenario = Scenario(
-        name = "ref-gate2-condition-change",
+    // ---- Gate 2 opening battleplans (U14, R18): goals compiled ONCE at startScene ------------
+    //
+    // Each side's line division gets ENGAGE_LINE; a side that fields a flank gets a second division
+    // with FLANK_AND_ATTACK_REAR (the flanking light squadron). Run under [AdmiralKind.OPENING_ORDERS]
+    // (sim-runner `--opening-orders`), the flank *arrival* and the defender *screening* emerge from
+    // goal execution with no recurring admiral (F3). Squadron ids are `"$side-$squadron"` (the id the
+    // `.slot(...)` helper stamps), so the plan binds to the live squadrons at compile time.
+
+    private fun lineDivision(side: String) = Division(
+        id = "$side-line",
+        role = DivisionRole.VAN,
+        squadronIds = listOf("$side-heavy", "$side-screen-a", "$side-screen-b"),
+        goal = DivisionGoalKind.ENGAGE_LINE,
+    )
+
+    private fun flankDivision(side: String, goal: DivisionGoalKind) = Division(
+        id = "$side-flank",
+        role = DivisionRole.HAMMER,
+        squadronIds = listOf("$side-flank"),
+        goal = goal,
+    )
+
+    private fun sidePlan(side: String, flankGoal: DivisionGoalKind?): Battleplan = Battleplan(
+        id = "fa-gate2-$side",
+        divisions = buildList {
+            add(lineDivision(side))
+            if (flankGoal != null) add(flankDivision(side, flankGoal))
+        },
+    )
+
+    /**
+     * Author one Gate 2 variant. Both sides always field a line division; [playerFlank] / [enemyFlank]
+     * (a placement produced by [playerFlankAt]) add that side's off-axis light flank division, and
+     * [playerFlankGoal] lets the opening-order-contrast variant reassign the *same* spawn a different
+     * goal (AE12). The compiled [BattleplanAssignment] rides on the scenario, consumed under
+     * OPENING_ORDERS.
+     */
+    private fun gate2(
+        name: String,
+        playerFlank: List<Placed>? = null,
+        enemyFlank: List<Placed>? = null,
+        playerFlankGoal: DivisionGoalKind = DivisionGoalKind.FLANK_AND_ATTACK_REAR,
+    ): Scenario = Scenario(
+        name = name,
         slots = (
             LINE_DIVISION.map { it.slot(team = "player", drawOrder = 10f) } +
-                PLAYER_FLANK_DIVISION.map { it.slot(team = "player", drawOrder = 12f) } +
-                // Enemy line division: X negated, rotated 180° to face the player. No flank division.
-                LINE_DIVISION.map {
-                    it.copy(x = -it.x).slot(team = "enemy", drawOrder = 20f, rotation = 180f)
-                }
+                (playerFlank?.map { it.slot(team = "player", drawOrder = 12f) } ?: emptyList()) +
+                // Enemy line division: X negated, rotated 180° to face the player.
+                LINE_DIVISION.map { it.copy(x = -it.x).slot(team = "enemy", drawOrder = 20f, rotation = 180f) } +
+                (enemyFlank?.map { it.copy(x = -it.x).slot(team = "enemy", drawOrder = 22f, rotation = 180f) } ?: emptyList())
             ).placedByRole(),
+        battleplans = BattleplanAssignment(
+            player = sidePlan("player", flankGoal = playerFlank?.let { playerFlankGoal }),
+            enemy = sidePlan("enemy", flankGoal = enemyFlank?.let { DivisionGoalKind.FLANK_AND_ATTACK_REAR }),
+        ),
+    )
+
+    /** MAIN gate: player fields the flank; enemy is the threatened defender that must screen (R18). */
+    val GATE2_CONDITION_CHANGE: Scenario = gate2("ref-gate2-condition-change", playerFlank = PLAYER_FLANK_DIVISION)
+
+    /** Sub-gate (a): line engagement WITHOUT reinforcement — neither side fields a flank. */
+    val GATE2_LINE_ONLY: Scenario = gate2("ref-gate2-line-only")
+
+    /** R19 mirror: the ENEMY fields the flank; the PLAYER line division is now the defender. */
+    val GATE2_MIRROR: Scenario = gate2("ref-gate2-mirror", enemyFlank = PLAYER_FLANK_DIVISION)
+
+    /** Geometry (R19): a near flank (yBase 900) — reaches the rear sooner (shorter arrival). */
+    val GATE2_FLANK_NEAR: Scenario = gate2("ref-gate2-flank-near", playerFlank = playerFlankAt(900f))
+
+    /** Geometry (R19): a far flank (yBase 2100) — a longer off-axis swing (later arrival). */
+    val GATE2_FLANK_FAR: Scenario = gate2("ref-gate2-flank-far", playerFlank = playerFlankAt(2100f))
+
+    /**
+     * Opening-order contrast (AE12 / sub-gate e): byte-identical spawn to [GATE2_CONDITION_CHANGE], but
+     * the flank division is ordered ENGAGE_LINE instead of FLANK_AND_ATTACK_REAR — the lights fold into
+     * the centre push rather than swinging for the rear, so an equivalent initial state develops a
+     * different, explainable path (no rear threat → the enemy never screens).
+     */
+    val GATE2_CONTRAST_ENGAGE: Scenario = gate2(
+        "ref-gate2-contrast-engage",
+        playerFlank = PLAYER_FLANK_DIVISION,
+        playerFlankGoal = DivisionGoalKind.ENGAGE_LINE,
     )
 
     // ---- Reference heavy mirror: coarse pacing probe (R14 substrate) --------------------------

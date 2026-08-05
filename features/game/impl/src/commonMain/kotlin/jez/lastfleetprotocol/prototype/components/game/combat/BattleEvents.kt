@@ -230,6 +230,38 @@ data class DivisionDecision(
 ) : BattleEvent
 
 /**
+ * A division's **screening response** armed or was recalled (Autonomous Combat Foundation, Unit 10
+ * behaviour / Unit 14 Gate 2 integration, R18 / AE10). Emitted from the
+ * [jez.lastfleetprotocol.prototype.components.game.squadron.DivisionCommander] the moment a recognised
+ * flanking threat re-tasks own squadrons to interpose ([active] = `true`), and again when the threat
+ * clears and the screeners re-form ([active] = `false`). It carries the metrics the Gate 2 screening
+ * check is scored from:
+ *  - the *reaction latency* — this event's tick minus the flanker's arrival tick (from `position`
+ *    telemetry) is the "threat-recognition → mediums re-tasked" time, checked against the reaction window;
+ *  - the *pressure cost* — [frontPressing] is how many own squadrons are still pressing the front
+ *    (the AE10 proxy), which drops by the number of screeners the moment a screen arms;
+ *  - the threat + protected-asset anchors, for the interpose geometry.
+ *
+ * Additive telemetry (R7): only opening-orders scenarios ever construct a `DivisionCommander`, so this
+ * is a subscriber-less broadcast on every existing scenario and is not an [ImpactEvent] — inert to the
+ * impact-only R7 digest (`PASSIVE_GOLDEN_5EED` unchanged), same-seed replays stay byte-identical.
+ */
+data class DivisionScreenChanged(
+    val teamId: String,
+    val divisionId: String,
+    /** `true` = a screen just armed (squadrons re-tasked to interpose); `false` = the screen was recalled. */
+    val active: Boolean,
+    /** Ids of own squadrons re-tasked to hold the interpose station (empty on a best-effort/recognised-only arm). */
+    val screenerIds: List<String>,
+    /** Own squadrons still pressing the division's front after this transition (the AE10 pressure proxy). */
+    val frontPressing: Int,
+    /** Anchor of the protected (rear-most) own squadron the screen defends. */
+    val assetAnchor: SceneOffset?,
+    /** Anchor of the flanking threat being screened against, or `null` on a recall. */
+    val threatAnchor: SceneOffset?,
+) : BattleEvent
+
+/**
  * Periodic squadron position telemetry, emitted by the sim loop
  * ([jez.lastfleetprotocol.prototype.components.game.managers.GameStateManager]) on a fixed sim-time
  * cadence — the cadence is the loop's, not an observer's, so a recorder never has to poll live actor

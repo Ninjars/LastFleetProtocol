@@ -127,4 +127,20 @@ object Phase2AblationConfig {
      */
     var RESERVATIONS_ENABLED: Boolean = true
 
+    /**
+     * **(h) Harness-only damage-scale diagnostic (Autonomous Combat Foundation / U14, R20).** A single
+     * multiplier applied to the *deposited* damage at the one chokepoint
+     * ([jez.lastfleetprotocol.prototype.components.game.systems.ShipSystems.applyDamageTo]) so a Gate 2
+     * sub-gate can run at *reduced* lethality to keep the primary engagement unresolved while a fault
+     * is isolated (e.g. does the defender screen *before* the line resolves?). It is a **harness lever,
+     * not a gameplay subsystem**: the `:tools:sim-runner` CLI (`--damage-scale`) writes it for a sweep
+     * and restores `1.0f` after; the shipped game never writes it and there is no UI. It **never**
+     * substitutes for a real-damage pass — every U14 behaviour must re-pass at `1.0f`.
+     *
+     * Baseline = `1.0f` (exact identity — `x * 1.0f == x` for every finite float, so a default/off run
+     * is **byte-identical** and every existing golden is unaffected, R7). Values `<= 0f` are ignored
+     * (treated as `1.0f`) so a fat-finger can't make combat non-lethal by accident.
+     */
+    var DAMAGE_SCALE: Float = 1.0f
+
 }

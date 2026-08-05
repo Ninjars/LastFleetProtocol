@@ -4,6 +4,7 @@ import jez.lastfleetprotocol.prototype.components.game.actors.Ship
 import jez.lastfleetprotocol.prototype.components.game.combat.BattleEvent
 import jez.lastfleetprotocol.prototype.components.game.combat.DivisionDecision
 import jez.lastfleetprotocol.prototype.components.game.combat.DivisionGoalChanged
+import jez.lastfleetprotocol.prototype.components.game.combat.DivisionScreenChanged
 import jez.lastfleetprotocol.prototype.components.game.combat.EngagementChanged
 import jez.lastfleetprotocol.prototype.components.game.combat.ImpactEvent
 import jez.lastfleetprotocol.prototype.components.game.combat.OrderIssued
@@ -286,6 +287,19 @@ class BattleRecorder(
                 ),
             )
 
+            // Foundation A U14 (schema v7): a division's screening response armed/recalled. The AE10
+            // metric surface — arm tick (vs flank arrival) is the reaction latency; `frontPressing` is
+            // the pressure cost; `screeners` is which mediums re-tasked. Additive, inert to the R7 digest.
+            is DivisionScreenChanged -> line(
+                J.obj(
+                    "t" to currentTick, "type" to "divisionScreen", "side" to sideForTeam(event.teamId),
+                    "division" to event.divisionId, "active" to event.active,
+                    "screeners" to event.screenerIds, "frontPressing" to event.frontPressing,
+                    "assetX" to event.assetAnchor?.x?.raw, "assetY" to event.assetAnchor?.y?.raw,
+                    "threatX" to event.threatAnchor?.x?.raw, "threatY" to event.threatAnchor?.y?.raw,
+                ),
+            )
+
             // Autonomous Combat Foundation U2 (schema v5): the shot lifecycle. A ShotFired carries the
             // durable intent (firing ship, salvo, intended target, launch geometry); a ShotResolved is
             // its single terminal disposition. Additive tactical events — inert to the impact-only R7
@@ -514,8 +528,12 @@ class BattleRecorder(
          * actively-threat-facing flag) sampled on the `position` cadence, plus the summary's
          * `facingSamples` count. The Gate 1 threat-facing-adherence / rear-arc-access metric surface;
          * additive telemetry, inert to the impact-only R7 digest (`PASSIVE_GOLDEN_5EED` unchanged).
+         * v7 (Autonomous Combat Foundation U14): a `divisionScreen` event line (a division's screening
+         * response arming/recalling — screeners re-tasked, front-pressure cost, interpose geometry), the
+         * Gate 2 AE10 metric surface. Only opening-orders scenarios emit it; additive telemetry, inert
+         * to the impact-only R7 digest (`PASSIVE_GOLDEN_5EED` unchanged).
          */
-        const val SCHEMA_VERSION = 6
+        const val SCHEMA_VERSION = 7
 
         const val SIDE_PLAYER = "player"
         const val SIDE_ENEMY = "enemy"
