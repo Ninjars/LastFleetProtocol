@@ -51,6 +51,9 @@ object ScenarioPresets {
     val REF_GATE2_FLANK_FAR: Scenario = ReferenceGatePresets.GATE2_FLANK_FAR
     val REF_GATE2_CONTRAST_ENGAGE: Scenario = ReferenceGatePresets.GATE2_CONTRAST_ENGAGE
 
+    /** U15 reserved-holdout Gate 2 geometry (yBase 1200) — unseen at freeze; validation run only. */
+    val REF_GATE2_HOLDOUT_Y1200: Scenario = ReferenceGatePresets.GATE2_HOLDOUT_Y1200
+
     /** U6 Gate 1 geometry corpus (R19) + density diagnostics (R20d). */
     val REF_GATE1_BEARING_AWAY: Scenario = ReferenceGatePresets.GATE1_BEARING_AWAY
     val REF_GATE1_BEARING_PERP: Scenario = ReferenceGatePresets.GATE1_BEARING_PERP
@@ -78,6 +81,7 @@ object ScenarioPresets {
         REF_GATE2_FLANK_NEAR,
         REF_GATE2_FLANK_FAR,
         REF_GATE2_CONTRAST_ENGAGE,
+        REF_GATE2_HOLDOUT_Y1200,
         REF_GATE1_BEARING_AWAY,
         REF_GATE1_BEARING_PERP,
         REF_GATE1_TIGHT,

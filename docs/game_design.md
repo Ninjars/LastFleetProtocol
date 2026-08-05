@@ -444,7 +444,7 @@ cannot yet express the intended behaviour; it is not repaired by tuning a doctri
 - **Not established:** coherent autonomous formations, role execution, reaction time, or Fleet Admiral
   agency. The old battleplan outcomes are diagnostic baselines, not balance targets.
 
-### Foundation A — Autonomous Combat Foundation (current)
+### Foundation A — Autonomous Combat Foundation (checkpoint reached — PASS-with-caveats)
 
 Build ship, squadron, and division intelligence together with a curated real light/medium/heavy roster.
 Validate first through a light-squadron raid on an isolated heavy, then through a staged change in
@@ -460,6 +460,22 @@ armour relationships, and resilience enter only to enable named readable behavio
   distinct behaviour and the staged threat creates a legible autonomous response. Doctrine win-rate
   tuning is prohibited until these behaviours pass.
 - **Authority:** `docs/plans/2026-08-02-001-feat-autonomous-combat-foundation-plan.md`.
+- **Checkpoint verdict (2026-08-05): PASS-with-caveats.** Both gates passed their tuning corpora
+  (Gate 1: `docs/playtest-notes/2026-08-04-foundation-a-u6-gate1-light-raid.md`; Gate 2:
+  `docs/playtest-notes/2026-08-05-foundation-a-u14-gate2-condition-change.md`) and the U15 locked
+  seed/geometry **holdout** — including the mirror and an unseen `yBase 1200` flank — reproduces the
+  same qualitative behaviours with different concrete manoeuvres (AE13). Per-mechanic ablations show
+  deviation, threat-facing, and fire-reservations are causal; density variants show no scale reversal;
+  AE15 information symmetry holds structurally and by test. Full validation round:
+  `docs/playtest-notes/2026-08-05-foundation-a-u15-validation-signoff.md` (manifest:
+  `…-u15-holdout-manifest.md`). **Accepted caveats:** the losing-to-lost reaction window sits at
+  ~17 s (Gate 1) with a Gate-2 fast tail dipping to ~20–23 s below the strict 30 s floor (medians
+  in-band); evasion and attack-geometry are near-inert in the autonomous gate configs (necessity
+  awaits an actively-commanded raid in Foundation B) and intent-persistence has no ablation toggle;
+  the AE14 masked-legibility pass validated author recall and event-stream completeness but still
+  needs an independent observer for blind legibility.
+- **Consequence:** this clears **R21's precondition** — doctrine win-rate tuning may now begin, but it
+  remains **outside Foundation A scope**. Foundation B (Fleet Admiral agency) is the next phase.
 
 ### Foundation B — Fleet Admiral agency
 

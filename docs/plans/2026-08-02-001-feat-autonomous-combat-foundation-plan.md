@@ -7,7 +7,7 @@ artifact_contract: ce-unified-plan/v1
 artifact_readiness: plan-ready
 product_contract_source: ce-brainstorm
 execution: code
-status: active
+status: complete
 ---
 
 # Autonomous Combat Foundation - Plan
@@ -842,7 +842,7 @@ Threat input to evasion is live projectile geometry (observable world state); th
 
 **Verification:** Gate 2 report shows AE6, AE10, AE12 behaviours recurring across the corpus: staged arrival from goal execution, defender screening within the reaction window at visible cost, and behaviour-bearing opening orders (contrasted goal sets diverge explainably).
 
-- [ ] **Unit 15: Holdout, ablations, density variants, masked legibility, and Foundation A sign-off**
+- [x] **Unit 15: Holdout, ablations, density variants, masked legibility, and Foundation A sign-off**
 
 **Goal:** Freeze implementation + roster; run the locked geometry/seed holdout with mirrored teams and density variants; complete per-mechanic ablations; run the masked legibility pass; record the validation round and update the roadmap docs.
 

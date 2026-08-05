@@ -262,6 +262,15 @@ object ReferenceGatePresets {
         playerFlankGoal = DivisionGoalKind.ENGAGE_LINE,
     )
 
+    /**
+     * U15 RESERVED-HOLDOUT geometry (R19/R20b): a flank at `yBase 1200` — an off-axis start
+     * deliberately *not* registered during U14 so it is unseen at freeze time. Spawn composition and
+     * goals are identical to [GATE2_CONDITION_CHANGE]; only the flank's off-axis Y differs (1200 vs
+     * 1400), giving the U15 holdout a fresh arrival geometry never tuned against. Registered here for
+     * the Unit 15 validation run only; reuses the frozen reference designs (no roster value change).
+     */
+    val GATE2_HOLDOUT_Y1200: Scenario = gate2("ref-gate2-holdout-y1200", playerFlank = playerFlankAt(1200f))
+
     // ---- Reference heavy mirror: coarse pacing probe (R14 substrate) --------------------------
     //
     // The reference analogue of [HeavyMirrorPreset]: a symmetric 4v4 of reference-heavies, used to
